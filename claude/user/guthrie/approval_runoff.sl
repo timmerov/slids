@@ -22,6 +22,7 @@ ElectoralMethod : ApprovalRunoffMethod() {
 
     _() { }
     virtual ~() { }
+
     virtual void find_winner(
         bool quiet = kQuiet
     ) {

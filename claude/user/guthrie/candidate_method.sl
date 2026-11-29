@@ -23,6 +23,7 @@ ElectoralMethod : CandidateMethod() {
 
     _() { }
     virtual ~() { }
+
     virtual void find_winner(
         bool quiet = kQuiet
     ) {

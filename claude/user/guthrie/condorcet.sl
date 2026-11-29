@@ -21,6 +21,7 @@ ElectoralMethod : CondorcetMethod() {
 
     _() { }
     virtual ~() { }
+
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
@@ -308,6 +309,7 @@ ElectoralMethod : CondorcetMethod() {
             + " strategic voters: " + fmt*coalition_pct + "% (" + coalition_size + ")");
         if (kExplainStrategies) { void;
             println("  W>A, A>B pairwise. AWB voters shift to ABW to create cycle.");
+            println("  Note: no completion rule.");
         }
     }
 }
