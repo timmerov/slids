@@ -131,9 +131,9 @@ ElectoralMethod : ApprovalMethod() {
             do a bunch of things at once.
             accumulate the approvals from W>A voters and honest minions.
             create honest minion variables for A>W blocs.
-            constrain honest minions to their bloc size.
+            constrain honest minions to their sub-bloc size.
             accumulate the pool size constraint:
-                honest minions + strategic mininos = pool size
+                honest minions + strategic minions = pool size
                 pool size - honest minions - strategic mininons = 0
             */
             approval_exprs.clear();
