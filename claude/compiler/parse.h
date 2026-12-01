@@ -470,6 +470,11 @@ struct Node {
                                  // kVarDeclStmt, its last child the conversion). Settled
                                  // at the head of its scope (settleDeclOrConvShorthand):
                                  // L names a type -> the decl, else the shorthand.
+    int misplaced_dim_tok = -1;          // kVarDeclStmt, the DECL reading of an
+                                 // ambiguous_decl: the token where the grammar deferred
+                                 // a top-level sized dim on the type (`E[3] x = e`). If
+                                 // the settle keeps the decl it reports "An array size
+                                 // belongs on the declared name" there.
     bool construction_init = false;      // kVarDeclStmt: the `Type name(args)` paren-init
                                  // form (vs `= init`) — a FIELD-LIST construction that
                                  // is ALWAYS built in place, never value-init. Both forms

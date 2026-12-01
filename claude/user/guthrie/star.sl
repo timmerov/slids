@@ -319,7 +319,7 @@ ElectoralMethod : StarMethod() {
                 LP:Expr ab_pool;
                 for (it : abw_blocs) {
                     /* honest minions are not-costly. */
-                    name = String + "h" + it^.ratings_.to_string();
+                    name = String + "h" + it^.rankings_.to_string();
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */
@@ -337,7 +337,7 @@ ElectoralMethod : StarMethod() {
                         /* remove the honest minions from the pool. */
                         a5b5_pool += it^.bloc_.size_;
                         a5b5_pool -= var;
-                    } else if (test_pattern(a, 5, b, 4) {
+                    } else if (test_pattern(a, 5, b, 4)) {
                         /* add the bloc size to the pool. */
                         /* remove the honest minions from the pool. */
                         a5b4_pool += it^.bloc_.size_;
@@ -355,7 +355,7 @@ ElectoralMethod : StarMethod() {
                 LP:Expr ba_pool;
                 for (it : baw_blocs) {
                     /* honest minions are not-costly. */
-                    name = String + "h" + it^.ratings_.to_string();
+                    name = String + "h" + it^.rankings_.to_string();
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */

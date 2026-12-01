@@ -315,6 +315,7 @@ std::unique_ptr<Node> cloneNode(Node const& n) {
     c->construction_init = n.construction_init;
     c->ambiguous_group = n.ambiguous_group;
     c->ambiguous_decl = n.ambiguous_decl;
+    c->misplaced_dim_tok = n.misplaced_dim_tok;
     c->infer_ref = n.infer_ref;
     c->quiet_diag = n.quiet_diag;
     c->require_homogeneous = n.require_homogeneous;

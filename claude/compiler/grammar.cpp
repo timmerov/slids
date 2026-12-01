@@ -52,7 +52,14 @@ struct Parser {
     diagnostic::Sink& diag;
     int pos = 0;
     bool fatal = false;
-    bool case_label_ = false;        // parsing a switch case-label const-expr: a
+    // The decl-or-shorthand fork's DECL trial: a top-level sized dim at a named
+    // declarator (`E[3] x`) is not a grammar error here — its token is recorded in
+    // misplaced_dim_tok_ and the trial parses on, so the fork keeps the decl reading
+    // and resolve reports the dim only if the lead names a TYPE (`arr[i] Amt = e`
+    // stays the shorthand).
+    bool defer_top_dim_ = false;
+    int misplaced_dim_tok_ = -1;
+    bool case_label_ = false;       // parsing a switch case-label const-expr: a
                                      // qualified name's trailing `:` is the label
                                      // terminator, not a qualifier separator
     std::string current_func = {};   // enclosing function name, for ##func
@@ -480,7 +487,9 @@ struct Parser {
         // the OUTERMOST sized dim must be written on the name, not inline. A dim
         // NESTED inside a pointer/iterator wrapper (`int[3]^ v`) stays in the type —
         // only a top-level one (`int[3] v`, `int^[3] v`) is rejected.
-        if (top_dim == TopDim::RejectToName && outermost_sized) {
+        if (top_dim == TopDim::RejectToName && outermost_sized && defer_top_dim_) {
+            if (misplaced_dim_tok_ < 0) misplaced_dim_tok_ = pos;
+        } else if (top_dim == TopDim::RejectToName && outermost_sized) {
             error("An array size belongs on the declared name; "
                   "write 'T name[N]', not 'T[N] name'.");
             return "";
@@ -4133,23 +4142,45 @@ struct Parser {
             diag.records.resize(save_diag);
         };
         auto clean = [&]() { return !fatal && diag.records.size() == save_diag; };
+        // The decl re-parsed for its diagnostics: never deferred (even inside an
+        // enclosing fork's trial), so a misplaced dim is the grammar error.
+        auto reparseDecl = [&]() {
+            bool outer = defer_top_dim_;
+            defer_top_dim_ = false;
+            auto d = parseVarDeclStmt();
+            defer_top_dim_ = outer;
+            return d;
+        };
+        // The decl trial defers a misplaced top-level dim (`E[3] x`): only names can
+        // say whether it is a bad decl or the shorthand on an indexed lvalue.
+        bool outer_defer = defer_top_dim_;
+        int outer_misplaced = misplaced_dim_tok_;
+        defer_top_dim_ = true;
+        misplaced_dim_tok_ = -1;
         auto decl = parseVarDeclStmt();
+        int misplaced = misplaced_dim_tok_;
+        defer_top_dim_ = outer_defer;
+        misplaced_dim_tok_ = outer_misplaced;
         bool decl_ok = decl && clean();
         int decl_end = pos;
         rewind();
         auto conv = const_lead ? parseConstConvShorthand() : parseNameLedStmt();
         bool conv_ok = conv && clean() && endsInShorthandConversion(*conv);
         int conv_end = pos;
+        // Without the shorthand reading at the same end, a misplaced dim is the
+        // decl's error outright: re-parse the decl undeferred for its diagnostic.
         if (!decl_ok && !conv_ok) {
             rewind();
-            return parseVarDeclStmt();   // the decl's diagnostics, as before
+            return reparseDecl();   // the decl's diagnostics, as before
         }
         if (!decl_ok) return conv;       // pos is already past the shorthand
         if (!conv_ok || conv_end != decl_end) {
             rewind();
+            if (misplaced >= 0) return reparseDecl();
             pos = decl_end;
             return decl;
         }
+        decl->misplaced_dim_tok = misplaced;
         auto node = newNodeAt(parse::Kind::kAssignStmt, stmt_file, stmt_tok);
         node->ambiguous_decl = true;
         node->children.push_back(std::move(decl));

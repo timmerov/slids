@@ -7091,7 +7091,11 @@ static bool spellsTypeHere(parse::Tree& tree,
 // diagnostic stands. Runs at the HEAD of every scope, before any pre-pass
 // (relocation, local classes, the const forward pass), so none of them ever sees the
 // wrapper — from here on the statement is exactly the long form's shape.
-static void settleDeclOrConvShorthand(parse::Tree& tree,
+// A decl reading the grammar parsed with a deferred top-level sized dim (`E[3] x = e`,
+// misplaced_dim_tok) is still the decl when L names a type — but an invalid one: the
+// settle reports "size belongs on the name" there and returns false (the caller stops,
+// first-error policy). L not a type -> the shorthand on an indexed lvalue, as before.
+static bool settleDeclOrConvShorthand(parse::Tree& tree,
                                       std::vector<std::unique_ptr<parse::Node>>& stmts,
                                       diagnostic::Sink& diag) {
     for (auto& st : stmts) {
@@ -7107,16 +7111,24 @@ static void settleDeclOrConvShorthand(parse::Tree& tree,
                             decl.file_id, decl.tok, diag)
             && spellsTypeHere(tree, stmts, conv.return_type, conv.return_type_seg_toks,
                               conv.file_id, conv.tok, diag);
+        if (!shorthand && decl.misplaced_dim_tok >= 0) {
+            diagnostic::report(diag, {decl.file_id,
+                decl.misplaced_dim_tok,
+                "An array size belongs on the declared name; "
+                "write 'T name[N]', not 'T[N] name'.", {}});
+            return false;
+        }
         std::unique_ptr<parse::Node> keep = std::move(st->children[shorthand ? 1 : 0]);
         st = std::move(keep);
     }
+    return true;
 }
 
 Completion resolveStmtList(parse::Tree& tree,
                            std::vector<std::unique_ptr<parse::Node>>& stmts,
                            diagnostic::Sink& diag) {
     // Settle every decl-or-shorthand statement first — before any pre-pass below.
-    settleDeclOrConvShorthand(tree, stmts, diag);
+    if (!settleDeclOrConvShorthand(tree, stmts, diag)) return Completion::Normal;
     // Local-class pre-pass: register every class defined DIRECTLY in this scope
     // (its entry + members land in the current frame, so they shadow and drop
     // with the scope) before resolving statements — so a use may precede the
