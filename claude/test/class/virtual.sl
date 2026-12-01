@@ -277,8 +277,10 @@ Gadget : Clock(int t_) {
 }
 Clock() { virtual int tick() { return t_; } }   /* implement Gadget's pure via a re-open */
 
-/* COVERAGE — a virtual method with a DEFAULT parameter. The default binds from the
-   STATIC receiver type (the C++ rule); the dispatch is still dynamic. */
+/* COVERAGE — a virtual method with a DEFAULT parameter. The default fills at the
+   call site; the dispatch is still dynamic. An override may restate the inherited
+   default (or omit it) but never change it (DEFAULTS ACROSS AN OVERRIDE, below), so
+   the value cannot depend on the static receiver type. */
 Def(int b_) {
     _() {}
     virtual ~() {}
@@ -287,7 +289,7 @@ Def(int b_) {
 Def : Ddef(int d_) {
     _() {}
     virtual ~() {}
-    virtual int f(int k = 9) { return k * 2; }   /* override; own default 9 (unused via a Def^) */
+    virtual int f(int k = 5) { return k * 2; }   /* override; restates the inherited default */
 }
 
 /* COVERAGE — a SYNTHESIZED complete-destructor (no user ctor/dtor on the derived) must
@@ -433,6 +435,26 @@ void local_virtual() {
     lv.hi();
 }
 
+/* DEFAULTS ACROSS AN OVERRIDE (2026-12-01): the inherited method's spelling owns the
+   defaults. An override may RESTATE the same folded value or OMIT it; changing a
+   default, or adding one the inherited method does not have, is an error (the
+   negatives below). */
+DfB(int x_) {
+    _() {}
+    virtual ~() {}
+    virtual int f(int a = 5) { return a; }
+}
+DfB : DfR(int y_) {
+    _() {}
+    virtual ~() {}
+    virtual int f(int a = 5) { return a + 100; }
+}
+DfB : DfO(int z_) {
+    _() {}
+    virtual ~() {}
+    virtual int f(int a) { return a + 200; }
+}
+
 int32 main() {
     {
         Vc v(7);
@@ -499,7 +521,7 @@ int32 main() {
     /* COVERAGE — default parameters on a virtual method (static default, dynamic dispatch). */
     {
         Def^ dp = new Ddef(1, 2);
-        println(String + "f() = " + dp^.f());     // default 5 (from the Def^ static type) -> Ddef -> 10
+        println(String + "f() = " + dp^.f());     // default 5 -> Ddef -> 10
         println(String + "f(3) = " + dp^.f(3));   // Ddef::f(3) -> 6
         delete dp;
     }
@@ -639,6 +661,18 @@ int32 main() {
         println(String + "twice = " + oo^.twice()); // 2 (defined in the re-open)
         delete oo;                         // OolD:dtor, Ool:dtor
         local_virtual();                   // Lv:hi 9
+    }
+
+    /* COVERAGE — defaults across an override: restated, and omitted (the call
+       through the base fills the inherited default). */
+    {
+        println(String + "-- override defaults --");
+        DfR r(1, 2);
+        DfO o(3, 4);
+        DfB^ br = ^r;
+        DfB^ bo = ^o;
+        println(String + "restated = " + r.f() + " " + br^.f());   // 105 105
+        println(String + "omitted = " + bo^.f() + " " + o.f());    // 205 205
     }
 
     return 0;
@@ -781,3 +815,13 @@ int32 main() {
 //-EXPECT-ERROR: A constructor cannot be virtual
 //Nvc(int x_) { _(); ~() {} }
 //virtual Nvc:_() {}
+
+/* an override may not CHANGE an inherited default... */
+//-EXPECT-ERROR: Default for parameter 'a' differs from the inherited method's.
+//NdfB(int x_) { _() {} virtual ~() {} virtual void m(int a = 1) {} }
+//NdfB : NdfD(int y_) { _() {} virtual ~() {} virtual void m(int a = 2) {} }
+
+/* ...nor ADD one the inherited method does not have. */
+//-EXPECT-ERROR: Parameter 'a' adds a default the inherited method does not have.
+//NdaB(int x_) { _() {} virtual ~() {} virtual void m(int a) {} }
+//NdaB : NdaD(int y_) { _() {} virtual ~() {} virtual void m(int a = 1) {} }

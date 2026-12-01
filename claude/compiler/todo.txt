@@ -49,11 +49,6 @@ BUGS
     initializer for opaque content nested in a mixed tuple slot of a computed class is silently refilled to defaults
     rather than rejected
 
-  * A second, non-crashing wrinkle: when a same-TU definition merges with a declaration, the def's signature wins and the
-    decl's default is silently dropped — void helper(bool q = kQuiet); + void helper(bool q) {} makes helper() fail with
-    "expects 1 arguments, got 0". Where defaults canonically live (decl vs def, C++ says decl) is a semantic call that's
-    yours; the cross-TU model needs the decl side to work, at minimum.
-
   * check this claude-comment:
     "The decl-wins diagnostic is sharper than expected: with an existing variable shdw, shdw Amt = 5 reports "'shdw' is
     a variable, not a type." — the existing variable does not flip the reading, and the negative now locks that exact
@@ -509,18 +504,6 @@ REACH GOALS
     tricky bit is a class declared in a .slh header file.
     safest is for every method to get ^self and maybe not use it.
     otherwise it needs to be decorated somehow.
-
-  * VIRTUAL DEFAULT ARGUMENTS — STATIC vs DYNAMIC. A virtual method's default
-    argument currently binds from the STATIC receiver type (the C++ rule): a
-    call `dp^.f()` through a `Def^` fills the default off `Def::f`'s signature,
-    then dispatches to the dynamic body — so a `Ddef` override with a DIFFERENT
-    default has its default silently ignored through a base pointer. This is a
-    compile-time call-site rewrite (`f()` -> `f(<static-default>)`) feeding
-    normal dispatch; the runtime type isn't known when the default is filled.
-    Locked into virtual.sl's golden (`f() = 10`, not 18). Reach goal: decide
-    whether Slids should instead resolve the default from the DYNAMIC type
-    (non-C++, needs the default threaded through dispatch, not the call site).
-    Purely a semantics choice — today's behavior is deliberate, not a bug.
 
   * a header file that defines templates needs to be able to redirect to the file
     that defines the templates if it's not the same name as the header and/or not

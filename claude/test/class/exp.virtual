@@ -104,3 +104,6 @@ twice = 2
 OolD:dtor
 Ool:dtor
 Lv:hi 9
+-- override defaults --
+restated = 105 105
+omitted = 205 205

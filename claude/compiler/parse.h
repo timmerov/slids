@@ -643,6 +643,12 @@ struct Entry {
     // (diagnosed at the definition; never filled).
     int num_required = 0;
     std::vector<Node*> param_defaults;
+    // Function only — the SPELLING (declaration / definition node) whose defaults
+    // param_defaults + num_required carry: the first one classify's signature pre-pass
+    // stamped. A later spelling of the same function (a free function's definition of
+    // its forward declaration shares this entry) is CHECKED against it, never
+    // re-stamps it: defaults may be omitted or restated, not added or changed.
+    Node const* defaults_owner = nullptr;
     std::vector<int> captures;    // kFunction (nested): captured host entry ids
     int parent_frame_id = -1;
     int file_id = -1;

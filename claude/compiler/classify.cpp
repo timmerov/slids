@@ -9732,6 +9732,160 @@ bool endsInReturnNode(parse::Node const& s) {
     return false;
 }
 
+// Equality of two FOLDED parameter defaults BY VALUE — the value parameter type `t`
+// receives — never by spelling. constfold has run, so a constant spelling (`kSeven`,
+// `2 * 3`) is already the literal it names; what is left to normalize is the literal
+// itself:
+//   - integer-class (int / uint / char / bool): the two's-complement bit pattern cut
+//     to t's width — `16` == `0x10` (a hex literal folds to an UNSIGNED kind), `1` ==
+//     `true` for a bool, an upper-bits pattern == the negative it reads as;
+//   - float: the values once rounded to t's width (float32 / float64);
+//   - a tuple: slot by slot against the tuple type's slots;
+//   - anything else (a string, nullptr, a function address): kind + text + target.
+bool sameDefaultConst(parse::Node const& a, parse::Node const& b, widen::TypeRef t) {
+    auto intClass = [](parse::Kind k) {
+        return k == parse::Kind::kIntLiteral || k == parse::Kind::kUintLiteral
+            || k == parse::Kind::kCharLiteral || k == parse::Kind::kBoolLiteral;
+    };
+    widen::TypeRef ts = widen::strip(t);
+    widen::TypeKind tk;
+    bool scalar = ts != widen::kNoType && widen::classify(ts, tk);
+    // A bool literal's text is canonical "1" / "0" (numeric pass) — its own value.
+    auto intText = [](parse::Node const& n) -> std::string {
+        if (n.kind == parse::Kind::kBoolLiteral)
+            return (n.text == "1" || n.text == "true") ? "1" : "0";
+        return n.text;
+    };
+    if (intClass(a.kind) && intClass(b.kind)) {
+        bool na = false, nb = false;
+        uint64_t ma = 0, mb = 0;
+        if (!widen::parseIntLiteralText(intText(a), na, ma)
+            || !widen::parseIntLiteralText(intText(b), nb, mb))
+            return a.kind == b.kind && a.text == b.text;
+        uint64_t va = na ? (uint64_t)0 - ma : ma;
+        uint64_t vb = nb ? (uint64_t)0 - mb : mb;
+        int bits = (scalar && tk.bits > 0 && tk.bits < 64) ? tk.bits : 64;
+        uint64_t mask = bits >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << bits) - 1);
+        return (va & mask) == (vb & mask);
+    }
+    if (a.kind == parse::Kind::kFloatLiteral && b.kind == parse::Kind::kFloatLiteral) {
+        double da = std::strtod(a.text.c_str(), nullptr);
+        double db = std::strtod(b.text.c_str(), nullptr);
+        if (scalar && tk.cat == widen::Category::kFloat && tk.bits == 32)
+            return (float)da == (float)db;
+        return da == db;
+    }
+    if (a.kind != b.kind || a.text != b.text) return false;
+    if (a.kind == parse::Kind::kIdentExpr && a.resolved_entry_id != b.resolved_entry_id)
+        return false;
+    if (a.children.size() != b.children.size()) return false;
+    bool tuple = ts != widen::kNoType && widen::form(ts) == widen::Type::Form::kTuple
+              && a.kind == parse::Kind::kTupleExpr;
+    for (std::size_t i = 0; i < a.children.size(); i++) {
+        if ((bool)a.children[i] != (bool)b.children[i]) return false;
+        if (!a.children[i]) continue;
+        widen::TypeRef st = widen::kNoType;
+        if (tuple && i < widen::get(ts).slots.size()) st = widen::get(ts).slots[i];
+        if (!sameDefaultConst(*a.children[i], *b.children[i], st)) return false;
+    }
+    return true;
+}
+
+// DEFAULTS ACROSS SPELLINGS (2026-12-01): the FIRST spelling of a signature owns its
+// defaults. A later spelling may OMIT a default (the first one stays in force) or
+// RESTATE it with the same folded value; ADDING one the first spelling lacks, or
+// CHANGING one, is an error at the later spelling. An override's "first spelling" is
+// the inherited virtual method. `first_*` is the owning spelling (its node gives the
+// note's location), `later` + `later_defs` the spelling being checked.
+void checkRestatedDefaults(parse::Node const& first, std::vector<parse::Node*> const& first_defs,
+                           int first_nreq, parse::Node const& later,
+                           std::vector<parse::Node*> const& later_defs, bool is_override,
+                           diagnostic::Sink& diag) {
+    for (std::size_t i = 0; i < later.params.size() && i < first_defs.size(); i++) {
+        parse::Node const* p = later.params[i].get();
+        if (!p || p->children.empty() || !p->children[0]) continue;   // omitted: fine
+        int note_tok = (i < first.params.size() && first.params[i])
+                     ? first.params[i]->name_tok : first.name_tok;
+        std::string note = is_override ? "inherited method declared here"
+                                       : "first declared here";
+        if ((int)i < first_nreq) {
+            diagnostic::report(diag, {p->file_id, p->name_tok,
+                "Parameter '" + p->name + "' adds a default "
+                    + (is_override ? "the inherited method" : "its first declaration")
+                    + " does not have.",
+                {{first.file_id, note_tok, note}}});
+        } else if (first_defs[i] && later_defs[i]
+                   && !sameDefaultConst(*first_defs[i], *later_defs[i], p->return_type)) {
+            diagnostic::report(diag, {p->file_id, p->name_tok,
+                "Default for parameter '" + p->name + "' differs from "
+                    + (is_override ? "the inherited method's." : "its first declaration."),
+                {{first.file_id, note_tok, note}}});
+        }
+    }
+}
+
+// Settle which spelling's defaults an entry carries, checking `fn` (whose own
+// validated defaults are `mine` / `nreq`) against the spelling that owns them:
+//   - a SHARED entry (a free / namespace / nested function: declaration and definition
+//     are one entry) already stamped by another spelling: check `fn` against it and
+//     keep it — except that a DECLARATION owns over a definition that registered first;
+//   - a METHOD (one entry per spelling): stamp, then check against the earliest
+//     same-signature spelling in its class and INHERIT its defaults (calls pick the
+//     definition's entry, so an omitted default must reach it);
+//   - a virtual method's first spelling: check against the nearest inherited virtual
+//     method and inherit its defaults the same way.
+void reconcileDefaults(parse::Tree& tree, parse::Node& fn,
+                       std::vector<parse::Node*> const& mine, int nreq, bool is_method,
+                       diagnostic::Sink& diag) {
+    int id = fn.resolved_entry_id;
+    parse::Entry& e = tree.entries[id];
+    parse::Node const* owner = e.defaults_owner;
+    if (owner && owner != &fn && !e.is_template && e.tmpl_args.empty()) {
+        if (owner->kind == parse::Kind::kFunctionDef
+            && fn.kind == parse::Kind::kFunctionDecl) {
+            // The declaration is the authority: re-check the definition against it.
+            checkRestatedDefaults(fn, mine, nreq, *owner, e.param_defaults, false, diag);
+            e.param_defaults = mine;
+            e.num_required = nreq;
+            e.defaults_owner = &fn;
+        } else {
+            checkRestatedDefaults(*owner, e.param_defaults, e.num_required, fn, mine,
+                                  false, diag);
+        }
+        return;
+    }
+    e.param_defaults = mine;
+    e.num_required = nreq;
+    e.defaults_owner = &fn;
+    if (!is_method || e.is_template || !e.tmpl_args.empty()) return;
+
+    auto inherit = [&](int from, bool is_override) {
+        parse::Entry const& f = tree.entries[from];
+        if (!f.defaults_owner) return;   // not yet classified — nothing to check against
+        checkRestatedDefaults(*f.defaults_owner, f.param_defaults, f.num_required, fn,
+                              mine, is_override, diag);
+        tree.entries[id].param_defaults = f.param_defaults;
+        tree.entries[id].num_required = f.num_required;
+    };
+    std::vector<widen::TypeRef> const params = e.param_types;
+    std::string const name = e.name;
+    int first = parse::findMethodInFrame(tree, e.owner_ns_frame, name, params, id);
+    if (first >= 0 && first < id) {
+        inherit(first, false);
+        return;
+    }
+    if (!e.is_virtual) return;
+    int cid = parse::classEntryForFrame(tree, e.owner_ns_frame);
+    if (cid < 0) return;
+    std::vector<int> frames = parse::classAndBaseFrames(tree, tree.entries[cid].slids_type);
+    for (std::size_t k = 1; k < frames.size(); k++) {
+        int inh = parse::findMethodInFrame(tree, frames[k], name, params, -1);
+        if (inh < 0) continue;
+        if (tree.entries[inh].is_virtual) inherit(inh, true);
+        return;
+    }
+}
+
 // Pre-pass over a function's signature: fold-infer each parameter default,
 // infer a typeless param's type from it (write-back to the entry + param node),
 // and capture the folded default constant on the entry for call-site filling.
@@ -9763,7 +9917,9 @@ void classifyFunctionSignature(parse::Tree& tree, parse::Node& fn,
             }
         }
     }
-    e.param_defaults.assign(e.param_types.size(), nullptr);
+    // THIS spelling's validated defaults. Which spelling the entry carries — and
+    // whether this one only gets CHECKED against it — is reconcileDefaults' call below.
+    std::vector<parse::Node*> mine(e.param_types.size(), nullptr);
     for (std::size_t i = 0;
          i < fn.params.size() && i < e.param_types.size(); i++) {
         parse::Node& p = *fn.params[i];
@@ -9795,25 +9951,27 @@ void classifyFunctionSignature(parse::Tree& tree, parse::Node& fn,
                 tree.entries[p.resolved_entry_id].slids_type = t;
             }
         } else if (isLiteralKind(def.kind)
-                   && !literalFitsContext(def, p.return_type)) {
-            // The scalar fit-check as before; a non-scalar constant (a string,
-            // an aggregate) is typed at the call site like any filled arg.
+                   && argConvertCost(tree, def, p.return_type) < 0) {
+            // A scalar default fits its parameter exactly when the same literal would
+            // as a CALL ARGUMENT — it is filled in as one. (The integer-literal fit test
+            // alone rejected an explicit `char ch = 'a'`: an integer never matches char,
+            // but a char literal is a char.) A non-scalar constant (a string, an
+            // aggregate) is typed at the call site like any filled arg.
             diagnostic::report(diag, {def.file_id, def.tok,
                 "Default value does not fit parameter type "
                     + quoteType(p.return_type) + ".", {}});
         }
-        e.param_defaults[i] = &def;
+        mine[i] = &def;
     }
     // num_required = the count of LEADING params with no default (a method's
     // `_$recv` at [0] has none, so it counts as required). Free functions also have
-    // this set in resolve; re-setting it here is idempotent and covers METHODS,
-    // whose entries resolve never stamped it.
+    // this set in resolve (from their first spelling); METHODS get it only here.
     int nreq = 0;
     for (auto& p : fn.params) {
         if (p && !p->children.empty() && p->children[0]) break;
         nreq++;
     }
-    e.num_required = nreq;
+    reconcileDefaults(tree, fn, mine, nreq, is_method, diag);
     // Two DEFINED methods with the same name + identical (now-final) param types are a
     // duplicate DEFINITION, not an overload — functions catch this in resolve, but the
     // method overload-set registration allows the same name, so detect it here.
@@ -10096,8 +10254,11 @@ void classifyFunctionBody(parse::Tree& tree, parse::Node& fn,
     // Complete each nested function's signature first (typeless params +
     // default capture), so a call to it — even before its definition —
     // type-checks against the full signature.
+    // A nested FORWARD DECLARATION too: it shares its definition's entry, and the
+    // first spelling owns the defaults (reconcileDefaults).
     for (auto& ch : fn.children) {
-        if (ch && ch->kind == parse::Kind::kFunctionDef
+        if (ch && (ch->kind == parse::Kind::kFunctionDef
+                   || ch->kind == parse::Kind::kFunctionDecl)
             && ch->type_params.empty()) {   // a template's signature is a pattern
             classifyFunctionSignature(tree, *ch, diag);
         }

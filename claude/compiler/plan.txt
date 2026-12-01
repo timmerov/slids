@@ -4838,6 +4838,38 @@ THE DECL-OR-SHORTHAND FORK (2026-11-25, from guthrie borda.sl `expr LP:Expr = mi
   old shdw decl-wins negative became two settle-fallback negatives (Unknown type 'shzz';
   'shvv' is a variable, not a type). Guthrie builds.
 
+DEFAULTS ACROSS SPELLINGS — THE FIRST SPELLING OWNS THEM (2026-12-01, from guthrie: base
+`find_winner(bool quiet)` with overrides adding `= kQuiet`, and the .slh/.sl pair whose
+defaults could silently differ per TU)
+  - THE GAP. A free function's definition re-stamped its entry's defaults (the def's value
+    won; a def that OMITTED one made `helper()` "expects 1 arguments"), and a header's
+    importers kept the header's — two TUs, two values for one call. A method call used the
+    out-of-line definition's defaults. An override's own default applied through a derived
+    receiver and the base's through a base pointer (the C++ static-type rule).
+  - THE RULE (user). `foo(int x=1); foo(int x) {}` is fine; `foo(int x); foo(int x=1) {}` is
+    not; an override may restate the base's default or omit it, never change it; adding one
+    the base lacks is an error too. Generalized: a later spelling may omit or restate, never
+    add or change.
+  - THE LANDING. classify's reconcileDefaults (from classifyFunctionSignature): a shared
+    entry keeps its owner (Entry::defaults_owner; a declaration beats an earlier-registered
+    def); a method checks against its class's earliest same-signature spelling and an
+    override's first spelling against the nearest inherited virtual — both INHERIT the
+    owner's defaults onto their own entry. resolve no longer resets num_required from a
+    def. Nested forward declarations now get a signature pass.
+  - BY VALUE. sameDefaultConst compares what the param receives: integer-class literals as
+    the bit pattern cut to the param width (a hex literal folds to an UNSIGNED kind with
+    decimal text, so `16` vs `0x10` differed by kind), floats at the param's width, tuples
+    per slot. widen::parseIntLiteralText exports the shared digit parser.
+  - BUG FOUND ON THE WAY. An explicit `char ch = 'a'` default was rejected ("does not fit
+    parameter type 'char'"): the fit check was the integer-literal test, which refuses char
+    by design. A default now fits exactly when the same value would as a call argument
+    (argConvertCost).
+  Coverage: param.sl (fwd_omit/fwd_same/fwd_hex/fwd_bool/fwd_f32, code2/code3; negatives add,
+  change, char-from-int, float32 differs); method.sl (QDef + add/change negatives);
+  virtual.sl (DfB/DfR/DfO + override change/add negatives; Ddef now restates Def's 5 —
+  the old "own default 9" coverage locked the C++ rule this retires). Guthrie had to drop
+  its 28 `= kQuiet` override/definition defaults.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

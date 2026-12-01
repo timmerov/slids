@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <iosfwd>
 #include <string>
@@ -465,6 +466,9 @@ bool intLiteralFits(std::string const& literal_text, std::string const& dest_typ
 // absorption, where the operand IS a char; intLiteralFits deliberately rejects
 // char dests (an integer literal never matches char).
 bool charLiteralRangeOk(std::string const& literal_text);
+// An integer-class literal's folded text (decimal digits, optional leading '-') as
+// sign + magnitude — the parse every fit check above runs. False on malformed text.
+bool parseIntLiteralText(std::string const& literal_text, bool& negative, uint64_t& mag);
 // Loud fit for a CHAR literal: exact against char, widens out as an 8-bit
 // unsigned; reports and returns false otherwise.
 bool checkCharLiteralFits(TypeRef dest, int file_id, int tok,

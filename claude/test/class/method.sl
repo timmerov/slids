@@ -271,6 +271,17 @@ QCm(int q_ = 2) {
     void setq(int v) { q_ = v; }                    // plain writer, coexists
 }
 
+/* DEFAULTS ACROSS SPELLINGS (2026-12-01): a method's first spelling owns its
+   defaults, exactly as a free function's. The out-of-line definition may OMIT a
+   default (the declaration's stays in force) or RESTATE the same folded value;
+   adding or changing one is an error (the negatives below). */
+QDef(int q_ = 0) {
+    int omit(int a = 3);
+    int same(int a = 4);
+}
+int QDef:omit(int a) { return a + q_; }
+int QDef:same(int a = 4) { return a * 10 + q_; }
+
 int32 main() {
 
     Method method1(76);
@@ -405,6 +416,10 @@ int32 main() {
     // marking readers const is the author's option, not a gate.
     const QCm qk(7);
     println(String + "QCm-const = " + qk.dbl() + " " + qk.rd());   // 14 7
+
+    // defaults across spellings: the in-body declaration's default fills.
+    QDef qd(1);
+    println(String + "QDef = " + qd.omit() + " " + qd.same());     // 4 41
 
     return 0;
 }
@@ -566,3 +581,18 @@ int32 main() {
 /* const marks a promise about self — a free function has none to make. */
 //-EXPECT-ERROR: Only a method may be 'const'
 //int const neg_const_free(int v) { return v; }
+
+/* a method's out-of-line definition may not ADD a default its declaration
+   does not have... */
+//-EXPECT-ERROR: Parameter 'a' adds a default its first declaration does not have.
+//QDefAdd(int q_ = 0) {
+//    int m(int a);
+//}
+//int QDefAdd:m(int a = 1) { return a; }
+
+/* ...nor CHANGE one. */
+//-EXPECT-ERROR: Default for parameter 'a' differs from its first declaration.
+//QDefChg(int q_ = 0) {
+//    int m(int a = 1);
+//}
+//int QDefChg:m(int a = 2) { return a; }

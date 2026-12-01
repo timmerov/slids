@@ -34,7 +34,7 @@ ElectoralMethod : BordaMethod() {
     virtual ~() { }
 
     virtual void find_winner(
-        bool quiet = kQuiet
+        bool quiet
     ) {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;

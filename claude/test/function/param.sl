@@ -74,6 +74,17 @@ int code(ch = 'z') {
     return ch;
 }
 
+/* an EXPLICIT char param with a char default: a default fits its parameter exactly
+   when the same value would as a call argument (2026-12-01). */
+int code2(char ch = 'y') {
+    return ch;
+}
+
+/* a char default widens OUT into an int param, as a char argument would. */
+int code3(int v = 'x') {
+    return v;
+}
+
 /* a STRING-LITERAL default — const char[N] storage, data through and through
    (the isConstantInit string arm, shared with fields). */
 int lead(char[] s = "hi") {
@@ -94,6 +105,36 @@ void classparam(Class^ ref) {
    param only when it is `mutable` — the caller sees the write. */
 void bump10(mutable int^ p) {
     p^ += 10;
+}
+
+/* DEFAULTS ACROSS SPELLINGS (2026-12-01): the FIRST spelling of a signature owns
+   its defaults. A later spelling (the definition of a forward declaration) may
+   OMIT a default — the first one stays in force — or RESTATE it with the same
+   folded value. It may not add one or change one (the negatives below). */
+int fwd_omit(int a, int b = 7);
+int fwd_omit(int a, int b) {
+    return a + b;
+}
+const int kSeven = 7;
+int fwd_same(int a, int b = 7);
+int fwd_same(int a, int b = kSeven) {
+    return a * b;
+}
+
+/* restated defaults compare BY VALUE — the value the parameter receives — never by
+   spelling: a hex literal equals its decimal, `1` equals `true` for a bool, and two
+   float spellings equal once rounded to the parameter's width. */
+int fwd_hex(int b = 16);
+int fwd_hex(int b = 0x10) {
+    return b;
+}
+bool fwd_bool(bool on = true);
+bool fwd_bool(bool on = 1) {
+    return on;
+}
+float32 fwd_f32(float32 f = 0.1);
+float32 fwd_f32(float32 f = 0.1000000001) {
+    return f;
 }
 
 int32 main() {
@@ -117,6 +158,17 @@ int32 main() {
     int bv = 5;
     bump10(^bv);
     println(String + "bump10 = " + bv);                    // 15
+
+    /* defaults across spellings: the declaration's default fills. */
+    println(String + "fwd_omit(1) = " + fwd_omit(1));      // 8
+    println(String + "fwd_same(2) = " + fwd_same(2));      // 14
+    println(String + "fwd_hex() = " + fwd_hex());          // 16
+    println(String + "fwd_bool() = " + fwd_bool());        // true
+    println(String + "fwd_f32() = " + (fwd_f32() == 0.1)); // true
+
+    /* an explicit char param's default, and a char default widened into int. */
+    println(String + "code2() = " + code2());              // 121
+    println(String + "code3() = " + code3());              // 120
 
     return 0;
 }
@@ -194,3 +246,31 @@ int32 main() {
 //    p^ = 1;
 //}
 
+
+/* a later spelling may not ADD a default its first declaration does not have. */
+//-EXPECT-ERROR: Parameter 'b' adds a default its first declaration does not have.
+//int neg_add_default(int a, int b);
+//int neg_add_default(int a, int b = 1) {
+//    return a + b;
+//}
+
+/* ...nor CHANGE one (compared as folded constants). */
+//-EXPECT-ERROR: Default for parameter 'b' differs from its first declaration.
+//int neg_change_default(int a, int b = 1);
+//int neg_change_default(int a, int b = 2) {
+//    return a + b;
+//}
+
+/* a default fits exactly when the same value would as a call argument: an integer
+   never converts INTO char. */
+//-EXPECT-ERROR: Default value does not fit parameter type 'char'.
+//int neg_char_from_int(char ch = 65) {
+//    return ch;
+//}
+
+/* by value at the parameter's width: these two differ even as float32. */
+//-EXPECT-ERROR: Default for parameter 'f' differs from its first declaration.
+//float32 neg_f32(float32 f = 0.1);
+//float32 neg_f32(float32 f = 0.2) {
+//    return f;
+//}

@@ -14,7 +14,7 @@ ElectoralMethod : CandidateMethod() {
     virtual ~();
 
     /* find the winner. */
-    virtual void find_winner(bool quiet = kQuiet);
+    virtual void find_winner(bool quiet);
 
     /* pretty print the winner. */
     virtual void print_winner();

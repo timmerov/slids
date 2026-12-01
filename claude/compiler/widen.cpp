@@ -312,6 +312,10 @@ bool charLiteralRangeOk(std::string const& literal_text) {
     return intFitsUnsigned(mag, negative, 8);
 }
 
+bool parseIntLiteralText(std::string const& literal_text, bool& negative, uint64_t& mag) {
+    return parseSignedDigits(literal_text, negative, mag);
+}
+
 static bool floatLiteralFitsKind(std::string const& literal_text, TypeKind tk) {
     errno = 0;
     double v = std::strtod(literal_text.c_str(), nullptr);

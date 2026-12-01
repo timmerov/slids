@@ -14,7 +14,7 @@ ElectoralMethod : PluralityRunoffMethod() {
     virtual ~();
 
     /* find the winner. */
-    virtual void find_winner(bool quiet = kQuiet);
+    virtual void find_winner(bool quiet);
 
     /* analyze strategic voting. */
     virtual void strategic_voting();

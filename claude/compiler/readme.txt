@@ -3340,6 +3340,39 @@ STAGE FILES (.h / .cpp pairs)
             retired the inferExpr assert the old kProgram sentinel caused
             when a call omitted a rejected default (the compiler died before
             the queued diagnostic printed). Canon test/function/param.sl.
+            A literal default FITS its parameter exactly when the same value would as a
+            CALL ARGUMENT (argConvertCost — it is filled in as one), so an explicit
+            `char ch = 'a'` is legal (the integer-literal fit test alone rejected it:
+            an integer never matches char, but a char literal is a char).
+            DEFAULTS ACROSS SPELLINGS (2026-12-01) — THE FIRST SPELLING OWNS THEM.
+            reconcileDefaults (called from classifyFunctionSignature with the
+            spelling's own validated defaults) decides which spelling an entry's
+            param_defaults / num_required carry (Entry::defaults_owner) and checks the
+            rest against it. A later spelling may OMIT a default (the owner's stays in
+            force) or RESTATE it with the same value; ADDING one ("Parameter 'x' adds a
+            default its first declaration does not have.") or CHANGING one ("Default
+            for parameter 'x' differs from its first declaration.") is an error at the
+            later spelling, noted at the owner. Three shapes:
+              - a SHARED entry (free / namespace / nested function — decl and def are
+                one entry): the first-classified spelling owns, except that a
+                DECLARATION owns over a definition that registered first (a relocated
+                namespace def). resolve no longer resets num_required from the def.
+              - a METHOD (one entry per spelling): checked against the earliest
+                same-signature spelling in its class (findMethodInFrame), whose
+                defaults it then INHERITS — calls pick the definition's entry
+                (declaredMemberOverloads), so an omitted default must reach it.
+              - an OVERRIDE's first spelling: checked against the nearest inherited
+                virtual method ("...the inherited method does not have." / "...differs
+                from the inherited method's.") and inherits its defaults the same way —
+                so `d.f()` on a derived object whose override omits the default fills
+                the base's, and a default can never depend on the static receiver type.
+            Values compare BY VALUE, not spelling (sameDefaultConst, typed by the
+            param): integer-class literals as the two's-complement pattern cut to the
+            param's width (`16` == `0x10`, whose fold is an UNSIGNED kind; `1` == `true`
+            — a bool literal's text is canonical "1"/"0"), floats rounded to the
+            param's width, tuples slot by slot, anything else by kind + text + target.
+            Canon test/function/param.sl, test/class/method.sl (QDef),
+            test/class/virtual.sl (DfB/DfR/DfO).
             THE OVERLOAD SET ITSELF IS CHECKED AT ITS DECLARATION —
             checkOverloadDefaultCollisions, run right after the signature pre-pass (the
             point where every param type, incl. one INFERRED from its default, and every

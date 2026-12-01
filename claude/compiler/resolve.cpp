@@ -12554,8 +12554,10 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
                 }
             }
             if (existing >= 0) {
-                if (mergeFunctionRedecl(tree, existing, *ch, diag) && is_def)
-                    tree.entries[existing].num_required = num_required;
+                // The entry keeps its FIRST spelling's required count: a definition
+                // may omit the declaration's defaults (classify's reconcileDefaults
+                // checks that it adds or changes none).
+                mergeFunctionRedecl(tree, existing, *ch, diag);
                 continue;
             }
             // A plain function beside a same-name TEMPLATE is legal:

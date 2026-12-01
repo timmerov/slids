@@ -1212,6 +1212,10 @@ CLASSES: AS A NAMESPACE + LOCAL (defined in a function body) (landed; spans stag
     definition (separate method entries), owned by the duplicate-definition check above.
     Canon overload_cls.sl (am1 / am0), virtual.sl (Namb), overload_fn.sl (amb_one /
     amb_zero).
+    Such a decl + def pair must AGREE on its defaults (2026-12-01): the first spelling owns
+    them; the definition may omit (and then inherits them onto its own entry, the one calls
+    pick) or restate the same value, never add or change one. readme.txt "DEFAULTS ACROSS
+    SPELLINGS"; canon method.sl (QDef).
     resolve allows an OVERLOAD SET in a class frame AND a namespace frame (a same-name
     function is an overload; a collision with a non-function member is still a dup).
     A namespace pair with the same RESOLVED parameter list is a decl + its def: it
@@ -1892,10 +1896,12 @@ VIRTUAL CLASSES (landed; spans grammar / resolve / classify / desugar / codegen)
   an enum) are untouched — they defer to the qualified-name lookup before the rewrite. Canon
   method.sl (QOut/QBad) + class.sl (the two file-scope negatives).
 
-  GOTCHA. A virtual method's DEFAULT ARGUMENT binds from the STATIC receiver type (a call-site
-  rewrite) while the body is chosen dynamically — a base pointer uses the base's default even
-  when it dispatches to a derived override. Deliberate (the C++ rule); see todo "VIRTUAL
-  DEFAULT ARGUMENTS". A class returned BY VALUE (sret), float64, and int64 all dispatch fine.
+  DEFAULTS ACROSS AN OVERRIDE (2026-12-01). A virtual method's DEFAULT ARGUMENT is filled at the
+  call site (a call-site rewrite) while the body is chosen dynamically. An override may RESTATE
+  the inherited default or OMIT it (then it inherits it), never change it or add one — so the
+  filled value is the same whatever the static receiver type (the C++ gotcha cannot arise).
+  classify's reconcileDefaults; see readme.txt "DEFAULTS ACROSS SPELLINGS". A class returned BY
+  VALUE (sret), float64, and int64 all dispatch fine.
 
 
 A CLASS ACROSS TRANSLATION UNITS (landed 2026-07-16; Phase 8 slice; single-`.slh` module)
