@@ -25,7 +25,7 @@ ElectoralMethod : AntiPluralityMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -68,7 +68,7 @@ ElectoralMethod : AntiPluralityMethod() {
 
     /* analyze strategic voting. */
     virtual void strategic_voting() {
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -204,7 +204,7 @@ ElectoralMethod : AntiPluralityMethod() {
     /* pretty print strategic voting summary. */
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A pairwise. voters who prefer A>W veto all others.");
         }
     }

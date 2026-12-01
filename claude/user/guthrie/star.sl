@@ -28,7 +28,7 @@ ElectoralMethod : StarMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -151,7 +151,7 @@ ElectoralMethod : StarMethod() {
         B>A strategic minions vote B5,A4
         */
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -171,7 +171,7 @@ ElectoralMethod : StarMethod() {
         void sort_scores_by_candidate(
             BlocMapIter it
         ) {
-            for (i : 0..g_runner.ncandidates_) {
+            for (i : 0..g_settings.ncandidates_) {
                 which = it^.rankings_[i];
                 scores[which] = it^.bloc_.scores_[i];
             }
@@ -432,7 +432,7 @@ ElectoralMethod : StarMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A and A>B pairwise. A>W voters switch to A5B5, A5B4, B5A4.");
         }
     }

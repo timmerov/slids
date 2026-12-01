@@ -27,6 +27,11 @@ ElectoralMethod() {
     }
     virtual ~() {}
 
+    /* find winner with default parameter. */
+    void find_winner() {
+        find_winner(g_settings.quiet_);
+    }
+
     /* pretty print the winner. */
     virtual void print_winner() {
         Format fmt;
@@ -41,7 +46,7 @@ ElectoralMethod() {
     void calculate_results(
     ) {
         /* calculate satisfaction. */
-        ntrials float64 = g_runner.ntrials_;
+        ntrials float64 = g_settings.ntrials_;
         float64 average_utility = total_utility_ / ntrials;
         satisfaction_ = calculate_satisfaction(average_utility, g_runner.accumulated_);
 
@@ -80,7 +85,7 @@ ElectoralMethod() {
         fmt.float_style_ = kFixedPoint;
         fmt.precision_ = 1;
 
-        ntrials float64 = g_runner.ntrials_;
+        ntrials float64 = g_settings.ntrials_;
         nvillains float64 = nvillains_;
         wins = 100.0 * nvillains / ntrials;
         nvoters float64 = g_runner.electorate_.nvoters_;
@@ -275,7 +280,7 @@ LP:Comparison lt_or_lte(int a, int b) {
 set scores of every candidate in every bloc.
 */
 void set_scores(int max_score) {
-    ncandidates = g_runner.ncandidates_;
+    ncandidates = g_settings.ncandidates_;
     bloc_map = ^g_runner.bloc_map_;
 
     /* for each voter bloc. */

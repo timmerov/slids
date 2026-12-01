@@ -27,7 +27,7 @@ ElectoralMethod : CandidateMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
 
         winner_ = -1;

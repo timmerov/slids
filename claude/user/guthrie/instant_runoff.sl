@@ -25,7 +25,7 @@ ElectoralMethod : InstantRunoffMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         int nvoters = g_runner.electorate_.nvoters_;
@@ -138,7 +138,7 @@ ElectoralMethod : InstantRunoffMethod() {
         A gets a majority before being eliminated.
         */
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -456,7 +456,7 @@ ElectoralMethod : InstantRunoffMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A pairwise. BC+ voters who prefer A>W eliminate W early.");
         }
     }

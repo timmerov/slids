@@ -323,18 +323,15 @@ TestRunner() {
 
     void run() {
 
-        /* suppress unreachable error. */
-        void;
-
         /* initialize the random number generators. */
-        rng:init(kSeedChoice);
+        rng:init(g_settings.seed_choice_);
 
         /* configure the electorate. */
-        electorate_.nvoters_ = kNVoters;
-        electorate_.method_ = kElectorateMethod;
-        electorate_.naxes_ = kNAxes;
-        electorate_.axis_weight_decay_ = kAxisWeightDecay;
-        electorate_.nclusters_ = kNClusters;
+        electorate_.nvoters_ = g_settings.nvoters_;
+        electorate_.method_ = g_settings.electorate_method_;
+        electorate_.naxes_ = g_settings.naxes_;
+        electorate_.axis_weight_decay_ = g_settings.axis_weight_decay_;
+        electorate_.nclusters_ = g_settings.nclusters_;
 
         /* some sanity checks. */
         sanity_checks();
@@ -352,16 +349,15 @@ TestRunner() {
         show_header();
 
         /* run many trials. */
-        for (trial : 1..<=ntrials_) {
-            if (ntrials_ > 1) {
+        for (trial : 1..<=g_settings.ntrials_) {
+            if (g_settings.ntrials_ > 1) {
                 println(String);
                 println(String + "Trial: " + trial);
             }
 
             /* initialize the electorate and candidates. */
             electorate_.init();
-            if (kShowElectorateDistribution) {
-                void; /* disable unreachable code error. */
+            if (g_settings.show_electorate_distribution_) {
                 electorate_.show_distribution();
             }
             find_best_candidate();
@@ -383,26 +379,25 @@ TestRunner() {
     }
 
     void sanity_checks() {
-        if (ntrials_ < 1) {
-            println(String + "Error: Need at least 1 trial (" + ntrials_ + ").");
+        if (g_settings.ntrials_ < 1) {
+            println(String + "Error: Need at least 1 trial (" + g_settings.ntrials_ + ").");
             stdc:exit(1);
         }
-        if (ncandidates_ < 3) {
-            println(String + "Error: Need at least 3 candidates (" + ncandidates_ + ").");
+        if (g_settings.ncandidates_ < 3) {
+            println(String + "Error: Need at least 3 candidates (" + g_settings.ncandidates_ + ").");
             stdc:exit(1);
         }
-        if (ncandidates_ >= 26) {
-            println(String + "Error: At most 26 candidates (" + ncandidates_ + ").");
+        if (g_settings.ncandidates_ >= 26) {
+            println(String + "Error: At most 26 candidates (" + g_settings.ncandidates_ + ").");
             stdc:exit(1);
         }
-        if (electorate_.nvoters_ < ncandidates_) {
-            println(String + "Error: Need more voters (" + electorate_.nvoters_ + ") than candidates (" + ncandidates_ + ").");
+        if (electorate_.nvoters_ < g_settings.ncandidates_) {
+            println(String + "Error: Need more voters (" + electorate_.nvoters_ + ") than candidates (" + g_settings.ncandidates_ + ").");
             stdc:exit(1);
         }
 
         /* uniform electorate is a single axis. */
-        if (kElectorateMethod == kElectorateUniform) {
-            void; /* disable unreachable code error. */
+        if (g_settings.electorate_method_ == kElectorateUniform) {
 
             if (electorate_.naxes_ != 1) {
                 println(String + "Warning: Uniform electorate requires number of issue axes (" + electorate_.naxes_ + ") to be 1, overriding.");
@@ -460,14 +455,12 @@ TestRunner() {
         seed = rng:get_seed();
 
         println(String + "Configuration:");
-        println(String + "Number trials    : " + ntrials_);
+        println(String + "Number trials    : " + g_settings.ntrials_);
         println(String + "Number voters    : " + electorate_.nvoters_);
-        println(String + "Number candidates: " + ncandidates_);
-        if (kSeedChoice == 0) {
-            void; /* disable unreachable code error. */
+        println(String + "Number candidates: " + g_settings.ncandidates_);
+        if (g_settings.seed_choice_ == 0) {
             println(String + "Random seed      : " + seed);
         } else {
-            void; /* disable unreachable code error. */
             println(String + "Fixed seed       : " + seed);
         }
         switch (electorate_.method_) {
@@ -484,15 +477,13 @@ TestRunner() {
         } else {
             println(String + "Issue axes       : " + electorate_.naxes_ + " (" + electorate_.axis_weight_decay_ + ")");
         }
-        println(String + "Dispersion       : " + dispersion_);
+        println(String + "Dispersion       : " + g_settings.dispersion_);
 
-        if (kUseApprovalVotes) {
-            void; /* disable unreachable code error. */
+        if (g_settings.use_approval_votes_) {
             println(String + "Note: Guthrie winner is found using approval votes instead of single vote.");
         }
 
-        if (kUseMedianForSatisfaction) {
-            void; /* disable unreachable code error. */
+        if (g_settings.use_median_for_satisfaction_) {
             println(String + "Note: non-standard satisfaction metric is being shown.");
             println(String + "  The best utility is estimated by the median voter.");
             println(String + "  The worst utility is estimated by one of the extreme voters.");
@@ -505,9 +496,8 @@ TestRunner() {
     also find the average utility of all voters.
     */
     void find_best_candidate() {
-        if (kFindTheoreticalBestCandidate == false) {
+        if (g_settings.find_theoretical_best_candidate_ == false) {
             return;
-            void;
         }
 
         int best = 0;
@@ -560,7 +550,7 @@ TestRunner() {
         quicksort(candidates_);
         single_transferable_vote_primary();
         name_candidates();
-        if (kShowVoterBlocs) { void;
+        if (g_settings.show_voter_blocs_) {
             show_bloc_map();
         }
         show_candidate_positions();
@@ -569,19 +559,19 @@ TestRunner() {
 
     void pick_candidates_from_electorate() {
         /* choose the number of candidates based on the specified method. */
-        int n = ncandidates_;
-        if (canddiate_method_ == kCandidatesSingleTransferableVote) {
+        int n = g_settings.ncandidates_;
+        if (g_settings.candidate_method_ == kCandidatesSingleTransferableVote) {
             /* use the cube root of the numbe of voters. */
-            float64 cube_root = math:pow((float64=electorate_.nvoters_), kPrimaryPower);
+            float64 cube_root = math:pow((float64=electorate_.nvoters_), g_settings.primary_power_);
             n int = math:round(cube_root);
 
             /* maybe increase it. */
-            n = math:max(n, ncandidates_);
+            n = math:max(n, g_settings.ncandidates_);
         }
 
-        if (n > ncandidates_) {
+        if (n > g_settings.ncandidates_) {
             println(String + "Reducing the number of candidates from "
-                + n + " to " + ncandidates_ + ".");
+                + n + " to " + g_settings.ncandidates_ + ".");
         }
 
         /* allocate space */
@@ -615,7 +605,7 @@ TestRunner() {
     move candidates closer to the political center.
     */
     void disperse_candidates() {
-        if (dispersion_ == 1.0) {
+        if (g_settings.dispersion_ == 1.0) {
             return;
         }
 
@@ -642,7 +632,7 @@ TestRunner() {
         yes, we could optimize this step with the divide in the average.
         but that would make the code less clear.
         */
-        float64 factor = 1.0 - dispersion_;
+        float64 factor = 1.0 - g_settings.dispersion_;
         for (i : 0..naxes) {
             pos.axis_[i] *= factor;
         }
@@ -652,7 +642,7 @@ TestRunner() {
             for (i : 0..naxes) {
                 float64 cpos = candidate^.position_.axis_[i];
                 float64 apos = pos.axis_[i];
-                candidate^.position_.axis_[i] = dispersion_ * cpos + apos;
+                candidate^.position_.axis_[i] = g_settings.dispersion_ * cpos + apos;
             }
         }
     }
@@ -671,7 +661,7 @@ TestRunner() {
         */
         while() {
             n int = candidates_.size();
-            if (n <= ncandidates_) {
+            if (n <= g_settings.ncandidates_) {
                 break;
             }
             vote();
@@ -694,7 +684,7 @@ TestRunner() {
 
     void name_candidates() {
         /* name them in sorted normalized order */
-        for (i : 0..ncandidates_) {
+        for (i : 0..g_settings.ncandidates_) {
             candidate = ^candidates_[i];
             candidate^.name_ = 'A' + (char=i);
         }
@@ -720,7 +710,7 @@ TestRunner() {
             println("Candidate rankings of other candidates:");
             for (candidate : candidates_ ) {
                 ss = String + " " + candidate^.name_ + ":";
-                for (i : 1..ncandidates_) {
+                for (i : 1..g_settings.ncandidates_) {
                     int rank = candidate^.rankings_[i];
                     float64 utility = candidate^.utilities_[i];
                     if (i > 1) {
@@ -737,12 +727,12 @@ TestRunner() {
     void rank_other_candidates(
         Candidate^ candidate
     ) {
-        candidate^.rankings_.reserve(ncandidates_);
-        candidate^.utilities_.reserve(ncandidates_);
+        candidate^.rankings_.reserve(g_settings.ncandidates_);
+        candidate^.utilities_.reserve(g_settings.ncandidates_);
         candidate^.rankings_.clear();
         candidate^.utilities_.clear();
 
-        for (i : 0..ncandidates_) {
+        for (i : 0..g_settings.ncandidates_) {
             other = ^candidates_[i];
             float64 utility = candidate^.position_.utility(other^.position_);
             int k = 0;
@@ -822,7 +812,7 @@ TestRunner() {
     void use_median_satisfaction(
         mutable SatisfactionMetrics^ result
     ) {
-        if (kUseMedianForSatisfaction == false) {
+        if (g_settings.use_median_for_satisfaction_ == false) {
             return;
         }
 
@@ -931,10 +921,10 @@ TestRunner() {
         }
 
         /* save the total support for find winner. */
-        if (kUseApprovalVotes == false) { void;
+        if (g_settings.use_approval_votes_ == false) {
             /* voters vote for a single candidate. */
             total_support_ = electorate_.nvoters_;
-        } else { void;
+        } else {
             /* voters may approve multiple candidates. */
             total_support_ = total_support;
         }
@@ -1052,13 +1042,13 @@ TestRunner() {
         give the support to that candidate.
         */
         for (it : bloc_map_) {
-            if (kUseApprovalVotes == false) { void;
+            if (g_settings.use_approval_votes_ == false) {
                 /* voters vote for a single candidate. */
                 which = it^.rankings_[0];
                 candidates_[which].support_ += it^.bloc_.size_;
-            } else { void;
+            } else {
                 /* voters may approve multiple candidates. */
-                for (i : 0..ncandidates_) {
+                for (i : 0..g_settings.ncandidates_) {
                     which = it^.rankings_[i];
                     candidates_[which].support_ += it^.bloc_.approvals_[i];
                 }
@@ -1120,7 +1110,7 @@ TestRunner() {
         println("Voter satisfaction (utility):");
         calculate_satisfaction(actual_);
 
-        if (kFindTheoreticalBestCandidate) { void;
+        if (g_settings.find_theoretical_best_candidate_) {
             println("Voter satisfaction (all possible):");
             calculate_satisfaction(theoretical_);
         }
@@ -1240,20 +1230,20 @@ TestRunner() {
 
         /* initialize number of wins for each candidate. */
         Vector<int> wins;
-        wins.reserve(ncandidates_);
-        wins.resize(ncandidates_);
-        for (i : 0..ncandidates_) {
+        wins.reserve(g_settings.ncandidates_);
+        wins.resize(g_settings.ncandidates_);
+        for (i : 0..g_settings.ncandidates_) {
             wins[i] = 0;
         }
 
         /* for every candidate pairing. */
-        for (i : 0..ncandidates_) {
-            for (k : (i + 1)..ncandidates_) {
+        for (i : 0..g_settings.ncandidates_) {
+            for (k : (i + 1)..g_settings.ncandidates_) {
                 /* count the votes of every candidate. */
                 int ivotes = 0;
                 int kvotes = 0;
                 for (candidate : candidates_) {
-                    for (p : 0..ncandidates_) {
+                    for (p : 0..g_settings.ncandidates_) {
                         int which = candidate^.rankings_[p];
                         if (which == i) {
                             ++ivotes;
@@ -1277,8 +1267,8 @@ TestRunner() {
         /*
         find the undefeated candidate.
         */
-        int max_wins = ncandidates_ - 1;
-        for (i : 0..ncandidates_) {
+        int max_wins = g_settings.ncandidates_ - 1;
+        for (i : 0..g_settings.ncandidates_) {
             if (wins[i] == max_wins) {
                 println(String + "Candidate " + candidates_[i].name_ + " is undefeated.");
                 return false;
@@ -1313,8 +1303,8 @@ TestRunner() {
         original_candidates = candidates_;
 
         /* decrement the number of candidates. */
-        int ncandidates = ncandidates_;
-        ncandidates_ = ncandidates - 1;
+        int ncandidates = g_settings.ncandidates_;
+        g_settings.ncandidates_ = ncandidates - 1;
 
         /* remove the first candidate. */
         candidates_.remove(0);
@@ -1328,10 +1318,10 @@ TestRunner() {
             /* skip the winner. */
             if (i != original_winner) {
                 /* re-vote. */
-                rank_candidates(kQuiet);
+                rank_candidates(g_settings.quiet_);
                 create_blocs();
                 vote();
-                guthrie_.find_winner(kQuiet);
+                guthrie_.find_winner(g_settings.quiet_);
 
                 /* check by name, not index. */
                 candidate = ^candidates_[guthrie_.winner_];
@@ -1352,14 +1342,14 @@ TestRunner() {
             original size is 3.
             current size is 2.
             */
-            if (i < ncandidates_) {
+            if (i < g_settings.ncandidates_) {
                 candidates_[i] = original_candidates[i];
             }
         }
 
         /* restore the original candidates, count, and winner. */
         candidates_ <--> original_candidates;
-        ncandidates_ = ncandidates;
+        g_settings.ncandidates_ = ncandidates;
         guthrie_.winner_ = original_winner;
 
         /* accumulate utility. */
@@ -1378,12 +1368,12 @@ TestRunner() {
     }
 
     void show_summary() {
-        if (ntrials_ <= 1) {
+        if (g_settings.ntrials_ <= 1) {
             return;
         }
 
-        denom float64 = ntrials_;
-        non_cycle_trials float64 = ntrials_ - condorcet_cycles_;
+        denom float64 = g_settings.ntrials_;
+        non_cycle_trials float64 = g_settings.ntrials_ - condorcet_cycles_;
 
         /* calculates satisfactions from average utilities. */
         accumulated_.best_ /= denom;
@@ -1494,7 +1484,7 @@ TestRunner() {
         nfmt.max_width_ = 6;
         nfmt.precision_ = 1;
 
-        ntrials float = ntrials_;
+        ntrials float = g_settings.ntrials_;
 
         println("Correlations by method:");
         for (a : 0..(n-1)) {

@@ -36,7 +36,7 @@ ElectoralMethod : BordaMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -86,7 +86,7 @@ ElectoralMethod : BordaMethod() {
         A has the smallest borda count.
         */
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -352,7 +352,7 @@ ElectoralMethod : BordaMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A pairwise. BC+ voters who prefer A>W eliminate W early.");
         }
     }

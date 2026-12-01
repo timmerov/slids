@@ -78,7 +78,7 @@ the vote totals are stored: winner is positive, loser is negative.
 */
 PairwiseCounts() {
     void init() {
-        n_ = g_runner.ncandidates_;
+        n_ = g_settings.ncandidates_;
         size = n_ * n_;
         counts_.resize(size);
         for (i : 0..size) {

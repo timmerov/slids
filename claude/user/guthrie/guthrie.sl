@@ -30,7 +30,7 @@ ElectoralMethod : GuthrieMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         int total_support = g_runner.total_support_;
 
@@ -173,7 +173,7 @@ ElectoralMethod : GuthrieMethod() {
 
     virtual void print_satisfaction() {
         /* calculate strategic voting total utility. */
-        ntrials float64 = g_runner.ntrials_;
+        ntrials float64 = g_settings.ntrials_;
         float64 average_utility_strategic = g_runner.total_utility_strategic_ / ntrials;
         float64 satisfaction_strategic = calculate_satisfaction(average_utility_strategic, g_runner.accumulated_);
 
@@ -196,12 +196,12 @@ ElectoralMethod : GuthrieMethod() {
         fmt.float_style_ = kFixedPoint;
         fmt.precision_ = 1;
 
-        ntrials float64 = g_runner.ntrials_;
-        nstrategic float64 = g_runner.ntrials_ - g_runner.independence_;
+        ntrials float64 = g_settings.ntrials_;
+        nstrategic float64 = g_settings.ntrials_ - g_runner.independence_;
         wins = 100.0 * nstrategic / ntrials;
 
         println(String + " " + name_ + ": " + fmt*wins + "% favorite betrayal");
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  You prefer A>B>C. C wins because candidate A prefers C>B. Vote B.");
             println("  You prefer A>C>B. Vote C to counter ABC strategy.");
         }

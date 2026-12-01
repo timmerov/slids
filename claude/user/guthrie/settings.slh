@@ -23,8 +23,8 @@ const int kNTrials = 100;
 //const int kNVoters = 20;
 //const int kNVoters = 50;
 //const int kNVoters = 100;
-//const int kNVoters = 1000;
-const int kNVoters = 3*1000;
+const int kNVoters = 1000;
+//const int kNVoters = 3*1000;
 //const int kNVoters = 10*1000;
 
 /* number of candidates */
@@ -156,3 +156,124 @@ const bool kExplainStrategies = true;
 
 /* some functions should sometimes be quiet. */
 const bool kQuiet = true;
+
+/* aggregate all of the settings into a global. */
+Settings(
+    /* number of trials. */
+    int ntrials_,
+
+    /* number of voters. */
+    int nvoters_,
+
+    /* number of candidates */
+    int ncandidates_,
+
+    /* options for distributing the electorate. */
+    int electorate_method_,
+
+    /* options for clustered method. */
+    int nclusters_,
+
+    /* options for number of issue dimensions (axes). */
+    int naxes_,
+
+    /*
+    option for relative weighting of the axes.
+    the major axis has a weight of 1.0.
+    successive axes are scaled by this factor.
+    should be >0.0 and <=1.0.
+    intutition says 0.4 would be reasonable.
+    this means most real world issues are reasonably correlated.
+    and/or the minor issues are less important than the major one.
+    which seems to be the case.
+    1.0 means we have many uncorrelated issues.
+    and they are all equally important.
+    which seems a bit of a stretch.
+    */
+    float64 axis_weight_decay_,
+
+    /* options for choosing candidates */
+    int candidate_method_,
+
+    /*
+    with the single transferable vote primary...
+    we choose a number of voters to be candidates.
+    intutition says the number should be between the cube root (0.333)
+    and the square root (0.5) of the number of voters.
+    too few is not a representative statistical distribution of the voters.
+    too many takes too long and doesn't help.
+    might even hurt.
+    default compromise is about 0.4.
+    */
+    float64 primary_power_,
+
+    /*
+    the assumption is voters are more radical than candidates.
+    we select candidates at random from the voters.
+    then we move them towards the middle.
+    a dispersion factor of 1.00 means don't move them at all.
+    0.00 means move them to the exact center.
+    real world estimates for dispersion range from 0.3 to 0.9.
+    with best guess around 0.7.
+    low dispersion amplifies errors by the electoral method.
+    with dispersion around 0.7, plurality satisfaction is 0.0 or negative.
+    interesting.
+    */
+    float64 dispersion_,
+
+    /* option to use a fixed seed for testing. */
+    uint64 seed_choice_,
+
+    /*
+    option to use approval votes to find guthrie winner.
+    this seems like it should work well.
+    but it actually increases the opportunities for strategic voting
+    that lowers total voter satisfaction.
+    this is not recommended.
+    */
+    bool use_approval_votes_,
+
+    /*
+    option to find the theoretical best candidate from the voters.
+    this feature is expensive and not used by the art.
+    */
+    bool find_theoretical_best_candidate_,
+
+    /*
+    option to use the median voter and a constructed average voter
+    for calculating voter satisfaction.
+    this is not recommended.
+    */
+    bool use_median_for_satisfaction_,
+
+    /*
+    option to show the electorate distribution.
+    this is a bit spammy.
+    */
+    bool show_electorate_distribution_,
+
+    /*
+    option to show the voter blocs.
+    this is a bit spammy.
+    */
+    bool show_voter_blocs_,
+
+    /*
+    option to show details of all coombs rounds.
+    this is a bit spammy.
+    */
+    bool show_coombs_rounds_,
+
+    /*
+    option to explain voter strategies for each method
+    in the summary.
+    */
+    bool explain_strategies_,
+
+    /* some functions should sometimes be quiet. */
+    bool quiet_
+) {
+    _();
+    ~();
+}
+global Settings g_settings;

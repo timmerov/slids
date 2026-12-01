@@ -26,7 +26,7 @@ ElectoralMethod : PluralityRunoffMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_runner.electorate_.nvoters_;
@@ -92,7 +92,7 @@ ElectoralMethod : PluralityRunoffMethod() {
     }
 
     virtual void strategic_voting() {
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_runner.electorate_.nvoters_;
@@ -333,7 +333,7 @@ ElectoralMethod : PluralityRunoffMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A pairwise. Arrange AB runoff. A,B voters shift.");
             println("  Non-A,B,W voters who prefer A>W switch to A or B.");
         }

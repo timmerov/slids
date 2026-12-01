@@ -25,7 +25,7 @@ ElectoralMethod : CondorcetMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
 
         /* initialize number of wins for each candidate. */
@@ -134,7 +134,7 @@ ElectoralMethod : CondorcetMethod() {
     }
 
     virtual void print_satisfaction() {
-        ntrials float64 = g_runner.ntrials_;
+        ntrials float64 = g_settings.ntrials_;
         condorcet_cycles float64 = g_runner.condorcet_cycles_;
         non_cycle_trials float64 = ntrials - condorcet_cycles;
         float64 average_utility_ordering = g_runner.total_utility_ordering_ / non_cycle_trials;
@@ -148,7 +148,7 @@ ElectoralMethod : CondorcetMethod() {
     }
 
     virtual void print_correlation() {
-        non_cycle_trials float64 = g_runner.ntrials_ - g_runner.condorcet_cycles_;
+        non_cycle_trials float64 = g_settings.ntrials_ - g_runner.condorcet_cycles_;
         float64 correlation_max = 100.0 * (float64=is_winner_) / non_cycle_trials;
 
         /* pretty print the line. */
@@ -184,7 +184,7 @@ ElectoralMethod : CondorcetMethod() {
             return;
         }
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -291,7 +291,7 @@ ElectoralMethod : CondorcetMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A, A>B pairwise. AWB voters shift to ABW to create cycle.");
             println("  Note: no completion rule.");
         }

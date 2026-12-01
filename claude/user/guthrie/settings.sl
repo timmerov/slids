@@ -1,0 +1,172 @@
+/*
+Copyright (C) 2012-2026 tim cotter. All rights reserved.
+*/
+
+/*
+configuration settings.
+*/
+
+import settings;
+
+global Settings g_settings;
+
+Settings() {
+    _() {
+        /* number of trials. */
+        //ntrials_ = 1;
+        //ntrials_ = 10;
+        //ntrials_ = 30;
+        ntrials_ = 100;
+        //ntrials_ = 300;
+        //ntrials_ = 1000;
+        //ntrials_ = 3*1000;
+        //ntrials_ = 10*1000;
+        //ntrials_ = 30*1000;
+
+        /* number of voters. */
+        //nvoters_ = 20;
+        //nvoters_ = 50;
+        //nvoters_ = 100;
+        nvoters_ = 1000;
+        //nvoters_ = 3*1000;
+        //nvoters_ = 10*1000;
+
+        /*
+        ==tsc==
+        most of the settings are read-only.
+        this one is the exception.
+        it's changed by TestRunner:check_independence().
+        meh.
+        */
+        /* number of candidates */
+        //ncandidates_ = 3;
+        //ncandidates_ = 4;
+        ncandidates_ = 5;
+        //ncandidates_ = 6;
+        //ncandidates_ = 7;
+        //ncandidates_ = 9;
+
+        /* options for distributing the electorate. */
+        //electorate_method_ = kElectorateUniform;
+        //electorate_method_ = kElectorateRandom;
+        electorate_method_ = kElectorateClusters;
+
+        /* options for clustered method. */
+        nclusters_ = ncandidates_ * 2;
+
+        /* options for number of issue dimensions (axes). */
+        //naxes_ = 1;
+        naxes_ = 2;
+        //naxes_ = 3;
+
+        /*
+        option for relative weighting of the axes.
+        the major axis has a weight of 1.0.
+        successive axes are scaled by this factor.
+        should be >0.0 and <=1.0.
+        intutition says 0.4 would be reasonable.
+        this means most real world issues are reasonably correlated.
+        and/or the minor issues are less important than the major one.
+        which seems to be the case.
+        1.0 means we have many uncorrelated issues.
+        and they are all equally important.
+        which seems a bit of a stretch.
+        */
+        axis_weight_decay_ = 0.4;
+        //axis_weight_decay_ = 1.0;
+
+        /* options for choosing candidates */
+        candidate_method_ = kCandidatesSingleTransferableVote;
+
+        /*
+        with the single transferable vote primary...
+        we choose a number of voters to be candidates.
+        intutition says the number should be between the cube root (0.333)
+        and the square root (0.5) of the number of voters.
+        too few is not a representative statistical distribution of the voters.
+        too many takes too long and doesn't help.
+        might even hurt.
+        default compromise is about 0.4.
+        */
+        primary_power_ = 0.4;
+
+        /*
+        the assumption is voters are more radical than candidates.
+        we select candidates at random from the voters.
+        then we move them towards the middle.
+        a dispersion factor of 1.00 means don't move them at all.
+        0.00 means move them to the exact center.
+        real world estimates for dispersion range from 0.3 to 0.9.
+        with best guess around 0.7.
+        low dispersion amplifies errors by the electoral method.
+        with dispersion around 0.7, plurality satisfaction is 0.0 or negative.
+        interesting.
+        */
+        //dispersion_ = 1.0;
+        dispersion_ = 0.7;
+        //dispersion_ = 0.3;
+
+        /* option to use a fixed seed for testing. */
+        seed_choice_ = 0;
+        //seed_choice_ = 1795845576090869032;
+
+        /*
+        option to use approval votes to find guthrie winner.
+        this seems like it should work well.
+        but it actually increases the opportunities for strategic voting
+        that lowers total voter satisfaction.
+        this is not recommended.
+        */
+        use_approval_votes_ = false;
+        //use_approval_votes_ = true;
+
+        /*
+        option to find the theoretical best candidate from the voters.
+        this feature is expensive and not used by the art.
+        */
+        //find_theoretical_best_candidate_ = true;
+        find_theoretical_best_candidate_ = false;
+
+        /*
+        option to use the median voter and a constructed average voter
+        for calculating voter satisfaction.
+        this is not recommended.
+        */
+        //use_median_for_satisfaction_ = true;
+        use_median_for_satisfaction_ = false;
+
+        /*
+        option to show the electorate distribution.
+        this is a bit spammy.
+        */
+        //show_electorate_distribution_ = true;
+        show_electorate_distribution_ = false;
+
+        /*
+        option to show the voter blocs.
+        this is a bit spammy.
+        */
+        show_voter_blocs_ = true;
+        //show_voter_blocs_ = false;
+
+        /*
+        option to show details of all coombs rounds.
+        this is a bit spammy.
+        */
+        //show_coombs_rounds_ = true;
+        show_coombs_rounds_ = false;
+
+        /*
+        option to explain voter strategies for each method
+        in the summary.
+        */
+        //explain_strategies_ = false;
+        explain_strategies_ = true;
+
+        /* some functions should sometimes be quiet. */
+        quiet_ = true;
+    }
+
+    ~() {
+    }
+}

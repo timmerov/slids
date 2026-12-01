@@ -26,7 +26,7 @@ ElectoralMethod : ApprovalRunoffMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -101,7 +101,7 @@ ElectoralMethod : ApprovalRunoffMethod() {
         strategic minions all vote the same way: approve A+B.
         */
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -305,7 +305,7 @@ ElectoralMethod : ApprovalRunoffMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A and A>B pairwise. A>W voters switch to approve A+B.");
         }
     }

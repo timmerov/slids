@@ -34,7 +34,8 @@ ElectoralMethod(
     virtual ~();
 
     /* find the winner. */
-    virtual void find_winner(bool quiet = kQuiet) = delete;
+    void find_winner();
+    virtual void find_winner(bool quiet) = delete;
 
     /* pretty print the winner. */
     virtual void print_winner();

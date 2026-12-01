@@ -26,7 +26,7 @@ ElectoralMethod : RangeMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -82,7 +82,7 @@ ElectoralMethod : RangeMethod() {
         A = 10, all others = 0.
         */
 
-        ncandidates = g_runner.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -223,7 +223,7 @@ ElectoralMethod : RangeMethod() {
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
-        if (kExplainStrategies) { void;
+        if (g_settings.explain_strategies_) { void;
             println("  W>A pairwise. A>W voters switch to 10 for A and 0 for all others.");
         }
     }

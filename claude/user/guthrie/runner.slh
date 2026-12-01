@@ -99,12 +99,6 @@ Correlation(
 
 /* the class called by main. */
 TestRunner(
-    /* "constants" */
-    int ntrials_ = kNTrials,
-    int ncandidates_ = kNCandidates,
-    int canddiate_method_ = kCandidateMethod,
-    float64 dispersion_ = kDispersion,
-
     /* the electorate and the candidates. */
     Electorate electorate_,
     Candidates candidates_,
