@@ -158,6 +158,9 @@ ElectoralMethod : CoombsMethod() {
         elimination_order.reserve(ncandidates);
         Vector<LP:Expr> votes;
         votes.reserve(ncandidates);
+        BlocMapIters wa_blocs;
+        BlocMapIters abw_blocs;
+        BlocMapIters baw_blocs;
 
         /*
         we're looking for the minimum number of strategic
@@ -204,9 +207,9 @@ ElectoralMethod : CoombsMethod() {
                 }
 
                 /* find blocs that prefer: W>A; A>W and A>B; A>W and B>A. */
-                BlocMapIters wa_blocs;
-                BlocMapIters abw_blocs;
-                BlocMapIters baw_blocs;
+                wa_blocs.clear();
+                abw_blocs.clear();
+                baw_blocs.clear();
                 for (it : bloc_map^) {
                     for (which : it^.rankings_) {
                         if (which == winner_) {

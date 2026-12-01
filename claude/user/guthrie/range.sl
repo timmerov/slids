@@ -41,9 +41,9 @@ ElectoralMethod : RangeMethod() {
 
         /* for each voter bloc. */
         for (it : bloc_map^) {
-            float64 first = it^.bloc_.utilities_[0];
-            float64 last = it^.bloc_.utilities_[ncandidates-1];
-            float64 denom = first - last;
+            first = it^.bloc_.utilities_[0];
+            last = it^.bloc_.utilities_[ncandidates-1];
+            denom = first - last;
             /* scale from 0..10 which is 11 divisions. */
             denom /= 11.0;
 
