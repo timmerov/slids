@@ -230,7 +230,7 @@ ElectoralMethod : BucklinMethod() {
                         }
                         minion = strategic_minions.append();
                         name = String + "s" + idx;
-                        minion^ = lp.add_var(name);
+                        minion^ = lp.add_var(name, false);
                         ++idx;
                     }
                 }

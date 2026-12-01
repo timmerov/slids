@@ -129,11 +129,11 @@ ElectoralMethod : StarMethod() {
     subdivide A rank > W rank and A rank > B rank minions.
     ab bloc -> a5b5 or a5b4
     ab pool = sum ab + a5b5 + a5b4
-    raw margin - aXbY pool += sum aXbY + a5b4
+    raw avotes - aXbY pool += sum aXbY + a5b4
 
     subdivide A rank > W rank and A rank < B rank minions.
     bXaX bloc ->    b5a5 no change.
-    bXaY bloc ->    b4a5 no change.
+    bXaY bloc ->    b5a4 no change.
     aXbX pool = bXaX + b5a5.
     aXbY pool = bXaY + b5a4.
     */
@@ -177,34 +177,6 @@ ElectoralMethod : StarMethod() {
             }
         }
 
-        /* test scores for pattern. */
-        bool test_pattern(
-            int a,
-            int ascore,
-            int b,
-            int bscore
-        ) {
-            for (i : 0..ncandidates) {
-                score = scores[i];
-                if (i == a) {
-                    if (score != ascore) {
-                        return false;
-                    }
-                    continue;
-                }
-                if (i == b) {
-                    if (score != bscore) {
-                        return false;
-                    }
-                    continue;
-                }
-                if (score != 0) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
@@ -235,7 +207,7 @@ ElectoralMethod : StarMethod() {
             we need to find B who loses to A.
             */
             for (b : 0..ncandidates) {
-                /* B cannot be A W or beat A head to head. */
+                /* B cannot be A W. */
                 if (b == winner_) {
                     continue;
                 }
@@ -243,31 +215,23 @@ ElectoralMethod : StarMethod() {
                     continue;
                 }
 
-                /* determine A's margin of victory over B. */
+                /*
+                get raw votes for A and B.
+                we sometimes add votes to A.
+                we never remove votes from B.
+                we can't reject cases where B has more votes than A.
+                */
                 avotes = 0;
                 bvotes = 0;
                 for (it : bloc_map^) {
-                    ascore = 0;
-                    bscore = 0;
-                    for (which : it^.rankings_) {
-                        if (which == a) {
-                            ascore = it^.bloc_.scores_[a];
-                        }
-                        if (which == b) {
-                            bscore = it^.bloc_.scores_[b];
-                        }
-                    }
+                    sort_scores_by_candidate(it);
+                    ascore = scores[a];
+                    bscore = scores[b];
                     if (ascore > bscore) {
                         avotes += it^.bloc_.size_;
                     } else if (bscore > ascore) {
                         bvotes += it^.bloc_.size_;
                     }
-                }
-                margin = victory_margin(a, b, avotes, bvotes);
-
-                /* we need A>B by score. */
-                if (margin < 0) {
-                    continue;
                 }
 
                 /* reset things. */
@@ -313,9 +277,10 @@ ElectoralMethod : StarMethod() {
                     }
                 }
 
+                /* vote count expressions for A */
+                LP:Expr avotes_expr = avotes;
+
                 /* A>B honest minions. */
-                LP:Expr a5b5_pool;
-                LP:Expr a5b4_pool;
                 LP:Expr ab_pool;
                 for (it : abw_blocs) {
                     /* honest minions are not-costly. */
@@ -323,6 +288,7 @@ ElectoralMethod : StarMethod() {
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */
+                    sort_scores_by_candidate(it);
                     for (i : 0..ncandidates) {
                         rating_exprs[i] += (LP:Expr=var) * scores[i];
                     }
@@ -331,34 +297,32 @@ ElectoralMethod : StarMethod() {
                     row = constraints.append();
                     row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
 
-                    sort_scores_by_candidate(it);
-                    if (test_pattern(a, 5, b, 5)) {
-                        /* add the bloc size to the pool. */
-                        /* remove the honest minions from the pool. */
-                        a5b5_pool += it^.bloc_.size_;
-                        a5b5_pool -= var;
-                    } else if (test_pattern(a, 5, b, 4)) {
-                        /* add the bloc size to the pool. */
-                        /* remove the honest minions from the pool. */
-                        a5b4_pool += it^.bloc_.size_;
-                        a5b4_pool -= var;
-                    } else {
-                        /* add the bloc size to the pool. */
-                        /* remove the honest minions from the pool. */
-                        ab_pool += it^.bloc_.size_;
-                        ab_pool -= var;
+                    /* if the bloc scored A,B differently. */
+                    if (scores[a] != scores[b]) {
+                        /* remove the fixed count from A's votes. */
+                        avotes_expr -= it^.bloc_.size_;
+
+                        /* add the honest minion to A's votes. */
+                        avotes_expr += (LP:Expr=var);
                     }
+
+                    /* add the bloc size to the pool. */
+                    ab_pool += it^.bloc_.size_;
+
+                    /* remove honest minions from the pool. */
+                    ab_pool -= var;
                 }
 
                 /* B>A honest minions. */
-                LP:Expr b5a4_pool;
-                LP:Expr ba_pool;
+                LP:Expr ba_xx_pool;
+                LP:Expr ba_xy_pool;
                 for (it : baw_blocs) {
                     /* honest minions are not-costly. */
                     name = String + "h" + it^.rankings_.to_string();
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */
+                    sort_scores_by_candidate(it);
                     for (i : 0..ncandidates) {
                         rating_exprs[i] += (LP:Expr=var) * scores[i];
                     }
@@ -367,42 +331,45 @@ ElectoralMethod : StarMethod() {
                     row = constraints.append();
                     row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
 
-                    sort_scores_by_candidate(it);
-                    if (test_pattern(b, 5, a, 4)) {
+                    /* A,B scored the same / differently different pools. */
+                    if (scores[a] == scores[b]) {
                         /* add the bloc size to the pool. */
                         /* remove the honest minions from the pool. */
-                        b5a4_pool += it^.bloc_.size_;
-                        b5a4_pool -= var;
+                        ba_xx_pool += it^.bloc_.size_;
+                        ba_xx_pool -= var;
                     } else {
                         /* add the bloc size to the pool. */
                         /* remove the honest minions from the pool. */
-                        ba_pool += it^.bloc_.size_;
-                        ba_pool -= var;
+                        ba_xy_pool += it^.bloc_.size_;
+                        ba_xy_pool -= var;
                     }
                 }
 
                 /* strategic minions are costly. */
                 a5b5_var = lp.add_var("A5B5", true);
                 a5b4_var = lp.add_var("A5B4", true);
-                b5a4_var = lp.add_var("A4B5", true);
+                b5a5_var = lp.add_var("B5A5", true);
+                b5a4_var = lp.add_var("B5A4", true);
 
                 /* remove strategic minions from the pools. */
-                a5b5_pool -= a5b5_var;
-                a5b4_pool -= a5b4_var;
                 ab_pool -= a5b5_var;
                 ab_pool -= a5b4_var;
-                b5a4_pool -= b5a4_var;
-                ba_pool -= b5a4_var;
+                ba_xx_pool -= b5a5_var;
+                ba_xy_pool -= b5a4_var;
 
                 /* count ratings for strategic minions. */
                 a5b5_expr = LP:Expr + a5b5_var;
                 a5b4_expr = LP:Expr + a5b4_var;
+                b5a5_expr = LP:Expr + b5a5_var;
                 b5a4_expr = LP:Expr + b5a4_var;
-                rating_exprs[a] += a5b5_expr * 5 + a5b4_expr * 5 + b5a4_expr * 4;
-                rating_exprs[b] += a5b5_expr * 5 + a5b4_expr * 4 + b5a4_expr * 5;
+                rating_exprs[a] += a5b5_expr * 5 + a5b4_expr * 5 + b5a5_expr * 5 + b5a4_expr * 4;
+                rating_exprs[b] += a5b5_expr * 5 + a5b4_expr * 4 + b5a5_expr * 5 + b5a4_expr * 5;
 
-                /* A must beat B pairwise. */
-                row = LP:Expr + a5b5_var + LP:lte + margin;
+                /* add strategic votes to A's count. */
+                avotes_expr += a5b4_expr;
+
+                /* A's votes must beat B's. */
+                row = avotes_expr + gt_or_gte(a,b) + bvotes;
                 lp.add_row(row);
 
                 /* add the honest minion bloc size constraints. */
@@ -415,9 +382,13 @@ ElectoralMethod : StarMethod() {
                 lp.add_row(row);
                 row = ab_pool + LP:lte + 0;
                 lp.add_row(row);
-                row = ba_pool + LP:gte + 0;
+                row = ba_xx_pool + LP:gte + 0;
                 lp.add_row(row);
-                row = ba_pool + LP:lte + 0;
+                row = ba_xx_pool + LP:lte + 0;
+                lp.add_row(row);
+                row = ba_xy_pool + LP:gte + 0;
+                lp.add_row(row);
+                row = ba_xy_pool + LP:lte + 0;
                 lp.add_row(row);
 
                 /* A and B must have a higher total rating than all other candidates. */
