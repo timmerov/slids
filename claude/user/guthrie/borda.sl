@@ -301,8 +301,7 @@ ElectoralMethod : BordaMethod() {
                 it = minion^.bmit_;
                 for (i : 1..ncandidates) {
                     which = it^.rankings_[i];
-                    expr = LP:Expr + minion^.var_;
-                    borda_expr[which] += expr * i;
+                    borda_expr[which] += (LP:Expr=minion^.var_) * i;
                 }
             }
             /* add the strategic minion contributions. */
@@ -313,7 +312,7 @@ ElectoralMethod : BordaMethod() {
                     if (which >= a) {
                         ++which;
                     }
-                    expr = LP:Expr + strategic_minions[idx];
+                    LP:Expr expr = strategic_minions[idx];
                     borda_expr[which] += expr * i;
                     ++idx;
                 }

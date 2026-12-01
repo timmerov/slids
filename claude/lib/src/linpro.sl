@@ -273,6 +273,16 @@ LP(
         _() { }
         ~() { }
 
+        void reset() {
+            constant_ = 0;
+            relation_ = kErr;
+            terms_.clear();
+        }
+
+        op=(int rhs) {
+            reset();
+            self += rhs;
+        }
         op+=(int rhs) {
             if (relation_ == kErr) {
                 constant_ += rhs;
@@ -282,6 +292,10 @@ LP(
         }
         op-=(int rhs) {
             self += - rhs;
+        }
+        op=(Var^ rhs) {
+            reset();
+            self += rhs;
         }
         op+=(Var^ rhs) {
             term = terms_.append();

@@ -90,8 +90,10 @@ LP(
         _(); ~();
 
         /* operators. */
+        op=(int rhs);
         op+=(int rhs);
         op-=(int rhs);
+        op=(Var^ rhs);
         op+=(Var^ rhs);
         op-=(Var^ rhs);
         op+=(Comparison^ rhs);
