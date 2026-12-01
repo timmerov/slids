@@ -4870,6 +4870,20 @@ defaults could silently differ per TU)
   the old "own default 9" coverage locked the C++ rule this retires). Guthrie had to drop
   its 28 `= kQuiet` override/definition defaults.
 
+SWITCH LABELS READ THE SCRUTINEE'S ENUM BY PEEK (2026-12-01, from guthrie electorate.sl:135
+`switch (method_) { kElectorateUniform: ...` — "needs a namespace qualifier")
+  - THE GAP. The switch took its labels' enum context only from a kIdentExpr scrutinee, read
+    AFTER resolving it — a bare class field had already lowered to `_$recv^.field`, so it
+    lent nothing (the comparison `method_ != kElectorateUniform` ten lines later worked: it
+    peeks first).
+  - THE FIX. sw_enum = peekEnumFrame(scrutinee) BEFORE it resolves — the comparison
+    operand's peek, so labels read in context off a variable, a bare field, `obj.f`, `p^.f`,
+    `arr[i]`, or a call. Context still covers the LABELS only, never the clause bodies.
+  Coverage: enum.sl Talker:sw (bare field), ctx_sw (`t^.tongue_`, `pick()`), main
+  (`tk.tongue_`), `ctx switch field = 3 4 120`; negative: a label of a different enum than
+  the scrutinee field's. Guthrie's electorate.sl compiles; its int-typed
+  Settings::electorate_method_ sites still (correctly) need the qualifier.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

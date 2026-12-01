@@ -2640,7 +2640,10 @@ STAGE FILES (.h / .cpp pairs)
             assignment to an enum-typed variable, a parameter default, a field
             default, `return member;` (tree.ctx_ret_enum, set per
             resolveFunctionBody from the declared return type), a switch's
-            labels off an enum-typed scrutinee variable, either side of a
+            labels off its scrutinee (2026-12-01: peekEnumFrame on the scrutinee
+            BEFORE it resolves — a variable, a bare class FIELD, `obj.f`, `p^.f`,
+            `arr[i]`, a call; read after resolving, a bare field had already
+            lowered to `_$recv^.field` and lent nothing), either side of a
             comparison (each operand's enum is PEEKED without resolving, then
             each side resolves under the other's — peekEnumFrame: a bare
             local / global / const / FIELD entry, or a field / deref / index

@@ -98,4 +98,5 @@ ctx call = 2 true
 ctx call inferred = 0
 ctx method chain = true
 ctx method inferred = true false
+ctx switch field = 3 4 120
 kNorth = 0

@@ -273,6 +273,16 @@ Talker(Lang tongue_) {
     int say() { return tongue_; }
     bool fluent() { return tongue_ == kSlids; }   // a bare field compared
     Lang tongue() { return tongue_; }              // a getter
+    /* switch labels off the bare FIELD (it lowers to self.tongue_). */
+    int sw() {
+        int r = 0;
+        switch (tongue_) {
+            kC: { r = 1; }
+            kSlids: { r = 2; }
+            default: { r = 3; }
+        }
+        return r;
+    }
 }
 
 /* a local inferred from a pointer FIELD, then stored / compared through. */
@@ -291,6 +301,21 @@ Roster(Talker^ lead_) {
 
 /* a free function: one overload, so its return type is known before classify. */
 Lang pick() { return kPascal; }
+
+/* switch labels off a field through a POINTER, and off a CALL — the scrutinee's
+   enum is peeked exactly as a comparison operand's is. */
+int ctx_sw(Talker^ t) {
+    int r = 0;
+    switch (t^.tongue_) {
+        kSlids: { r += 10; }
+        default: { r += 20; }
+    }
+    switch (pick()) {
+        kPascal: { r += 100; }
+        default: { r += 200; }
+    }
+    return r;
+}
 
 /* overloads that DISAGREE on the return type: no context from a call to them. */
 Lang twin(int a) { if (a > 0) { return kC; } return kCpp; }
@@ -492,6 +517,14 @@ int32 main() {
     w^.tongue_ = kForth;
     println(String + "ctx method inferred = " + ro.leadForth() + " " + (ro.lead()^.tongue_ != kForth));   // true false
 
+    /* switch labels off a bare field, an OBJECT's field, a pointer's field, a call. */
+    int sf = 0;
+    switch (tk.tongue_) {
+        kForth: { sf = 4; }
+        default: { sf = 5; }
+    }
+    println(String + "ctx switch field = " + tk.sw() + " " + sf + " " + ctx_sw(^tk));   // 3 4 120
+
     /* NOT in context: a plain int target still needs the qualifier... */
     //-EXPECT-ERROR: 'kC' needs a namespace qualifier
     //int nc1 = kC;
@@ -517,6 +550,10 @@ int32 main() {
     /* ...as does a comparison of a field against a member of a DIFFERENT enum. */
     //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
     //bool nc6 = tk.tongue_ == kNorth;
+
+    /* ...and a switch label of a DIFFERENT enum than its scrutinee field's. */
+    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //switch (tk.tongue_) { kNorth: { println(String + "nc7"); } }
 
     alias Direction;
     println(String + "kNorth = " + kNorth);

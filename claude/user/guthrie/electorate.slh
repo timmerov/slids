@@ -10,9 +10,11 @@ import slids.string;
 import slids.vector;
 
 /* initialization options. */
-const int kElectorateUniform = 0;
-const int kElectorateRandom = 1;
-const int kElectorateClusters = 2;
+enum ElectorateDistribution(
+    kElectorateUniform,
+    kElectorateRandom,
+    kElectorateClusters
+);
 
 Position(
     slids:Vector<float64> axis_
@@ -39,7 +41,7 @@ alias Voters = slids:Vector<Voter>;
 Electorate(
     /* configuration. */
     int nvoters_ = 100,
-    int method_ = kElectorateUniform,
+    ElectorateDistribution method_ = kElectorateUniform,
     int naxes_ = 1,
 
     /* minor axes have reduced range (and utility). */

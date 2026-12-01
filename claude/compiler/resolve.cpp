@@ -6356,10 +6356,12 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag
             // is pushed. Each clause body ENTERS from S (any case is a direct
             // dispatch target, so the direct-entry init-set dominates the join).
             assert(!s.children.empty() && "kSwitchStmt needs a scrutinee");
+            // ENUM CONTEXT for the labels: the scrutinee's enum, PEEKED before it
+            // resolves — the same shapes a comparison operand lends (a variable, a
+            // bare class FIELD, `obj.f`, `p^.f`, `arr[i]`, a call). Read after resolving,
+            // a bare field had already lowered to `_$recv^.field` and lent nothing.
+            int sw_enum = peekEnumFrame(tree, *s.children[0], diag);
             resolveExpr(tree, *s.children[0], diag);
-            // ENUM CONTEXT for the labels: an enum-typed scrutinee variable.
-            int sw_enum = (s.children[0]->kind == parse::Kind::kIdentExpr)
-                ? entryEnumFrame(tree, s.children[0]->resolved_entry_id) : -1;
             std::set<int> entry = tree.initialized_locals;   // S
             bool has_default = false;
             std::set<int> after;
