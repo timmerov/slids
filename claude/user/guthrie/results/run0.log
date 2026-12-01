@@ -1,0 +1,99 @@
+Date:
+2026 Dec 01 13:55:00
+
+Configuration:
+Number trials    : 3000
+Number voters    : 3000
+Number candidates: 5
+Random seed      : 1796161638663838225
+Electorate       : clusters (10)
+Issue axes       : 2 (0.4)
+Dispersion       : 0.7
+
+Summary:
+Voter satisfactions by method :
+ approval runoff              : 0.975604
+ Condorcet (winner exists)    : 0.974993 (0.975345)
+ Coombs                       : 0.974105
+ range                        : 0.973271
+ star                         : 0.967102
+ Borda                        : 0.966804
+ approval                     : 0.958463
+ Guthrie (strategic)          : 0.957677 (0.947815)
+ Bucklin                      : 0.837936
+ instant runoff               : 0.706182
+ anti-plurality               : 0.658502
+ plurality runoff             : 0.589066
+ plurality                    : -0.0710484
+
+Guthrie correlations by method:
+ approval runoff              : 87.7667%
+ Condorcet (winner exists)    : 89.7% (91.3442%)
+ Coombs                       : 91.4%
+ range                        : 72.2667%
+ star                         : 76.9%
+ Borda                        : 80.6%
+ approval                     : 72.3667%
+ Bucklin                      : 40.1667%
+ instant runoff               : 33.8667%
+ anti-plurality               : 33.5%
+ plurality runoff             : 35.8333%
+ plurality                    : 13.1667%
+
+Miscellaneous                 :
+ candidate satisfaction       : 0.937432
+ maxes candidate satisfaction : 73.9667%
+ maxes voter satisfaction     : 77.3667%
+ independence                 : 84.2667%
+ won by majority              : 0%
+ Condorcet loser wins         : 0%
+ Condorcet cycles             : 1.8%
+ candidate cycles             : 2.73333%
+ instant runoff is Condorcet  : 35.6076%
+
+Correlations by method:
+ Guthrie         :  76.9%  72.3%  35.8%  13.2%  33.9%  91.4%  89.7%  74.0%  40.2%  80.6%  87.8%  72.4%  33.5%
+ anti-plurality  :  37.3%  37.3%  20.6%  10.4%  25.9%  34.7%  34.5%  34.9%  39.1%  34.8%  35.0%  35.9%   ^-anti-plurality
+ approval        :  73.2%  75.7%  29.0%  10.8%  30.5%  75.3%  75.1%  74.6%  39.9%  73.8%  79.1%   ^-approval
+ approval runoff :  80.7%  76.7%  35.2%  13.3%  35.4%  93.7%  93.8%  74.2%  45.0%  82.1%   ^-approval runoff
+ Borda           :  74.2%  75.0%  32.1%  12.8%  35.6%  84.7%  84.3%  80.3%  38.8%   ^-Borda
+ Bucklin         :  45.4%  41.5%  32.1%  15.7%  43.4%  43.2%  43.2%  30.0%   ^-Bucklin
+ candidate       :  70.1%  70.9%  23.6%   8.1%  30.1%  74.8%  73.3%   ^-candidate
+ Condorcet       :  81.0%  76.6%  35.5%  13.5%  35.0%  97.0%   ^-Condorcet
+ Coombs          :  80.8%  76.6%  36.0%  13.7%  35.3%   ^-Coombs
+ instant runoff  :  34.7%  34.4%  55.2%  34.3%   ^-instant runoff
+ plurality       :  13.5%  13.8%  43.3%   ^-plurality
+ plurality runoff:  33.0%  33.1%   ^-plurality runoff
+ range           :  75.9%   ^-range
+                     ^-star
+
+Strategic voting results: opportunities %, average minimum strategic voters: %
+ Guthrie: 15.7% favorite betrayal
+  You prefer A>B>C. C wins because candidate A prefers C>B. Vote B.
+  You prefer A>C>B. Vote C to counter ABC strategy.
+ anti-plurality: 66.1% (1983) strategic voters: 2.0% (59.3812)
+  W>A pairwise. voters who prefer A>W veto all others.
+ approval: 84.9% (2548) strategic voters: 9.5% (286.049)
+  W>A pairwise. A>W voters switch to approve only A.
+ approval runoff: 95.0% (2849) strategic voters: 10.7% (319.814)
+  W>A and A>B pairwise. A>W voters switch to approve A+B.
+ Borda: 95.9% (2878) strategic voters: 7.9% (238.116)
+  W>A pairwise. BC+ voters who prefer A>W eliminate W early.
+ Bucklin: 33.1% (994) strategic voters: 13.1% (392.812)
+  W>A pairwise. BC+ voters who prefer A>W vote A earlier.
+ Condorcet: 98.2% (2946) strategic voters: 10.4% (311.297)
+  W>A, A>B pairwise. AWB voters shift to ABW to create cycle.
+  Note: no completion rule.
+ Coombs: 80.7% (2421) strategic voters: 30.2% (905.233)
+  W>A pairwise. BC+ voters who prefer A>W eliminate W early.
+ instant runoff: 29.5% (884) strategic voters: 3.3% (100.086)
+  W>A pairwise. BC+ voters who prefer A>W eliminate W early.
+ plurality: 63.9% (1918) strategic voters: 8.0% (238.594)
+  W>A pairwise. BC+ voters who prefer A>W switch to A.
+ plurality runoff: 58.7% (1760) strategic voters: 6.6% (197.523)
+  W>A pairwise. Arrange AB runoff. A,B voters shift.
+  Non-A,B,W voters who prefer A>W switch to A or B.
+ range: 95.8% (2873) strategic voters: 7.6% (227.596)
+  W>A pairwise. A>W voters switch to 10 for A and 0 for all others.
+ star: 95.5% (2864) strategic voters: 10.8% (324.047)
+  W>A and A>B pairwise. A>W voters switch to A5B5, A5B4, B5A4.

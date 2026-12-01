@@ -1513,7 +1513,7 @@ TestRunner() {
             println(s);
         }
 
-        meth = methods_[1];
+        meth = methods_[n-1];
         s = sfmt*"" + "     ^-" + meth^.name_;
         println(s);
     }
