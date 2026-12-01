@@ -28,7 +28,7 @@ ElectoralMethod : StarMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        ncandidates = g_runner.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
@@ -39,27 +39,21 @@ ElectoralMethod : StarMethod() {
             ratings[i] = 0;
         }
 
-        /* for each voter bloc. */
-        for (it : bloc_map^) {
-            first = it^.bloc_.utilities_[0];
-            last = it^.bloc_.utilities_[ncandidates-1];
-            denom = first - last;
-            /* scale from 0..5 which is 6 divisions. */
-            denom /= 6.0;
+        /* convert utilities to scores. */
+        set_scores(5);
 
+        /* accumulate ratings. */
+        for (it : bloc_map^) {
             for (i : 0..ncandidates) {
-                float64 utility = it^.bloc_.utilities_[i];
-                float64 rating = (utility - last) / denom;
-                score int = math:floor(rating);
-                score = math:clamp(score, 0, 5);
+                score = it^.bloc_.scores_[i];
                 int which = it^.rankings_[i];
                 ratings[which] += score * it^.bloc_.size_;
             }
         }
 
         /* find the largest score. */
-        int a = -1;
-        int max = -1;
+        a = -1;
+        max = -1;
         for (i : 0..ncandidates) {
             int rating = ratings[i];
             if (max < rating ) {
@@ -69,43 +63,31 @@ ElectoralMethod : StarMethod() {
         }
 
         /* find the second largest score. */
-        int b = -1;
+        b = -1;
         max = -1;
         for (i : 0..ncandidates) {
             if (i == a) {
                 continue;
             }
-            int rating = ratings[i];
+            rating = ratings[i];
             if (max < rating ) {
                 b = i;
                 max = rating;
             }
         }
 
-        /* find which is ranked higher most often. */
+        /* find which is scored higher most often. */
         int counta = 0;
         int countb = 0;
         for (it : bloc_map^) {
-            float64 first = it^.bloc_.utilities_[0];
-            float64 last = it^.bloc_.utilities_[ncandidates-1];
-            float64 denom = first - last;
-
             int scorea = -1;
             int scoreb = -1;
             for (i : 0..ncandidates) {
-                float64 utility = 0.0;
-                float64 rating = 0.0;
                 int which = it^.rankings_[i];
                 if (which == a) {
-                    utility = it^.bloc_.utilities_[i];
-                    rating = (utility - last) / denom;
-                    scorea = (int=math:floor(6.0 * rating));
-                    scorea = (int=math:clamp(scorea, 0, 5));
+                    scorea = it^.bloc_.scores_[i];
                 } else if (which == b) {
-                    utility = it^.bloc_.utilities_[i];
-                    rating = (utility - last) / denom;
-                    scoreb = (int=math:floor(6.0 * rating));
-                    scoreb = (int=math:clamp(scoreb, 0, 5));
+                    scoreb = it^.bloc_.scores_[i];
                 }
             }
 
@@ -136,21 +118,24 @@ ElectoralMethod : StarMethod() {
     }
 
     /*
-    ==tsc==
-    this needs to be cleaned up.
-    we should pre-calculate scores.
+    strategic minions vote one of these strategies:
+    A5 B4 usually.
+    A5 B5 if B is struggling to make the run-off. costs A a vote.
+    A4 B5 the best a B>A minion.
 
-    we need to split the ballots into more categories:
+    we need to split the blocs into more categories:
     W rank > A rank always honest.
-    subdivide the A rank > W rank minions:
-    A5 B5 minion -> A5 B4
-    A5 B4 minion -> A5 B5
-    A4 B5 minion always honest
-    A score > B score minion -> A5 B4 or A5 B5
-    A score < B score minion -> A4 B5
-    A score == B score A rank > B rank minion -> A5 B4
-    A score == B score A rank < B rank minion -> A4 B5
 
+    subdivide A rank > W rank and A rank > B rank minions.
+    ab bloc -> a5b5 or a5b4
+    ab pool = sum ab + a5b5 + a5b4
+    raw margin - aXbY pool += sum aXbY + a5b4
+
+    subdivide A rank > W rank and A rank < B rank minions.
+    bXaX bloc ->    b5a5 no change.
+    bXaY bloc ->    b4a5 no change.
+    aXbX pool = bXaX + b5a5.
+    aXbY pool = bXaY + b5a4.
     */
     virtual void strategic_voting() {
         /*
@@ -176,6 +161,49 @@ ElectoralMethod : StarMethod() {
         BlocMapIters wa_blocs;
         BlocMapIters abw_blocs;
         BlocMapIters baw_blocs;
+        Scores scores;
+        scores.resize(ncandidates);
+
+        /* convert utilities to scores. */
+        set_scores(5);
+
+        /* sort scores by candidate instead of by ranking. */
+        void sort_scores_by_candidate(
+            BlocMapIter it
+        ) {
+            for (i : 0..g_runner.ncandidates_) {
+                which = it^.rankings_[i];
+                scores[which] = it^.bloc_.scores_[i];
+            }
+        }
+
+        /* test scores for pattern. */
+        bool test_pattern(
+            int a,
+            int ascore,
+            int b,
+            int bscore
+        ) {
+            for (i : 0..ncandidates) {
+                score = scores[i];
+                if (i == a) {
+                    if (score != ascore) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (i == b) {
+                    if (score != bscore) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (score != 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         /*
         we're looking for the minimum number of strategic
@@ -219,40 +247,25 @@ ElectoralMethod : StarMethod() {
                 avotes = 0;
                 bvotes = 0;
                 for (it : bloc_map^) {
-                    first = it^.bloc_.utilities_[0];
-                    last = it^.bloc_.utilities_[ncandidates-1];
-                    denom = first - last;
-                    /* scale from 0..5 which is 6 divisions. */
-                    denom /= 6.0;
-
-                    autility float64 = 0.0;
-                    butility float64 = 0.0;
-
+                    ascore = 0;
+                    bscore = 0;
                     for (which : it^.rankings_) {
                         if (which == a) {
-                            autility = it^.bloc_.utilities_[a];
+                            ascore = it^.bloc_.scores_[a];
                         }
                         if (which == b) {
-                            butility = it^.bloc_.utilities_[b];
-                            break;
+                            bscore = it^.bloc_.scores_[b];
                         }
                     }
-
-                    rating = (autility - last) / denom;
-                    aquant int = math:floor(rating);
-                    aquant = math:clamp(aquant, 0, 5);
-
-                    rating = (butility - last) / denom;
-                    bquant int = math:floor(rating);
-                    bquant = math:clamp(bquant, 0, 5);
-
-                    if (a > b) {
+                    if (ascore > bscore) {
                         avotes += it^.bloc_.size_;
-                    } else if (b > a) {
+                    } else if (bscore > ascore) {
                         bvotes += it^.bloc_.size_;
                     }
                 }
                 margin = victory_margin(a, b, avotes, bvotes);
+
+                /* we need A>B by score. */
                 if (margin < 0) {
                     continue;
                 }
@@ -293,88 +306,79 @@ ElectoralMethod : StarMethod() {
 
                 /* count ratings from W>A voters. */
                 for (it : wa_blocs) {
-                    first = it^.bloc_.utilities_[0];
-                    last = it^.bloc_.utilities_[ncandidates-1];
-                    denom = first - last;
-                    /* scale from 0..5 which is 6 divisions. */
-                    denom /= 6.0;
-
                     for (i : 0..ncandidates) {
-                        utility = it^.bloc_.utilities_[i];
-                        rating = (utility - last) / denom;
-                        quantized int = math:floor(rating);
-                        quantized = math:clamp(quantized, 0, 5);
+                        score = it^.bloc_.scores_[i];
                         c = it^.rankings_[i];
-                        rating_exprs[c] += it^.bloc_.size_ * quantized;
+                        rating_exprs[c] += it^.bloc_.size_ * score;
                     }
                 }
 
                 /* A>B honest minions. */
+                LP:Expr a5b5_pool;
+                LP:Expr a5b4_pool;
                 LP:Expr ab_pool;
                 for (it : abw_blocs) {
-                    first = it^.bloc_.utilities_[0];
-                    last = it^.bloc_.utilities_[ncandidates-1];
-                    denom = first - last;
-                    /* scale from 0..5 which is 6 divisions. */
-                    denom /= 6.0;
-
                     /* honest minions are not-costly. */
-                    name = String + "h" + it^.rankings_.to_string();
+                    name = String + "h" + it^.ratings_.to_string();
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */
                     for (i : 0..ncandidates) {
-                        utility = it^.bloc_.utilities_[i];
-                        rating = (utility - last) / denom;
-                        quantized int = math:floor(rating);
-                        quantized = math:clamp(quantized, 0, 5);
-                        c = it^.rankings_[i];
-                        rating_exprs[c] += (LP:Expr=var) * quantized;
+                        rating_exprs[i] += (LP:Expr=var) * scores[i];
                     }
 
                     /* honest minions are limited. */
                     row = constraints.append();
                     row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
 
-                    /* add the bloc size to the pool. */
-                    ab_pool += it^.bloc_.size_;
-
-                    /* remove the honest minions from the pool. */
-                    ab_pool -= var;
+                    sort_scores_by_candidate(it);
+                    if (test_pattern(a, 5, b, 5)) {
+                        /* add the bloc size to the pool. */
+                        /* remove the honest minions from the pool. */
+                        a5b5_pool += it^.bloc_.size_;
+                        a5b5_pool -= var;
+                    } else if (test_pattern(a, 5, b, 4) {
+                        /* add the bloc size to the pool. */
+                        /* remove the honest minions from the pool. */
+                        a5b4_pool += it^.bloc_.size_;
+                        a5b4_pool -= var;
+                    } else {
+                        /* add the bloc size to the pool. */
+                        /* remove the honest minions from the pool. */
+                        ab_pool += it^.bloc_.size_;
+                        ab_pool -= var;
+                    }
                 }
 
                 /* B>A honest minions. */
+                LP:Expr b5a4_pool;
                 LP:Expr ba_pool;
                 for (it : baw_blocs) {
-                    first = it^.bloc_.utilities_[0];
-                    last = it^.bloc_.utilities_[ncandidates-1];
-                    denom = first - last;
-                    /* scale from 0..5 which is 6 divisions. */
-                    denom /= 6.0;
-
                     /* honest minions are not-costly. */
-                    name = String + "h" + it^.rankings_.to_string();
+                    name = String + "h" + it^.ratings_.to_string();
                     var = lp.add_var(name, false);
 
                     /* count ratings from honest minions. */
                     for (i : 0..ncandidates) {
-                        utility = it^.bloc_.utilities_[i];
-                        rating = (utility - last) / denom;
-                        quantized int = math:floor(rating);
-                        quantized = math:clamp(quantized, 0, 5);
-                        c = it^.rankings_[i];
-                        rating_exprs[c] += (LP:Expr=var) * quantized;
+                        rating_exprs[i] += (LP:Expr=var) * scores[i];
                     }
 
                     /* honest minions are limited. */
                     row = constraints.append();
                     row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
 
-                    /* add the bloc size to the pool. */
-                    ba_pool += it^.bloc_.size_;
-
-                    /* remove the honest minions from the pool. */
-                    ba_pool -= var;
+                    sort_scores_by_candidate(it);
+                    if (test_pattern(b, 5, a, 4)) {
+                        /* add the bloc size to the pool. */
+                        /* remove the honest minions from the pool. */
+                        b5a4_pool += it^.bloc_.size_;
+                        b5a4_pool -= var;
+                    } else {
+                        /* add the bloc size to the pool. */
+                        /* remove the honest minions from the pool. */
+                        ba_pool += it^.bloc_.size_;
+                        ba_pool -= var;
+                    }
                 }
 
                 /* strategic minions are costly. */
@@ -383,8 +387,11 @@ ElectoralMethod : StarMethod() {
                 b5a4_var = lp.add_var("A4B5", true);
 
                 /* remove strategic minions from the pools. */
+                a5b5_pool -= a5b5_var;
+                a5b4_pool -= a5b4_var;
                 ab_pool -= a5b5_var;
                 ab_pool -= a5b4_var;
+                b5a4_pool -= b5a4_var;
                 ba_pool -= b5a4_var;
 
                 /* count ratings for strategic minions. */

@@ -133,14 +133,14 @@ Map<Key, Value>(
         }
     }
 
-    /* insert the key/value pair into the map. */
-    void insert(mutable Key key, mutable Value value) {
+    /* insert the key into the map. */
+    MapIter insert(mutable Key key) {
 
         /* create a new red node. */
         child = new MapNode<Key, Value>;
         child^.color_ = kRed;
         child^.key_ = key;
-        child^.value_ = value;
+        //child^.value_;
         ++size_;
 
         /* the root node is black. */
@@ -149,7 +149,7 @@ Map<Key, Value>(
             first_ = child;
             last_ = child;
             child^.color_ = kBlack;
-            return;
+            return child;
         }
 
         /* insert the new node into the tree. */
@@ -195,6 +195,14 @@ Map<Key, Value>(
 
         /* force the root to black. */
         root_^.color_ = kBlack;
+
+        return child;
+    }
+
+    /* insert the key into the map. */
+    void insert(mutable Key key, mutable Value value) {
+        it = insert(key);
+        it^.value_ = value;
     }
 }
 

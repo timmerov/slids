@@ -917,6 +917,7 @@ TestRunner() {
                 bloc.utilities_ <-- utilities;
                 bloc.napprovals_ = napprovals;
                 bloc.approvals_ <-- approvals;
+                bloc.scores_.resize(n);
                 bloc_map_.insert(rankings, bloc);
             } else {
                 /* add to the existing bloc. */
@@ -998,12 +999,12 @@ TestRunner() {
                 }
 
                 /* add a new bloc. */
-                Bloc new_bloc;
-                new_bloc.size_ = it^.bloc_.size_;
-                new_bloc.utilities_ <-- new_utilities;
-                new_bloc.napprovals_ = it^.bloc_.size_;
-                new_bloc.approvals_ <-- new_approvals;
-                new_bloc_map.insert(new_rankings, new_bloc);
+                rit = new_bloc_map.insert(new_rankings);
+                rit^.bloc_.size_ = it^.bloc_.size_;
+                rit^.bloc_.utilities_ <-- new_utilities;
+                rit^.bloc_.napprovals_ = it^.bloc_.size_;
+                rit^.bloc_.approvals_ <-- new_approvals;
+                rit^.bloc_.scores_.resize(n);
             } else {
                 /* accumulate into an existing bloc. */
                 rit^.bloc_.size_ += it^.bloc_.size_;

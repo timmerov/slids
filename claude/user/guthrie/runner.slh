@@ -29,6 +29,7 @@ import range;
 import star;
 
 alias Approvals = slids:Vector<int>;
+alias Scores = slids:Vector<int>;
 
 /* a bloc of voters who all vote the same way. */
 Bloc(
@@ -40,7 +41,10 @@ Bloc(
 
     /* total approvals of voters in the bloc. */
     int napprovals_ = 0,
-    Approvals approvals_
+    Approvals approvals_,
+
+    /* scores for each candidate. */
+    Scores scores_
 ) {
 }
 

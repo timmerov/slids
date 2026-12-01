@@ -60,6 +60,9 @@ Map<Key, Value>(...) {
     /* find the element with the key. */
     MapIter find(Key key );
 
+    /* insert the key into the map. */
+    MapIter insert(mutable Key key);
+
     /* insert the key/value pair into the map. */
     void insert(mutable Key key, mutable Value value);
 }

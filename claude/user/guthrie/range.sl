@@ -6,8 +6,6 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 range (score) electoral method.
 */
 
-import slids.algorithm;
-import slids.math;
 import slids.string;
 import slids.vector;
 import range;
@@ -28,41 +26,34 @@ ElectoralMethod : RangeMethod() {
     virtual void find_winner(
         bool quiet = kQuiet
     ) {
-        int ncandidates = g_runner.ncandidates_;
+        ncandidates = g_runner.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
         /* initialize rating for each candidate. */
-        Vector<float64> ratings;
+        Vector<int> ratings;
         ratings.resize(ncandidates);
-        for (i : 0..ncandidates) {
-            ratings[i] = 0.0;
+        for (p^ : ratings) {
+            p^ = 0;
         }
 
-        /* for each voter bloc. */
+        /* convert utilities to scores. */
+        set_scores(10);
+
+        /* accumulate the total scores. */
         for (it : bloc_map^) {
-            first = it^.bloc_.utilities_[0];
-            last = it^.bloc_.utilities_[ncandidates-1];
-            denom = first - last;
-            /* scale from 0..10 which is 11 divisions. */
-            denom /= 11.0;
-
             for (i : 0..ncandidates) {
-                float64 utility = it^.bloc_.utilities_[i];
-                float64 rating = (utility - last) / denom;
-                quantized int = math:floor(rating);
-                quantized = math:clamp(quantized, 0, 10);
-
-                int which = it^.rankings_[i];
-                ratings[which] += quantized * (float64=it^.bloc_.size_);
+                score = it^.bloc_.scores_[i];
+                which = it^.rankings_[i];
+                ratings[which] += score * it^.bloc_.size_;
             }
         }
 
         /* find the largest rating. */
         winner_ = -1;
-        float64 max = -1.0;
+        max = -1;
         for (i : 0..ncandidates) {
-            float64 rating = ratings[i];
+            rating = ratings[i];
             if (max < rating ) {
                 winner_ = i;
                 max = rating;
@@ -98,6 +89,9 @@ ElectoralMethod : RangeMethod() {
         Vector<LP:Expr> rating_exprs;
         rating_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
+
+        /* convert utilities to scores. */
+        set_scores(10);
 
         /*
         we're looking for the minimum number of strategic
@@ -140,22 +134,13 @@ ElectoralMethod : RangeMethod() {
             constraints.clear();
             LP:Expr pool_expr;
             for (it : bloc_map^) {
-                first = it^.bloc_.utilities_[0];
-                last = it^.bloc_.utilities_[ncandidates-1];
-                denom = first - last;
-                /* scale from 0..10 which is 11 divisions. */
-                denom /= 11.0;
-
                 for (which : it^.rankings_) {
                     if (which == winner_) {
                         /* count ratings from W>A voters. */
                         for (i : 0..ncandidates) {
-                            utility = it^.bloc_.utilities_[i];
-                            rating = (utility - last) / denom;
-                            quantized int = math:floor(rating);
-                            quantized = math:clamp(quantized, 0, 10);
+                            score = it^.bloc_.scores_[i];
                             c = it^.rankings_[i];
-                            rating_exprs[c] += it^.bloc_.size_ * quantized;
+                            rating_exprs[c] += it^.bloc_.size_ * score;
                         }
                         break;
                     }
@@ -166,12 +151,9 @@ ElectoralMethod : RangeMethod() {
 
                         /* count rankings from honest minions. */
                         for (i : 0..ncandidates) {
-                            utility = it^.bloc_.utilities_[i];
-                            rating = (utility - last) / denom;
-                            quantized int = math:floor(rating);
-                            quantized = math:clamp(quantized, 0, 10);
+                            score = it^.bloc_.scores_[i];
                             c = it^.rankings_[i];
-                            rating_exprs[c] += (LP:Expr=var) * quantized;
+                            rating_exprs[c] += (LP:Expr=var) * score;
                         }
 
                         /* honest minions are limited. */

@@ -108,3 +108,6 @@ Rankings rankings_to_last_first_schedule(Rankings^ rankings, Rankings^ eliminati
 /* breaking ties in linear programming. */
 slids:LP:Comparison gt_or_gte(int a, int b);
 slids:LP:Comparison lt_or_lte(int a, int b);
+
+/* set scores of every candidate in every bloc. */
+void set_scores(int max_score);

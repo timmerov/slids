@@ -6,6 +6,8 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 electoral method base class.
 */
 
+import slids.algorithm;
+import slids.math;
 import slids.string;
 import method;
 import runner;
@@ -267,4 +269,33 @@ LP:Comparison lt_or_lte(int a, int b) {
         return LP:lte.Comparison;
     }
     return LP:lt.Comparison;
+}
+
+/*
+set scores of every candidate in every bloc.
+*/
+void set_scores(int max_score) {
+    ncandidates = g_runner.ncandidates_;
+    bloc_map = ^g_runner.bloc_map_;
+
+    /* for each voter bloc. */
+    for (it : bloc_map^) {
+        first = it^.bloc_.utilities_[0];
+        last = it^.bloc_.utilities_[ncandidates-1];
+        denom = first - last;
+        if (denom == 0.0) {
+            denom = 1.0;
+        }
+        /* scale from 0..max which is max + divisions. */
+        scale float64 = max_score + 1;
+        denom /= scale;
+
+        for (i : 0..ncandidates) {
+            utility = it^.bloc_.utilities_[i];
+            rating = (utility - last) / denom;
+            score int = math:floor(rating);
+            score = math:clamp(score, 0, max_score);
+            it^.bloc_.scores_[i] = score;
+        }
+    }
 }
