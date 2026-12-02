@@ -117,6 +117,10 @@ BUGS
 
 UNBLOCKED FEATURES
 
+  * slids_reference.md's Switch section is horribly out of date: it shows C-style
+    `case 1: ... break;` labels, which the compiler rejects ("Expected ':'"). the real
+    form is `label: { ... }` (test/constfold/enum.sl), with enum context on the labels.
+
   * the conversion shorthand doesn't work at file scope: `g int = 3.5;` says
     "Expected function name." canon says it applies to all lvalues.
 

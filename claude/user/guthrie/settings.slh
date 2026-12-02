@@ -8,7 +8,7 @@ configuration settings.
 
 import electorate;
 
-/* options for choosing candidates */
+/* options for choosing candidates. */
 enum CandidateSelectionMethod (
     kCandidatesRandom,
     kCandidatesSingleTransferableVote
@@ -22,7 +22,7 @@ Settings(
     /* number of voters. */
     int nvoters_,
 
-    /* number of candidates */
+    /* number of candidates. */
     int ncandidates_,
 
     /* options for distributing the electorate. */
@@ -39,7 +39,7 @@ Settings(
     the major axis has a weight of 1.0.
     successive axes are scaled by this factor.
     should be >0.0 and <=1.0.
-    intutition says 0.4 would be reasonable.
+    intuition says 0.4 would be reasonable.
     this means most real world issues are reasonably correlated.
     and/or the minor issues are less important than the major one.
     which seems to be the case.
@@ -49,13 +49,13 @@ Settings(
     */
     float64 axis_weight_decay_,
 
-    /* options for choosing candidates */
+    /* options for choosing candidates. */
     CandidateSelectionMethod candidate_method_,
 
     /*
     with the single transferable vote primary...
     we choose a number of voters to be candidates.
-    intutition says the number should be between the cube root (0.333)
+    intuition says the number should be between the cube root (0.333)
     and the square root (0.5) of the number of voters.
     too few is not a representative statistical distribution of the voters.
     too many takes too long and doesn't help.
