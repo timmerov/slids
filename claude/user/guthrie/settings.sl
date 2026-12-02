@@ -12,7 +12,9 @@ alias slids;
 
 stdc import {
     void exit(int status);
-    int32 strtol(const char[] str, (const char[])^ endptr, int32 len);
+    int64 strtoll(const char[] str, (const char[])^ endptr, int32 base);
+    uint64 strtoull(const char[] str, (const char[])^ endptr, int32 base);
+    float64 strtod(const char[] str, (const char[])^ endptr);
 }
 
 global Settings g_settings;
@@ -462,19 +464,25 @@ String() {
     int to_int() {
         str = c_str();
         const char[] endptr = nullptr;
-        value int = stdc:strtol(str, ^endptr, 10);
+        value int = stdc:strtoll(str, ^endptr, 10);
         /* ==tsc== should really check for errors here. */
         return value;
     }
 
     uint64 to_uint64() {
-        /* placeholder. */
-        return 0;
+        str = c_str();
+        const char[] endptr = nullptr;
+        value = stdc:strtoull(str, ^endptr, 10);
+        /* ==tsc== should really check for errors here. */
+        return value;
     }
 
     float64 to_float() {
-        /* placeholder. */
-        return 0.0;
+        str = c_str();
+        const char[] endptr = nullptr;
+        value = stdc:strtod(str, ^endptr);
+        /* ==tsc== should really check for errors here. */
+        return value;
     }
 
     /* bools accept "true" and "false" as well as 0 not-0. */
@@ -488,3 +496,4 @@ String() {
         return (to_int() != 0);
     }
 }
+
