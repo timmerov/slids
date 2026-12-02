@@ -1170,24 +1170,50 @@ for (int i : 0..10) print(i);  // error — {} required
 
 ### Switch
 
-Cases fall through by default. `break` stops fallthrough. `default` handles any unmatched value.
+`switch (value) { clause... }`. The value is required and must be an integer, char or enum (float is rejected). There is no `case` keyword.
+
+A clause is a label-list, a code block, and an optional trailing `continue;`:
+- A label is a constant expression or `default`, followed by a colon. Several labels in a row share one block.
+- The code block is required; it may be empty.
+- Labels must be unique by value (`'a'` and `97` collide) and must fit the value's type.
+- `default` is optional, and there can be at most one.
 
 ```
 switch (x) {
-case 1:
-    println("one");
-    break;
-case 2:
-    println("two");
-    break;
-case 3:
-case 4:
-    println("three or four");
-    break;
-default:
-    println("other");
+    0: { println("zero"); }
+    1: 2: { println("one or two"); }
+    3: { println("three, then..."); } continue;
+    4: { println("three or four"); }
+    default: { println("other"); }
 }
 ```
+
+There is no implicit fall-through and no `break` for the switch. A clause ends at its block's `}`. A trailing `} continue;` falls through into the next clause; on the last clause it simply exits.
+
+**Inside a loop**, `break` and `continue` written in a clause's block act on the enclosing loop. The switch is transparent to them: naked, numbered and named forms alike. The trailing `} continue;` is different: it is the fall-through marker, always bare, and never touches the loop.
+
+```
+while (cond) {
+    switch (value) {
+        0: { continue; }           // continues the while loop
+        1: 2: { } continue;        // falls through to the next clause
+        default: { }
+    }
+}
+```
+
+**Enum labels** may be bare when the value is an enum; they resolve against the value's enum. Qualified labels work too:
+
+```
+enum Dir ( N, S, E, W );
+Dir d = N;
+switch (d) {
+    N: { ... }
+    Dir:S: { ... }
+}
+```
+
+Formatting is up to the author: a clause may sit on one line, labels may stack on separate lines, and `} 0: {` chaining is fine.
 
 ---
 
