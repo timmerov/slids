@@ -12,6 +12,7 @@ alias slids;
 
 stdc import {
     void exit(int status);
+    int32 strtol(const char[] str, (const char[])^ endptr, int32 len);
 }
 
 global Settings g_settings;
@@ -205,7 +206,7 @@ Settings() {
             for (k : 1..option.size()) {
                 if (option[k] == '=') {
                     value = option.slice(k+1);
-                    option = option.slice(0, i);
+                    option = option.slice(0, k);
                     break;
                 }
             }
@@ -291,6 +292,10 @@ Settings() {
 
 String() {
     int to_int() {
-        return 0;
+        str = c_str();
+        const char[] endptr = nullptr;
+        value int = stdc:strtol(str, ^endptr, 10);
+        /* ==tsc== should really check for errors here. */
+        return value;
     }
 }
