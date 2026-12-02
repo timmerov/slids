@@ -133,8 +133,17 @@ String(...)
     */
     int const compare(String^ other);
 
-    /* return the substring. */
+    /* return the substring to the end. */
+    String const slice(intptr start);
+
+    /* return the substring to the end. */
     String const slice(intptr start, intptr count);
+
+    /*
+    return a null terminated c string.
+    caution: valid until the String changes in any way.
+    */
+    const char[] c_str();
 }
 
 /* print a blank line. */

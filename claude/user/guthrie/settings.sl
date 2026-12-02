@@ -185,7 +185,7 @@ Settings() {
     help:
     guthrie help | --help | h | -h | ? | -?
     list all options:
-    guthrie help full | long | all | options.
+    guthrie help full | long | all | options
 
     no spaces around the equals sign =.
     must match name of field exactly.
@@ -198,16 +198,37 @@ Settings() {
         int32 argc,
         (const char[])[] argv
     ) {
-        for (i : 0..argc) {
+        for (i : 1..argc) {
+            /* get the option and its value. */
             String option = argv[i];
-            String value = "tbd";
+            String value;
+            for (k : 1..option.size()) {
+                if (option[k] == '=') {
+                    value = option.slice(k+1);
+                    option = option.slice(0, i);
+                    break;
+                }
+            }
+            if (value.empty()) {
+                ++i;
+                if (i >= argc) {
+                    print_usage();
+                    stdc:exit(1);
+                }
+                value = argv[i];
+            }
 
+            /* help is the only option with an optional value. */
             check_help(option, value);
 
+            /* all other options require a value. */
             if (value.empty()) {
                 print_usage();
                 stdc:exit(1);
             }
+
+            /* set the value of the option. */
+            set_value(option, value);
         }
     }
 
@@ -230,6 +251,7 @@ Settings() {
                 print_options();
                 stdc:exit(0);
             }
+            /* error. */
             print_usage();
             stdc:exit(0);
         }
@@ -248,6 +270,27 @@ Settings() {
     }
 
     void print_options() {
-        println(String + "int ntrials = " + ntrials_);
+        println("Options:");
+        println(String + "  ntrials (int=" + ntrials_ + "): number of trials.");
+    }
+
+    void set_value(
+        String^ option,
+        String^ value
+    ) {
+        if (option^ == "ntrials") {
+            ntrials_ = value^.to_int();
+            return;
+        }
+
+        /* error */
+        print_usage();
+        stdc:exit(1);
+    }
+}
+
+String() {
+    int to_int() {
+        return 0;
     }
 }

@@ -85,3 +85,10 @@ Bird() {
 void Bird:chirp() {
     println(String + "Bird:chirp: " + a + " " + b);
 }
+
+/* a NON-SIBLING source's own method on library.slh's incomplete Rope: private to this
+   TU, like consumer.sl's same-named one (each is `define internal`, so the two link side
+   by side). The opening does not complete Rope. */
+Rope() {
+    int twice_tag() { return tag() * 3; }
+}

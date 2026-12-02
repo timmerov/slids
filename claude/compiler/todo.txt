@@ -295,8 +295,7 @@ UNBLOCKED FEATURES
       shaped) declares a separate class that the bare name never reaches — the alias import
       beats file scope in resolveNameDetail, silently (`::X` reaches it). undecided.
     - risk: a field-less file-scope `X() { }` named like an alias-opened ns class IS a
-      reopen — for an incomplete header class (String) it is "This opening completes
-      'String' ...; add a trailing '...'".
+      reopen.
 
 
   * CLASS TEMPLATE CONSTRAINTS — every function-template feature for class templates

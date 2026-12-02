@@ -118,6 +118,14 @@ Rope make_string() {
     return s;
 }
 
+/* A CONSUMER'S OWN METHOD on library.slh's incomplete Rope. This opening has no `...`,
+   yet it does not complete Rope: it is not library's file, so it only adds members, and
+   the method is private to this TU (`define internal`). bird.sl adds a same-named,
+   same-signature twice_tag of its own; both link into this binary. */
+Rope() {
+    int twice_tag() { return tag() * 2; }
+}
+
 /* ── COMPUTED LAYOUT: local classes EMBEDDING imported incomplete classes BY VALUE.
    Each is laid out by the convention — static fields at natural offsets, an opaque
    field at the fixed opaque alignment (8) with its size loaded from the completer's
@@ -580,6 +588,10 @@ int32 main() {
     lb:Twin<int> twb2 = twb;
     println(String + "twins = " + twa2.get() + " " + twb2.get());   // 101 202
 
+    // a method this TU adds to Rope, and one extra.slh declares and extra.sl defines.
+    Rope rp;
+    println(String + "rope reopen = " + rp.twice_tag() + " " + rp.ext_tag());   // 14 1007
+
     return 0;
 }
 
@@ -602,6 +614,10 @@ about the class being declared in a header, not about which source file this is.
 
 //-EXPECT-ERROR: cannot add a swap operator
 //NoCtor:op<-->(mutable NoCtor^ rhs) { println(String + "compile error."); }
+
+/* the block re-open spelling is the same addition. */
+//-EXPECT-ERROR: cannot add a constructor
+//NoCtor() { _() {} ~() {} }
 
 /*
 Rope is declared incomplete in the header (`Rope(...)`) and completed in library.sl,
@@ -670,3 +686,16 @@ be runtime-sized, so the symbol holds a pointer to a heap object built on first 
    symbols, both linked). Here both headers are visible, so the call cannot pick. */
 //-EXPECT-ERROR: Ambiguous call to 'lib_sum'; multiple overloads match.
 //int neg_two_owners() { LibMap m; return m.lib_sum(); }
+
+/* A CONSUMER'S RE-OPEN of library.slh's plain class Rope. Fields belong to the class's
+   completer: an opening with fields completes Rope here, without its hooks. */
+//-EXPECT-ERROR: The file that closes class 'Rope' must define its constructor and destructor.
+//Rope(int bad_ = 0) { }
+
+/* a template method would be instantiated per TU: not a consumer's to add. */
+//-EXPECT-ERROR: A source file's re-open of another module's class cannot add a template method.
+//Rope() { U pick<U>(U u) { return u; } }
+
+/* extra.slh declares Rope:ext_tag; only extra.sl may define it. */
+//-EXPECT-ERROR: is declared by another header's re-open of this class; only that header's source file may define it.
+//Rope() { int ext_tag() { return 0; } }

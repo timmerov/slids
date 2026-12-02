@@ -308,6 +308,20 @@ lb { Twin<T>(T v_ = 0) { _(); ~(); T get(); } }
 //-EXPECT-ERROR: may not contain a template method
 //LibMap() { int lib_bad<U>(U u); }
 
+/* a re-open of ANOTHER module's PLAIN class (slids.string's String) may only declare
+   methods: its layout, lifecycle and vtable stay that module's. */
+//-EXPECT-ERROR: A header's re-open of another module's class cannot add fields.
+//import slids.string;
+//slids { String(int lib_bad_ = 0) { } }
+
+//-EXPECT-ERROR: A header's re-open of another module's class cannot add a constructor, destructor or transfer operator
+//import slids.string;
+//slids { String() { op<--(slids:String^ rhs); } }
+
+//-EXPECT-ERROR: A header's re-open of another module's class cannot add a virtual method
+//import slids.string;
+//slids { String() { virtual int lib_bad(); } }
+
 /* no definitions in a header file. a declaration and its definition are separable for
    a function / method / hook / operator, so the header may only declare them. (For a
    const / enum / alias the declaration IS the definition, so those stay.) each case

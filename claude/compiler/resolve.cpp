@@ -7596,6 +7596,163 @@ bool headerFilterOpening(parse::Node const& n, diagnostic::Sink& diag, bool& rep
     return true;
 }
 
+// AN OPENING FROM OUTSIDE A HEADER CLASS'S MODULE that only adds members — the plain-class
+// counterpart of a consumer's / another header's template filter. The class is declared
+// in a header; this opening sits in another header, or in a source file that is not that
+// header's sibling; it carries no fields, no field aliases, no `...` and no
+// constructor/destructor. Such an
+// opening never closes an incomplete class (it is not the class's to close): every TU
+// sees the class as its header leaves it. Its methods are stamped afterwards
+// (stampForeignClassMethods): a source file's are private to its TU, a header's are
+// declarations its own source file defines under a module-qualified symbol.
+bool foreignMemberOpening(parse::Tree const& tree, parse::Node const& node,
+                          parse::ClassInfo const& info, bool has_fields) {
+    // (A field-alias opening still completes, as a template's does: it spells `...`.)
+    if (has_fields || node.is_incomplete || !node.field_aliases.empty()) return false;
+    if (!fileIsImported(tree, info.def_file_id) || node.file_id == info.def_file_id)
+        return false;
+    if (fileIsTemplateSource(tree, node.file_id)) return false;
+    if (!fileIsImported(tree, node.file_id) && fileIsSibling(tree, info.def_file_id))
+        return false;
+    for (auto const& m : node.children)
+        if (m && (m->name == "_$ctor" || m->name == "_$dtor")) return false;
+    return true;
+}
+
+// Every opening of each plain (non-template) class, keyed by the class entry.
+void collectClassOpenings(std::vector<std::unique_ptr<parse::Node>> const& list,
+                          std::map<int, std::vector<parse::Node const*>>& out) {
+    for (auto const& ch : list) {
+        if (!ch) continue;
+        if (ch->kind == parse::Kind::kNamespaceDecl) {
+            collectClassOpenings(ch->children, out);
+        } else if (ch->kind == parse::Kind::kClassDef && ch->type_params.empty()) {
+            if (ch->resolved_entry_id >= 0) out[ch->resolved_entry_id].push_back(ch.get());
+            collectClassOpenings(ch->children, out);
+        }
+    }
+}
+
+// THE METHODS AN OUTSIDE MODULE ADDS TO A HEADER CLASS (foreignMemberOpening's openings),
+// stamped after the TYPES phase, when param_types are known:
+//   - ANOTHER HEADER's opening declares methods: each is stamped header_filter (symbol
+//     `<name>$in$<module>`), defined by that header's own source file. It may not add
+//     fields, a constructor/destructor/transfer operator, a virtual or a template method.
+//   - a SOURCE file's method matching such a declaration is its definition — only the
+//     declaring header's sibling may supply it.
+//   - a SOURCE file's method no header declares, in a file that is not the class
+//     header's sibling, is private to this TU (tu_local_instance: `define internal`).
+//     A template method is rejected there (ctor/dtor/transfer and virtual have their
+//     own per-class rejections).
+void stampForeignClassMethods(parse::Tree& tree, parse::Node const& program,
+                              diagnostic::Sink& diag) {
+    std::map<int, std::vector<parse::Node const*>> openings;
+    collectClassOpenings(program.children, openings);
+    for (auto const& [cid, list] : openings) {
+        parse::Entry const& ce = tree.entries[cid];
+        if (ce.kind != parse::EntryKind::kClass || !ce.tmpl_args.empty()) continue;
+        auto it = tree.classes.find(widen::strip(ce.slids_type));
+        if (it == tree.classes.end()) continue;
+        int hf = it->second.def_file_id;
+        if (!fileIsImported(tree, hf)) continue;
+        struct Decl { int id; parse::Node const* node; };
+        std::vector<Decl> foreign_decls;
+        std::vector<Decl> own_decls;
+        for (parse::Node const* o : list) {
+            if (!fileIsImported(tree, o->file_id) || fileIsTemplateSource(tree, o->file_id))
+                continue;
+            bool foreign = o->file_id != hf;
+            if (foreign) {
+                for (auto const& p : o->params) {
+                    if (!p || p->name == "_$vptr" || p->name == "_$base") continue;
+                    diagnostic::report(diag, {p->file_id, p->name_tok,
+                        "A header's re-open of another module's class cannot add fields.",
+                        {{hf, ce.tok, "class declared here"}}});
+                    break;
+                }
+            }
+            for (auto const& m : o->children) {
+                if (!m || (m->kind != parse::Kind::kFunctionDecl
+                           && m->kind != parse::Kind::kFunctionDef)) continue;
+                if (!foreign) {
+                    if (m->resolved_entry_id >= 0) own_decls.push_back({m->resolved_entry_id, m.get()});
+                    continue;
+                }
+                std::string why;
+                if (parse::isImplicitMember(m->name))
+                    why = "cannot add a constructor, destructor or transfer operator: "
+                          "those belong to the class's module.";
+                else if (m->is_virtual)
+                    why = "cannot add a virtual method: the class's module owns its vtable.";
+                else if (!m->type_params.empty())
+                    why = "cannot add a template method.";
+                if (!why.empty()) {
+                    diagnostic::report(diag, {m->file_id,
+                        m->name_tok >= 0 ? m->name_tok : m->tok,
+                        "A header's re-open of another module's class " + why,
+                        {{hf, ce.tok, "class declared here"}}});
+                    continue;
+                }
+                if (m->resolved_entry_id < 0) continue;
+                parse::Entry& e = tree.entries[m->resolved_entry_id];
+                e.header_filter = true;
+                e.header_filter_file = o->file_id;
+                foreign_decls.push_back({m->resolved_entry_id, m.get()});
+            }
+        }
+        bool own_module_source = fileIsSibling(tree, hf);
+        for (parse::Node const* o : list) {
+            if (fileIsImported(tree, o->file_id) || fileIsTemplateSource(tree, o->file_id))
+                continue;
+            for (auto const& m : o->children) {
+                if (!m || (m->kind != parse::Kind::kFunctionDecl
+                           && m->kind != parse::Kind::kFunctionDef)) continue;
+                if (parse::isImplicitMember(m->name)) continue;
+                if (!m->type_params.empty()) {
+                    bool declared = false;
+                    for (Decl const& d : own_decls)
+                        if (d.node->name == m->name && !d.node->type_params.empty())
+                            declared = true;
+                    if (!declared && !own_module_source)
+                        diagnostic::report(diag, {m->file_id, m->name_tok,
+                            "A source file's re-open of another module's class cannot "
+                            "add a template method.",
+                            {{hf, ce.tok, "class declared here"}}});
+                    continue;
+                }
+                if (m->resolved_entry_id < 0) continue;
+                parse::Entry& e = tree.entries[m->resolved_entry_id];
+                auto same = [&](Decl const& d) {
+                    parse::Entry const& de = tree.entries[d.id];
+                    return d.id != m->resolved_entry_id && de.name == e.name
+                        && de.param_types == e.param_types;
+                };
+                bool in_own = false;
+                for (Decl const& d : own_decls) if (same(d)) in_own = true;
+                if (in_own) continue;
+                Decl const* own = nullptr;
+                Decl const* other = nullptr;
+                for (Decl const& d : foreign_decls) {
+                    if (!same(d)) continue;
+                    if (fileIsSibling(tree, d.node->file_id)) { if (!own) own = &d; }
+                    else if (!other) other = &d;
+                }
+                if (own) {
+                    e.header_filter = true;
+                    e.header_filter_file = own->node->file_id;
+                } else if (other) {
+                    diagnostic::report(diag, {m->file_id, m->name_tok,
+                        "'" + m->name + "' is declared by another header's re-open of "
+                        "this class; only that header's source file may define it.",
+                        {{other->node->file_id, other->node->name_tok, "declared here"}}});
+                } else if (!own_module_source) {
+                    e.tu_local_instance = true;
+                }
+            }
+        }
+    }
+}
+
 // The opening would COMPLETE `def`'s incomplete header template outside its module
 // (no trailing `...`): that file is not the template's to close.
 void reportForeignCompletion(diagnostic::Sink& diag, parse::Node const& node,
@@ -8269,6 +8426,9 @@ void registerClassName(parse::Tree& tree, parse::Node& node, diagnostic::Sink& d
             // Either way the re-open closes (or keeps) the class per its own `...`.
             if (node.completeness_neutral) {
                 // a consumer's alias opening of a header template's flavor: aliases only
+            } else if (info.is_open && foreignMemberOpening(tree, node, info, has_fields)) {
+                // another module's opening that only adds members: it neither appends
+                // nor closes (stampForeignClassMethods decides its methods' linkage)
             } else if (info.is_open) {
                 // Point at the appended fields; leave them OWNED by this re-open node so
                 // the body phase resolves their default exprs (resolveClassMemberBodies
@@ -12433,6 +12593,8 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
 
     // Pass 1a-layout — a class deriving from an opaque base is computed-layout; only a
     // VIRTUAL one is rejected.
+    stampForeignClassMethods(tree, *program, diag);
+
     checkOpaqueBaseVirtual(tree, all_classes, diag);
 
     // Pass 1a-cycle — reject infinite-size by-value cycles now that every field type

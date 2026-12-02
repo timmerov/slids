@@ -342,11 +342,32 @@ String (
     }
 
     /* return the substring. */
+    String const slice(intptr start) {
+        count = size_ - start;
+        return slice(start, count);
+    }
+
+    /* return the substring. */
     String const slice(intptr start, intptr count) {
         String s;
         s.reserve(count);
         s.append(storage_ + start, count);
         return s;
+    }
+
+    /*
+    return a null terminated c string.
+    caution: valid until the String changes in any way.
+    */
+    const char[] c_str() {
+        /*
+        we're kinda gonna cheat here.
+        reserve space for the null.
+        write the null after the slids string.
+        */
+        reserve(size_ + 1);
+        storage_[size_] char = 0;
+        return storage_;
     }
 
 /* private functions. */

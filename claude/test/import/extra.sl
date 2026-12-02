@@ -44,3 +44,8 @@ Pack(Rope r_, LPack p_, int z_ = 100) {
 ExtraMap() {
     int lib_sum() { return -1; }
 }
+
+/* defines extra.slh's Rope:ext_tag (exported under `ext_tag$in$extra`). */
+Rope() {
+    int ext_tag() { return tag() + 1000; }
+}

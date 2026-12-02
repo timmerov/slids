@@ -38,3 +38,12 @@ alias ExtraMap = slids:Map<int, int>;
 ExtraMap() {
     int lib_sum();
 }
+
+/* a SECOND module's header re-opening library.slh's PLAIN class Rope (incomplete, so
+   opaque in every importer). It may only declare methods; extra.sl defines them, and the
+   symbol names this module (`ext_tag$in$extra`). The opening has no `...` and still does
+   not complete Rope: it is not library's to complete. */
+import library;
+Rope() {
+    int ext_tag();
+}

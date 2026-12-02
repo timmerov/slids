@@ -1418,7 +1418,10 @@ each flavor is compiled ONCE per project, by the template's own source TU)
   (readme-classes.txt FIELD ALIASES, CONSUMER ALIAS RE-OPENS); another
   module's HEADER filter may also declare methods its own source defines
   (Entry::header_filter: no demand, eager, exported, the symbol names the
-  declaring module — readme-classes.txt HEADER-FILTER METHODS).
+  declaring module — readme-classes.txt HEADER-FILTER METHODS). A PLAIN
+  header class takes both forms too since 2026-12-01 (resolve
+  foreignMemberOpening / stampForeignClassMethods — readme-classes.txt A PLAIN
+  HEADER CLASS TAKES THE SAME TWO FORMS).
   THE LOADED-SOURCE RULE (2026-11-24, from user/guthrie runner.sl:296): a
   filter in a LOADED template source of ANOTHER module's template — the
   family's definition in neither that source nor its paired header

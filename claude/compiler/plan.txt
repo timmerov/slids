@@ -4884,6 +4884,26 @@ SWITCH LABELS READ THE SCRUTINEE'S ENUM BY PEEK (2026-12-01, from guthrie electo
   the scrutinee field's. Guthrie's electorate.sl compiles; its int-typed
   Settings::electorate_method_ sites still (correctly) need the qualifier.
 
+ANOTHER MODULE MAY ADD METHODS TO A PLAIN HEADER CLASS (2026-12-01, from guthrie settings.sl
+`String() { int to_int() {..} }` — "This opening completes 'String'"; user: "this works for
+templates")
+  - THE GAP. A consumer's member-only opening of an incomplete header class (String(...))
+    without `...` counted as its COMPLETION; with `...` it compiled, but its methods were
+    exported under the plain class symbol, so two TUs adding the same name collided.
+    Templates already had both forms (consumer filters, header-filter methods).
+  - THE FIX (resolve). foreignMemberOpening: such an opening from outside the class's module
+    (another header, or a non-sibling .sl; no fields / field aliases / `...` / `_`/`~`) never
+    appends or closes. stampForeignClassMethods (after TYPES): a non-sibling .sl's
+    undeclared methods are tu_local_instance (`define internal`); another header's are
+    declarations stamped header_filter (`<name>$in$<module>`), defined only by that header's
+    sibling. New rejections: a header adding fields / the implicit five / a virtual /
+    a template method; a .sl adding a template method; a .sl defining another header's
+    declaration.
+  Coverage: test/import consumer.sl + bird.sl (private Rope:twice_tag in two TUs),
+  extra.slh/extra.sl (Rope:ext_tag), `rope reopen = 14 1007`; negatives in consumer.sl and
+  library.slh. Guthrie settings.sl's re-open compiles; its line 281 `option == "ntrials"`
+  (a String^ against a literal) is a separate user-code error.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

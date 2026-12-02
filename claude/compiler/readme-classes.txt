@@ -1665,7 +1665,9 @@ FIELD ALIASES (landed 2026-10-23; spans grammar / resolve / constfold / classify
     not has not, and the rule must not depend on which. Without the `...`: "This opening
     completes 'X', which its module defines; add a trailing '...' to keep it open."
     (reportForeignCompletion; for a plain opaque class it replaces the closer-must-define-
-    hooks message when the closing opening adds no fields). Each flavor's clone of such an
+    hooks message when the closing opening adds no fields — since 2026-12-01 only an
+    alias opening or the sibling's reaches that: a member-only opening from outside the
+    module is neutral, A PLAIN HEADER CLASS below). Each flavor's clone of such an
     opening is Node::completeness_neutral: the per-flavor merge takes its aliases and never
     touches ClassInfo::is_open. Canon test/import tmpl_test.sl (Spec, Part, Hybrid).
     An opening in ANOTHER imported header is aliases only, always.
@@ -1700,6 +1702,31 @@ FIELD ALIASES (landed 2026-10-23; spans grammar / resolve / constfold / classify
     "Ambiguous call" (both declarations noted). Canon test/import: library.slh/library.sl
     LibMap (lib_map_probe, `lib map probe = 770`), extra.slh/extra.sl ExtraMap:lib_sum
     (the second module; nm shows both T), consumer.sl negatives.
+  - A PLAIN HEADER CLASS TAKES THE SAME TWO FORMS (2026-12-01, from guthrie settings.sl
+    `String() { int to_int() {..} }`, user: "this works for templates").
+    resolve.foreignMemberOpening: an opening of a class declared in a header, from ANOTHER
+    header or from a `.sl` that is not that header's sibling, with no fields, no field
+    aliases, no `...` and no `_`/`~`, only ADDS MEMBERS — on an incomplete class it neither
+    appends nor closes (registerClassName's re-open truth table skips it), so every TU sees
+    the class as its header leaves it. A field-alias opening still completes, as a
+    template's does (Hybrid negative). resolve.stampForeignClassMethods (after the TYPES
+    phase, over collectClassOpenings) then decides each method:
+      - ANOTHER HEADER's opening declares methods: stamped header_filter (symbol
+        `<name>$in$<module>`, e.g. `_ZN4Rope16ext_tag$in$extraE..`), defined by that
+        header's sibling .sl. Fields ("cannot add fields."), the implicit five, a virtual or
+        a template method: "A header's re-open of another module's class cannot add ...".
+      - a SOURCE file's method matching such a declaration is its definition (stamped
+        header_filter); matching only a non-sibling header's: "only that header's source
+        file may define it".
+      - a SOURCE file's method no header declares, in a non-sibling .sl: tu_local_instance
+        (`define internal` via liftMember) — two TUs may each add the same name. A template
+        method there: "A source file's re-open of another module's class cannot add a
+        template method." (the implicit five and virtuals keep their per-class bans).
+      - the class header's own declarations and the sibling's own additions are untouched.
+    Canon test/import: consumer.sl + bird.sl each add a private Rope:twice_tag (the link is
+    the proof), extra.slh declares / extra.sl defines Rope:ext_tag, consumer prints
+    `rope reopen = 14 1007`; negatives in consumer.sl (field, template method, extra's
+    ext_tag, NoCtor block hooks) and library.slh (String field / op<-- / virtual).
   - OPEN (todo.txt FIELD ALIAS REOPENS): the explicit qualified spellings with a non-empty
     list (`Ns:X<.>(alias ..)` is still inheritance from Ns).
 

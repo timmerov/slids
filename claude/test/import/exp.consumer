@@ -127,6 +127,7 @@ map probe = 11055
 lib map probe = 770
 map count = 2 20
 twins = 101 202
+rope reopen = 14 1007
 Tagged:dtor: 3
 Tagged:dtor: 24
 Tagged:dtor: 24
