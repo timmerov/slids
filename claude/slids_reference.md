@@ -491,7 +491,7 @@ Not part of the expression precedence ladder — these introduce statements, not
 These tokens have meaning only in specific syntactic positions, not as general operators.
 
 - `..` — range, only inside `for (i : a..b)` headers and slice `[a..b]`
-- `:` — separator (for-header, scope `Slid:method`, switch `case 1:`, inheritance `Base : Derived`, block label `:name`)
+- `:` — separator (for-header, scope `Slid:method`, switch label `1:`, inheritance `Base : Derived`, loop label `:name`)
 - `,` — list separator (call args, tuple literal, destructure target)
 - `::` — global-qualifier prefix `::name(args)`
 
@@ -1055,24 +1055,22 @@ Default synthesized operators handles a base class the same way it handles a fie
 
 ### Block names
 
-`for`, `while`, and `switch` blocks may have a name. The default name is the keyword - `for`, `while`, `switch`. An explicit name overrides the default and is written after the closing brace as `:label;`. Innermost match wins for resolution. Plain `{}`, `if`, and `else` blocks have no name.
+Loops — `for`, `while`, and bottom-condition `while { } (cond)` — may have a name. The default name is the keyword: `for` or `while`. An explicit name overrides the default and is written after the closing brace: `} :name;`, or `} :name (cond);` for a bottom-condition loop. Innermost match wins; shadowing is allowed. Plain `{}`, `if`, `else`, and `switch` blocks have no name.
 
-| Block    | naked `break`              | `break name` / `break N`                       | naked `continue`         |
-|----------|----------------------------|------------------------------------------------|--------------------------|
-| `for`    | exit loop                  | exit named loop or Nth enclosing loop          | next iteration           |
-| `while`  | exit loop                  | exit named loop or Nth enclosing loop          | re-evaluate condition    |
-| `switch` | exit switch (stop fall)    | exit named switch (numbered form is loop-only) | not valid                |
+| Form | `break` | `continue` |
+|------|---------|------------|
+| naked | exit the nearest loop | next iteration of the nearest loop |
+| `N` | exit the Nth enclosing loop | next iteration of the Nth enclosing loop |
+| `name` | exit the loop with that name | next iteration of the loop with that name |
 
-Numbered `break N` and `continue N` count outward across `for` and `while` only — `switch` frames are skipped. To exit a `switch` other than the innermost, use its name. `break 1;` differs from naked `break;` when inside a switch: naked exits the switch, `break 1;` exits the enclosing loop.
-
-Naked `continue;` inside a `switch` is a compile error even when a loop encloses the switch. Use `continue N;` or `continue name;` to advance the intended loop.
+A `switch` is transparent: `break` and `continue` inside a clause act on the enclosing loops, so `break;` and `break 1;` are the same there. Neither is allowed with no enclosing loop. (A trailing `} continue;` after a clause is the switch's fall-through marker, not a loop continue — see Switch.)
 
 ```
-for (int i : 0..10) {
-    for (int j : 0..10) {
-        if (i == 5) break;            // exit inner for
-        if (j == 2) continue;         // next iteration of inner for
-        if (i == 7) break outer;      // exit outer for by name
+for (i : 0..10) {
+    for (j : 0..10) {
+        if (j == 2) { continue; }        // next iteration of inner for
+        if (i == 5) { break; }           // exit inner for
+        if (i == 7) { break outer; }     // exit outer for by name
     }
 } :outer;
 ```
@@ -1080,8 +1078,8 @@ for (int i : 0..10) {
 ```
 for (x : 0..10) {
     switch (x) {
-    default:
-        break for;                    // exit the for from inside the switch
+        3: { continue; }                 // next iteration of the for
+        default: { break; }              // exit the for
     }
 }
 ```
@@ -1119,7 +1117,7 @@ while (condition) {
 An empty condition `while ()` is equivalent to `while (true)` — loops forever until a `break` or `return`:
 ```
 while () {
-    if (done) break;
+    if (done) { break; }
 }
 ```
 
