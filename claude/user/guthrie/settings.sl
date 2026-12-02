@@ -6,17 +6,23 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 configuration settings.
 */
 
+import slids.string;
 import settings;
+alias slids;
+
+stdc import {
+    void exit(int status);
+}
 
 global Settings g_settings;
 
 Settings() {
     _() {
         /* number of trials. */
-        //ntrials_ = 1;
+        ntrials_ = 1;
         //ntrials_ = 10;
         //ntrials_ = 30;
-        ntrials_ = 100;
+        //ntrials_ = 100;
         //ntrials_ = 300;
         //ntrials_ = 1000;
         //ntrials_ = 3*1000;
@@ -168,5 +174,80 @@ Settings() {
     }
 
     ~() {
+    }
+
+    /*
+    usage:
+    guthrie [option value]...
+    guthrie [option=value]...
+    examples:
+    guthrie ntrials=3 nvoters 1000 show_voter_blocs true
+    help:
+    guthrie help | --help | h | -h | ? | -?
+    list all options:
+    guthrie help full | long | all | options.
+
+    no spaces around the equals sign =.
+    must match name of field exactly.
+    no trailing underscore _.
+    bool's accept "true" and "false" as well as 0 not-0.
+    all options have arguments or error.
+    print usage and exit on a parse error.
+    */
+    void parse_command_line(
+        int32 argc,
+        (const char[])[] argv
+    ) {
+        for (i : 0..argc) {
+            String option = argv[i];
+            String value = "tbd";
+
+            check_help(option, value);
+
+            if (value.empty()) {
+                print_usage();
+                stdc:exit(1);
+            }
+        }
+    }
+
+    void check_help(
+        String^ option,
+        String^ value
+    ) {
+        if (option^ == "help"
+        ||  option^ == "--help"
+        ||  option^ == "h"
+        ||  option^ == "-h"
+        ||  option^ == "?"
+        ||  option^ == "-?"
+        ) {
+            if (value^ == "full"
+            ||  value^ == "long"
+            ||  value^ == "all"
+            ||  value^ == "options"
+            ) {
+                print_options();
+                stdc:exit(0);
+            }
+            print_usage();
+            stdc:exit(0);
+        }
+    }
+
+    void print_usage() {
+        println("Usage:");
+        println("  guthrie [option value]...");
+        println("  guthrie [option=value]...");
+        println("Example:");
+        println("  guthrie ntrials=3 nvoters 1000 show_voter_blocs true");
+        println("Help:");
+        println("  guthrie help | --help | h | -h | ? | -?");
+        println("list all options:");
+        println("  guthrie help full | long | all | options.");
+    }
+
+    void print_options() {
+        println(String + "int ntrials = " + ntrials_);
     }
 }

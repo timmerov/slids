@@ -132,5 +132,8 @@ Settings(
 ) {
     _();
     ~();
+
+    /* override settings on the command line. */
+    void parse_command_line(int32 argc, (const char[])[] argv);
 }
 global Settings g_settings;
