@@ -108,6 +108,37 @@ int32 main() {
     String s8 = s2.slice(7, 5);
     println(String + "s8<World>=" + s8);
 
+    /* slice to the end, and an empty slice. */
+    println(String + "slice<World!>=" + s2.slice(7));
+    println(String + "slice0<>=[" + s2.slice(7, 0) + "]");
+
+    /* truncate: shorter, past the end (no change), negative (empty). */
+    String s9 = "Hello, World!";
+    s9.truncate(5);
+    println(String + "trunc<Hello>=" + s9);
+    s9.truncate(99);
+    println(String + "trunc99<Hello>=" + s9);
+    s9.truncate(-1);
+    println(String + "trunc-1<>=[" + s9 + "] empty<true>=" + s9.empty());
+
+    /* c_str is null terminated. */
+    cs = s2.c_str();
+    println(String + "strlen(c_str)<13>=" + strlen(cs));
+
+    /* string to number conversions. */
+    String n1 = "-42";
+    println(String + "to_int<-42>=" + n1.to_int());
+    println(String + "to_int64<-42>=" + n1.to_int64());
+    String n2 = "4000000000";
+    println(String + "to_uint<4000000000>=" + n2.to_uint());
+    String n3 = "18446744073709551615";
+    println(String + "to_uint64<18446744073709551615>=" + n3.to_uint64());
+    String n4 = "2.5";
+    println(String + "to_float<2.5>=" + n4.to_float());
+    println(String + "to_float64<2.5>=" + n4.to_float64());
+    String b1 = "true"; String b2 = "false"; String b3 = "7"; String b4 = "0";
+    println(String + "to_bool<true false true false>=" + b1.to_bool() + " " + b2.to_bool() + " " + b3.to_bool() + " " + b4.to_bool());
+
     /* exercise formatting strings. */
     Format fmt;
     fmt.justify_ = Format:Option:kLeftJustify;

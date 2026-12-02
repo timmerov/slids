@@ -24,6 +24,15 @@ stdc import {
 
     /* print a string to stdout. */
     int32 printf(char[] fmt, int32 len, char[] str);
+
+    /* convert a string to an int64. */
+    int64 strtoll(const char[] str, (const char[])^ endptr, int32 base);
+
+    /* convert a string to a uint64. */
+    uint64 strtoull(const char[] str, (const char[])^ endptr, int32 base);
+
+    /* convert a string to a float64. */
+    float64 strtod(const char[] str, (const char[])^ endptr);
 }
 
 /* block definitions. */
@@ -341,7 +350,18 @@ String (
         }
     }
 
-    /* return the substring. */
+    /* truncate the string to the length. */
+    void truncate(intptr len) {
+        if (len <= 0) {
+            len = 0;
+        }
+        if (len > size_) {
+            len = size_;
+        }
+        size_ = len;
+    }
+
+    /* return the substring to the end. */
     String const slice(intptr start) {
         count = size_ - start;
         return slice(start, count);
@@ -368,6 +388,65 @@ String (
         reserve(size_ + 1);
         storage_[size_] char = 0;
         return storage_;
+    }
+
+    /* convert string to number. */
+    int to_int() {
+        value int = to_int64();
+        return value;
+    }
+
+    /* convert string to number. */
+    int64 to_int64() {
+        str = c_str();
+        const char[] endptr = nullptr;
+        value = stdc:strtoll(str, ^endptr, 10);
+        /* ==tsc== should really check for errors here. */
+        return value;
+    }
+
+    /* convert string to number. */
+    uint to_uint() {
+        value uint = to_uint64();
+        return value;
+    }
+
+    /* convert string to number. */
+    uint64 to_uint64() {
+        str = c_str();
+        const char[] endptr = nullptr;
+        value = stdc:strtoull(str, ^endptr, 10);
+        /* ==tsc== should really check for errors here. */
+        return value;
+    }
+
+    /* convert string to number. */
+    float to_float() {
+        value float = to_float64();
+        return value;
+    }
+
+    /* convert string to number. */
+    float64 to_float64() {
+        str = c_str();
+        const char[] endptr = nullptr;
+        value = stdc:strtod(str, ^endptr);
+        /* ==tsc== should really check for errors here. */
+        return value;
+    }
+
+    /*
+    convert string to boolean.
+    accept "true" and "false" as well as 0 and not-0.
+    */
+    bool to_bool() {
+        if (self == "true") {
+            return true;
+        }
+        if (self == "false") {
+            return false;
+        }
+        return (to_int() != 0);
     }
 
 /* private functions. */
@@ -463,6 +542,44 @@ void strcpy(
         ch = src^;
         dst^ = ch;
     }
+}
+
+/*
+compare null terminated strings. return:
+    0: sa == sb
+    +1: sa > sb
+    -1: sa < sb
+*/
+int strcmp(char[] sa, char[] sb) {
+    lena = strlen(sa);
+    lenb = strlen(sb);
+    if (lena < lenb) {
+        lena = lenb;
+    }
+    return strcmp(sa, sb, lena);
+}
+
+/*
+compare at most count characters. return:
+    0: sa == sb
+    +1: sa > sb
+    -1: sa < sb
+*/
+int strcmp(char[] sa, char[] sb, intptr count) {
+    for () (count > 0) {--count;} {
+        ca = sa++^;
+        cb = sb++^;
+        if (ca > cb) {
+            return +1;
+        }
+        if (ca < cb) {
+            return -1;
+        }
+        if (ca == 0) {
+            return 0;
+        }
+    }
+    return 0;
 }
 
 /* fill the string with the character. */

@@ -12,9 +12,6 @@ alias slids;
 
 stdc import {
     void exit(int status);
-    int64 strtoll(const char[] str, (const char[])^ endptr, int32 base);
-    uint64 strtoull(const char[] str, (const char[])^ endptr, int32 base);
-    float64 strtod(const char[] str, (const char[])^ endptr);
 }
 
 global Settings g_settings;
@@ -208,7 +205,7 @@ Settings() {
             for (k : 1..option.size()) {
                 if (option[k] == '=') {
                     value = option.slice(k+1);
-                    option = option.slice(0, k);
+                    option.truncate(k);
                     break;
                 }
             }
@@ -457,43 +454,6 @@ Settings() {
         /* error */
         print_usage();
         stdc:exit(1);
-    }
-}
-
-String() {
-    int to_int() {
-        str = c_str();
-        const char[] endptr = nullptr;
-        value int = stdc:strtoll(str, ^endptr, 10);
-        /* ==tsc== should really check for errors here. */
-        return value;
-    }
-
-    uint64 to_uint64() {
-        str = c_str();
-        const char[] endptr = nullptr;
-        value = stdc:strtoull(str, ^endptr, 10);
-        /* ==tsc== should really check for errors here. */
-        return value;
-    }
-
-    float64 to_float() {
-        str = c_str();
-        const char[] endptr = nullptr;
-        value = stdc:strtod(str, ^endptr);
-        /* ==tsc== should really check for errors here. */
-        return value;
-    }
-
-    /* bools accept "true" and "false" as well as 0 not-0. */
-    bool to_bool() {
-        if (self == "true") {
-            return true;
-        }
-        if (self == "false") {
-            return false;
-        }
-        return (to_int() != 0);
     }
 }
 

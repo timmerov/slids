@@ -29,6 +29,19 @@ ch<XYZ>=X
 ch<XYZ>=Y
 ch<XYZ>=Z
 s8<World>=World
+slice<World!>=World!
+slice0<>=[]
+trunc<Hello>=Hello
+trunc99<Hello>=Hello
+trunc-1<>=[] empty<true>=true
+strlen(c_str)<13>=13
+to_int<-42>=-42
+to_int64<-42>=-42
+to_uint<4000000000>=4000000000
+to_uint64<18446744073709551615>=18446744073709551615
+to_float<2.5>=2.5
+to_float64<2.5>=2.5
+to_bool<true false true false>=true false true false
 left : [Hello, World!...]
 right: [...Hello, World!]
 max_r: [Hello, Wor]

@@ -133,10 +133,13 @@ String(...)
     */
     int const compare(String^ other);
 
+    /* truncate the string to the length. */
+    void truncate(intptr len);
+
     /* return the substring to the end. */
     String const slice(intptr start);
 
-    /* return the substring to the end. */
+    /* return the substring. */
     String const slice(intptr start, intptr count);
 
     /*
@@ -144,6 +147,16 @@ String(...)
     caution: valid until the String changes in any way.
     */
     const char[] c_str();
+
+    /* convert strings to numbers. */
+    int to_int();
+    int64 to_int64();
+    uint to_uint();
+    uint64 to_uint64();
+    float to_float();
+    float64 to_float64();
+    /* bools accept "true" and "false" as well as 0 and not-0. */
+    bool to_bool();
 }
 
 /* print a blank line. */
@@ -176,7 +189,7 @@ compare at most count characters. return:
     +1: sa > sb
     -1: sa < sb
 */
-int strcmp(char[] sa, char[] sb, int count);
+int strcmp(char[] sa, char[] sb, intptr count);
 
 /* fill the string with the character. */
 void strfill(mutable char[] s, char ch, intptr count);
