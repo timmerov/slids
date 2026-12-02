@@ -142,6 +142,7 @@ ElectoralMethod : InstantRunoffMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
+        LP lp;
         Rankings order;
         order.reserve(ncandidates);
         Rankings elimination_order;
@@ -308,7 +309,7 @@ ElectoralMethod : InstantRunoffMethod() {
                     orders_to_schedule(ba_orders, ba_schedules);
 
                     /* begin linear programming. */
-                    LP lp;
+                    lp.reset();
 
                     /*
                     add variables.

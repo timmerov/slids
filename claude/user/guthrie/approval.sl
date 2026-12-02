@@ -96,6 +96,7 @@ ElectoralMethod : ApprovalMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
+        LP lp;
         Vector<LP:Expr> approval_exprs;
         approval_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
@@ -125,7 +126,7 @@ ElectoralMethod : ApprovalMethod() {
             }
 
             /* begin linear programming. */
-            LP lp;
+            lp.reset();
 
             /*
             do a bunch of things at once.

@@ -89,6 +89,9 @@ LP(
     Expr(...) {
         _(); ~();
 
+        /* reset the expression. */
+        void reset();
+
         /* operators. */
         op=(int rhs);
         op+=(int rhs);
@@ -101,6 +104,9 @@ LP(
         op*=(int rhs);
         op/=(int rhs);
     }
+
+    /* reset everything. */
+    void reset();
 
     /* print the matrix. */
     void print();

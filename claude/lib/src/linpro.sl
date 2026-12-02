@@ -88,38 +88,7 @@ LP(
     Rows rows_
 ) {
     _() {
-        /* add the column for constants. */
-        z = add_var("Z", false, false);
-
-        /* add an empty Z row. */
-        row = Expr + 0 + gte + 0;
-        add_row(z, row);
-        /*
-        Z: 0 >= 0
-        */
-
-        /* add the S variable. */
-        s = add_var("S", true, true);
-        /*
-               S
-        Z: 0 + 1 >= 0
-        */
-
-        /* add the mostly empty S row. */
-        row = Expr + s + gte + 0;
-        add_row(row);
-        /*
-                S
-        Z:  0 + 1 >= 0
-        R1: 0 + 1 >= 0
-        */
-
-        /*
-        in the future when we add costly user variables.
-                S   A   B   C
-        Z:  0 + 1             >= 0
-        R1: 0 + 1 - 1 - 1 - 1 >= 0
-        */
+        init();
     }
     ~() {
     }
@@ -384,6 +353,52 @@ LP(
                 term^.coeff_ /= rhs;
             }
         }
+    }
+
+    /* reset everything. */
+    void reset() {
+        solved_ = false;
+        nuser_vars_ = 0;
+        vars_.clear();
+        cols_.clear();
+        rows_.clear();
+        init();
+    }
+
+    /* private api used by ctor and reset. */
+    void init() {
+        /* add the column for constants. */
+        z = add_var("Z", false, false);
+
+        /* add an empty Z row. */
+        row = Expr + 0 + gte + 0;
+        add_row(z, row);
+        /*
+        Z: 0 >= 0
+        */
+
+        /* add the S variable. */
+        s = add_var("S", true, true);
+        /*
+               S
+        Z: 0 + 1 >= 0
+        */
+
+        /* add the mostly empty S row. */
+        row = Expr + s + gte + 0;
+        add_row(row);
+        /*
+                S
+        Z:  0 + 1 >= 0
+        R1: 0 + 1 >= 0
+        */
+
+        /*
+        in the future when we add costly user variables.
+                S   A   B   C
+        Z:  0 + 1             >= 0
+        R1: 0 + 1 - 1 - 1 - 1 >= 0
+        */
     }
 
     /* print the matrix. */

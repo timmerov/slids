@@ -37,6 +37,8 @@ and get_value() of each variable. the expected values were worked by hand:
   - infeasible: t 10 fails.
   - root integral (x >= 3, y >= 2, z 5): t 6 solves z 5; t 5 fails. the
     relaxation is already integral, so only the root check can reject it.
+- reset: one LP reused for parity (z 4), then infeasible, then integral
+  (z 5). each matches its fresh-LP result above.
 */
 
 import slids.linpro;
@@ -252,6 +254,44 @@ void test_free_integral() {
     report_var(lp, "s", s);
 }
 
+void test_reset() {
+    LP lp;
+
+    println("---reset 1: x == y, x + y >= 3---");
+    x = lp.add_var("X");
+    y = lp.add_var("Y");
+    lp.add_row(LP:Expr + x - y + LP:gte + 0);
+    lp.add_row(LP:Expr + x - y + LP:lte + 0);
+    lp.add_row(LP:Expr + x + y + LP:gte + 3);
+    lp.solve();
+    lp.solve_integral();
+    report(lp);
+    report_var(lp, "x", x);
+    report_var(lp, "y", y);
+
+    println("---reset 2: x <= 2, x >= 5---");
+    lp.reset();
+    x = lp.add_var("X");
+    lp.add_row(LP:Expr + x + LP:lte + 2);
+    lp.add_row(LP:Expr + x + LP:gte + 5);
+    lp.solve();
+    lp.solve_integral();
+    report(lp);
+    report_var(lp, "x", x);
+
+    println("---reset 3: x >= 3, y >= 2---");
+    lp.reset();
+    x = lp.add_var("X");
+    y = lp.add_var("Y");
+    lp.add_row(LP:Expr + x + LP:gte + 3);
+    lp.add_row(LP:Expr + y + LP:gte + 2);
+    lp.solve();
+    lp.solve_integral();
+    report(lp);
+    report_var(lp, "x", x);
+    report_var(lp, "y", y);
+}
+
 void threshold_one_branch(
     int threshold
 ) {
@@ -357,5 +397,6 @@ int32 main() {
     test_no_cost();
     test_free_integral();
     test_threshold();
+    test_reset();
     return 0;
 }

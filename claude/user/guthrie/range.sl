@@ -86,6 +86,7 @@ ElectoralMethod : RangeMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
+        LP lp;
         Vector<LP:Expr> rating_exprs;
         rating_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
@@ -118,7 +119,7 @@ ElectoralMethod : RangeMethod() {
             }
 
             /* begin linear programming. */
-            LP lp;
+            lp.reset();
 
             /*
             do a bunch of things at once.

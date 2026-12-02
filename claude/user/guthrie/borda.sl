@@ -90,6 +90,7 @@ ElectoralMethod : BordaMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
+        LP lp;
         Vector<int> counts;
         counts.resize(ncandidates);
         Vector<LP:Expr> borda_expr;
@@ -193,7 +194,7 @@ ElectoralMethod : BordaMethod() {
             }
 
             /* begin linear programming. */
-            LP lp;
+            lp.reset();
 
             /*
             add honest minion variables and bloc size.

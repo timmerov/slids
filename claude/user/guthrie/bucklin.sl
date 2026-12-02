@@ -113,6 +113,7 @@ ElectoralMethod : BucklinMethod() {
 
         majority = nvoters/2 + 1;
 
+        LP lp;
         Vector<int> counts;
         counts.resize(ncandidates);
         Vector<BlocMapIter> wa_blocs;
@@ -206,7 +207,7 @@ ElectoralMethod : BucklinMethod() {
             for (round_a_wins : 0..<=final_round) {
 
                 /* begin linear programming. */
-                LP lp;
+                lp.reset();
 
                 /* create variables and bloc sizes for honest minions. */
                 honest_minions.clear();

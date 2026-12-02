@@ -150,6 +150,7 @@ ElectoralMethod : CoombsMethod() {
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_runner.electorate_.nvoters_;
 
+        LP lp;
         Rankings order;
         order.reserve(ncandidates);
         Rankings elimination_pool;
@@ -318,7 +319,7 @@ ElectoralMethod : CoombsMethod() {
                     bloc_map_to_schedule(baw_blocs, baw_schedules);
 
                     /* begin linear programming. */
-                    LP lp;
+                    lp.reset();
 
                     /*
                     add variables.

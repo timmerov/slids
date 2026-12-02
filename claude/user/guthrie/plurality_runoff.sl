@@ -97,6 +97,7 @@ ElectoralMethod : PluralityRunoffMethod() {
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_runner.electorate_.nvoters_;
 
+        LP lp;
         Vector<int> counts;
         Vector<int> pools;
         counts.resize(ncandidates);
@@ -199,7 +200,7 @@ ElectoralMethod : PluralityRunoffMethod() {
                 XB shifts votes from X to B.
                 note: there may be multiple X's.
                 */
-                LP lp;
+                lp.reset();
                 ab = lp.add_var(String + candidates^[a].name_ + candidates^[b].name_);
                 ba = lp.add_var(String + candidates^[b].name_ + candidates^[a].name_);
                 minions.clear();

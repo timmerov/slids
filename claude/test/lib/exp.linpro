@@ -70,3 +70,14 @@ solved: false z: -1
 solved: true z: 5
 ---threshold 5: x >= 3, y >= 2---
 solved: false z: -1
+---reset 1: x == y, x + y >= 3---
+solved: true z: 4
+ x = 2
+ y = 2
+---reset 2: x <= 2, x >= 5---
+solved: false z: -1
+ x = -1
+---reset 3: x >= 3, y >= 2---
+solved: true z: 5
+ x = 3
+ y = 2

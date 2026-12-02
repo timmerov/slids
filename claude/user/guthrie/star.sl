@@ -155,6 +155,7 @@ ElectoralMethod : StarMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
+        LP lp;
         Vector<LP:Expr> rating_exprs;
         rating_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
@@ -266,7 +267,7 @@ ElectoralMethod : StarMethod() {
                 } :bloc_loop;
 
                 /* begin linear programming. */
-                LP lp;
+                lp.reset();
 
                 /* count ratings from W>A voters. */
                 for (it : wa_blocs) {
