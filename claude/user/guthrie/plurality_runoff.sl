@@ -29,7 +29,7 @@ ElectoralMethod : PluralityRunoffMethod() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        nvoters = g_runner.electorate_.nvoters_;
+        nvoters = g_settings.nvoters_;
 
         Vector<int> counts;
         counts.resize(ncandidates);
@@ -95,7 +95,7 @@ ElectoralMethod : PluralityRunoffMethod() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        nvoters = g_runner.electorate_.nvoters_;
+        nvoters = g_settings.nvoters_;
 
         LP lp;
         Vector<int> counts;

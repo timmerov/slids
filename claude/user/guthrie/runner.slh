@@ -121,7 +121,6 @@ TestRunner(
     int condorcet_cycles_ = 0,
     int candidate_cycles_ = 0,
     int independence_ = 0,
-    int irv_is_condorcet_ = 0,
     Correlation correlation_,
     PairwiseCounts pairwise_,
     ElectoralMethods methods_,

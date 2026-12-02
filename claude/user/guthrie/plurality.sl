@@ -28,7 +28,7 @@ ElectoralMethod : PluralityMethod() {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        int nvoters = g_runner.electorate_.nvoters_;
+        int nvoters = g_settings.nvoters_;
 
         Vector<int> counts;
         counts.reserve(ncandidates);

@@ -13,7 +13,6 @@ store the results of head to head matchups between all candidates.
 the vote totals are stored: winner is positive, loser is negative.
 */
 PairwiseCounts(
-    int n_,
     slids:Vector<int> counts_
 ) {
     void init();

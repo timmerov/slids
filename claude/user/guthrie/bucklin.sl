@@ -40,7 +40,7 @@ ElectoralMethod : BucklinMethod() {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        int nvoters = g_runner.electorate_.nvoters_;
+        int nvoters = g_settings.nvoters_;
 
         Vector<int> counts;
         counts.reserve(ncandidates);
@@ -109,7 +109,7 @@ ElectoralMethod : BucklinMethod() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        nvoters = g_runner.electorate_.nvoters_;
+        nvoters = g_settings.nvoters_;
 
         majority = nvoters/2 + 1;
 

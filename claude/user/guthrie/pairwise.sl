@@ -78,8 +78,8 @@ the vote totals are stored: winner is positive, loser is negative.
 */
 PairwiseCounts() {
     void init() {
-        n_ = g_settings.ncandidates_;
-        size = n_ * n_;
+        n = g_settings.ncandidates_;
+        size = n * n;
         counts_.resize(size);
         for (i : 0..size) {
             counts_[i] = 0;
@@ -88,9 +88,10 @@ PairwiseCounts() {
 
     /* find all pairwise winners. */
     void find_winners() {
+        n = g_settings.ncandidates_;
         HeadToHead matchup;
-        for (a : 0..n_) {
-            for (b : (a+1)..n_) {
+        for (a : 0..n) {
+            for (b : (a+1)..n) {
                 matchup.resolve(a, b);
                 set_count(
                     matchup.winner_,
@@ -108,7 +109,8 @@ PairwiseCounts() {
 
     /* return positive vote count for a versus b. */
     int count(int a, int b) {
-        idx = a * n_ + b;
+        n = g_settings.ncandidates_;
+        idx = a * n + b;
         votes = counts_[idx];
         if (votes < 0) {
             votes = - votes;
@@ -118,13 +120,15 @@ PairwiseCounts() {
 
     /* set count for a versus b. */
     void set_count(int a, int b, int count) {
-        idx = a * n_ + b;
+        n = g_settings.ncandidates_;
+        idx = a * n + b;
         counts_[idx] = count;
     }
 
     /* return true if a beats b. */
     bool is_winner(int a, int b) {
-        idx = a * n_ + b;
+        n = g_settings.ncandidates_;
+        idx = a * n + b;
         votes = counts_[idx];
         return (votes > 0);
     }

@@ -28,7 +28,7 @@ ElectoralMethod : CoombsMethod() {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        nvoters = g_runner.electorate_.nvoters_;
+        nvoters = g_settings.nvoters_;
 
         winner_ = -1;
         majority = nvoters/2 + 1;
@@ -148,7 +148,7 @@ ElectoralMethod : CoombsMethod() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        nvoters = g_runner.electorate_.nvoters_;
+        nvoters = g_settings.nvoters_;
 
         LP lp;
         Rankings order;

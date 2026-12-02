@@ -39,15 +39,6 @@ Voter(
 alias Voters = slids:Vector<Voter>;
 
 Electorate(
-    /* configuration. */
-    int nvoters_ = 100,
-    ElectorateDistribution method_ = kElectorateUniform,
-    int naxes_ = 1,
-
-    /* minor axes have reduced range (and utility). */
-    float64 axis_weight_decay_ = 1.0,
-    int nclusters_ = 6,
-
     /* data */
     Voters voters_
 ) {

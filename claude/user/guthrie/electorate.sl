@@ -21,11 +21,11 @@ how many clusters? how much spread? to be determined.
 */
 
 import+ slids.algorithm;
-import slids.dump;
-import electorate;
 import slids.math;
-import random;
 import+ slids.vector;
+import electorate;
+import random;
+import settings;
 alias slids;
 
 Position() {
@@ -124,13 +124,13 @@ bool const Voter:op<(Voter^ other) {
 Electorate() {
     void init() {
         /* allocate space for the voters and candidates */
-        voters_.resize(nvoters_);
+        voters_.resize(g_settings.nvoters_);
 
         /* allocate space for the positions. */
         size_position_axes();
 
         /* distribute the voter by the chosen method. */
-        switch (method_) {
+        switch (g_settings.electorate_method_) {
             default:
             kElectorateUniform: {
                 ranked();
@@ -142,7 +142,7 @@ Electorate() {
         }
 
         /* normalize non-uniform distributions. */
-        if (method_ != kElectorateUniform) {
+        if (g_settings.electorate_method_ != kElectorateUniform) {
             normalize();
         }
     }
@@ -150,7 +150,7 @@ Electorate() {
     /* allocate space for the voter positions. */
     void size_position_axes() {
         for (voter : voters_) {
-            voter^.position_.axis_.resize(naxes_);
+            voter^.position_.axis_.resize(g_settings.naxes_);
         }
     }
 
@@ -160,9 +160,9 @@ Electorate() {
     */
     void ranked() {
         println(String + "Electorate is uniform ranked order.");
-        nvoters float64 = nvoters_;
+        nvoters float64 = g_settings.nvoters_;
         float64 offset = 0.5 / nvoters;
-        for (int i : 0..nvoters_) {
+        for (int i : 0..g_settings.nvoters_) {
             axis = ^voters_[i].position_.axis_;
             axis^[0] = offset + (float64=i) / nvoters;
         }
@@ -173,9 +173,9 @@ Electorate() {
     */
     void random() {
         println(String + "Electorate is random.");
-        for (int i : 0..nvoters_) {
+        for (int i : 0..g_settings.nvoters_) {
             axis = ^voters_[i].position_.axis_;
-            for (int k : 0..naxes_) {
+            for (int k : 0..g_settings.naxes_) {
                 axis^[k] = rng:generate_float64();
             }
         }
@@ -189,18 +189,18 @@ Electorate() {
 
         /* create empty clusters. */
         Clusters clusters;
-        clusters.resize(nclusters_);
+        clusters.resize(g_settings.nclusters_);
         for (cluster : clusters) {
             cluster^.count_ = 0;
-            cluster^.position_.axis_.reserve(naxes_);
-            cluster^.position_.axis_.resize(naxes_);
-            for (int i : 0..naxes_) {
+            cluster^.position_.axis_.reserve(g_settings.naxes_);
+            cluster^.position_.axis_.resize(g_settings.naxes_);
+            for (int i : 0..g_settings.naxes_) {
                 cluster^.position_.axis_[i] = rng:generate_float64();
             }
         }
         quicksort(clusters);
 
-        for (int i : 0..nvoters_) {
+        for (int i : 0..g_settings.nvoters_) {
             seat_voter(clusters, i);
         }
     }
@@ -253,7 +253,7 @@ Electorate() {
 
         /* position the voter. */
         voter = ^voters_[k];
-        for (int i : 0..naxes_) {
+        for (int i : 0..g_settings.naxes_) {
             float64 rn = rng:normal() * kStdDev;
             float64 position = cluster^.position_.axis_[i] + rn;
             voter^.position_.axis_[i] = position;
@@ -265,9 +265,9 @@ Electorate() {
     */
     void normalize() {
         float64 weight = 1.0;
-        for (int axis : 0..naxes_) {
+        for (int axis : 0..g_settings.naxes_) {
             normalize(axis, weight);
-            weight *= axis_weight_decay_;
+            weight *= g_settings.axis_weight_decay_;
         }
 
         quicksort(voters_);
@@ -302,8 +302,8 @@ Electorate() {
     */
     void show_distribution() {
         println(String + "Electorate distribution:");
-        for (int axis : 0..naxes_) {
-            if (naxes_ > 1) {
+        for (int axis : 0..g_settings.naxes_) {
+            if (g_settings.naxes_ > 1) {
                 println(String + " Axis: " + axis);
             }
             show_distribution(axis);

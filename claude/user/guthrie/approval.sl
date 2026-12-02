@@ -29,7 +29,7 @@ ElectoralMethod : ApprovalMethod() {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
-        int nvoters = g_runner.electorate_.nvoters_;
+        int nvoters = g_settings.nvoters_;
 
         /* initialize number of approvals for each candidate. */
         Vector<int> approvals;

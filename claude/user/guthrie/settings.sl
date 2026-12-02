@@ -7,6 +7,8 @@ configuration settings.
 */
 
 import slids.string;
+import random;
+import runner;
 import settings;
 alias slids;
 
@@ -296,11 +298,7 @@ Settings() {
         println("    1.0 means we have many uncorrelated issues.");
         println("    and they are all equally important.");
         println("    which seems a bit of a stretch.");
-        String candidate_name;
-        switch (candidate_method_) {
-            kCandidatesRandom: { candidate_name = "random"; }
-            kCandidatesSingleTransferableVote: { candidate_name = "single_transferable_vote"; }
-        }
+        candidate_name = to_string(candidate_method_);
         println(String + "  candidate_method (enum=" + candidate_name + "): options for choosing candidates.");
         println("    random | single_transferable_vote");
         println(String + "  primary_power (float=" + primary_power_ + "):");
@@ -350,6 +348,20 @@ Settings() {
         println("    option to explain voter strategies for each method");
         println("    in the summary.");
         println(String + "  quiet (bool=" + quiet_ + "): some functions should sometimes be quiet.");
+    }
+
+    String to_string(
+        CandidateSelectionMethod candidate_method
+    ) {
+        switch (candidate_method_) {
+            kCandidatesRandom: {
+                return "random";
+            }
+            kCandidatesSingleTransferableVote: {
+                return "single_transferable_vote";
+            }
+        }
+        return "<error>";
     }
 
     void set_value(
@@ -455,5 +467,57 @@ Settings() {
         print_usage();
         stdc:exit(1);
     }
-}
 
+    /* show configuration. */
+    void print() {
+        seed = rng:get_seed();
+
+        println(String + "Configuration:");
+        println(String + " Number trials    : " + ntrials_);
+        println(String + " Number voters    : " + nvoters_);
+        println(String + " Number candidates: " + ncandidates_);
+        if (seed_choice_ == 0) {
+            println(String + " Random seed      : " + seed);
+        } else {
+            println(String + " Fixed seed       : " + seed);
+        }
+        switch (electorate_method_) {
+            kElectorateUniform: {
+                println(String + " Electorate       : uniform");
+            } kElectorateRandom: {
+                println(String + " Electorate       : random");
+            } kElectorateClusters: {
+                println(String + " Electorate       : clusters (" + nclusters_ + ")");
+            }
+        }
+        if (naxes_ == 1) {
+            println(String + " Issue axes       : " + naxes_);
+        } else {
+            println(String + " Issue axes       : " + naxes_ + " (" + axis_weight_decay_ + ")");
+        }
+        println(String + " Dispersion       : " + dispersion_);
+
+        if (use_approval_votes_) {
+            println(String + " Note: Guthrie winner is found using approval votes instead of single vote.");
+        }
+
+        if (use_median_for_satisfaction_) {
+            println(String + " Note: non-standard satisfaction metric is being shown.");
+            println(String + "  The best utility is estimated by the median voter.");
+            println(String + "  The worst utility is estimated by one of the extreme voters.");
+            println(String + "  The average utility is 90% best and 10% worst.");
+        }
+
+        println("  - - - - - - - - - - - - - - - - - - - - - - - -");
+        println(String + " candidate_method                : " + to_string(candidate_method_));
+        println(String + " primary_power                   : " + primary_power_);
+        println(String + " use_approval_votes              : " + use_approval_votes_);
+        println(String + " find_theoretical_best_candidate : " + find_theoretical_best_candidate_);
+        println(String + " use_median_for_satisfaction     : " + use_median_for_satisfaction_);
+        println(String + " show_electorate_distribution    : " + show_electorate_distribution_);
+        println(String + " show_voter_blocs                : " + show_voter_blocs_);
+        println(String + " show_coombs_rounds              : " + show_coombs_rounds_);
+        println(String + " explain_strategies              : " + explain_strategies_);
+        println(String + " quiet                           : " + quiet_);
+    }
+}

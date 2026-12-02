@@ -88,7 +88,7 @@ ElectoralMethod() {
         ntrials float64 = g_settings.ntrials_;
         nvillains float64 = nvillains_;
         wins = 100.0 * nvillains / ntrials;
-        nvoters float64 = g_runner.electorate_.nvoters_;
+        nvoters float64 = g_settings.nvoters_;
         coalition_size = nminions_ / nvillains;
         coalition_pct = 100.0 * coalition_size / nvoters;
 
