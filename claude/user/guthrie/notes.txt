@@ -1,39 +1,50 @@
 
-i would like to incorporate strategic voting.
-but it's kinda hard:
-either i need to develop and code the strategy for every voting method.
-or i have to figure out how to automate it.
-which seems like it will be rather expensive.
-on the other hand, the strategy for every voting method is trivial:
-vote for the condorcet winner.
+strategic voting is defined:
+W is the honest winner.
+A is a villain candidate where W>A pairwise.
+in other words, a majority of voters honestly prefer W to A.
+all A>W voters are minions who may vote strategically.
+we're looking for bad strategic voting.
+we ignore cases where A>W pairwise.
+in this case, A would be a hero and A>W voters would be angels.
 
-i believe the criteria for what counts as "strategic voting".
-assume A wins.
-change all B>A voters so they boost B and bury A.
-if B now wins, record it as successful strategy.
-now change all A>B voters so they boost A and bury B.
-if B still wins, record it as defended strategy.
-check all other candidates CD.
-if there are multiple coalitions with weak/strong success,
-record it as weak/strong strategy deadlock.
-if C wins, mark it as a chaos (backfire) result.
+there are multiple interesting numbers:
+how often can a villain steal an election? aka vulnerability.
+how many minions does the villain need? aka the scary factor.
 
-complexifications (thanks claude):
-remove the common voters from the BC coalitions. redo.
-assume voters in multiple successful coalitions are paralyzed with indecision.
-as opposed to randomly picking one.
-boost might mean move to 2nd position, not 1st.
-test if C is better or worse for the strategists.
-some strategies require boosting C instead of B.
-some strategies require some but not all of the coalition to vote strategically.
+i wrote an integer linear programming solver specifically for this.
+then i wrote out all the strategies by hand.
+with two exceptions: guthrie and condorcet.
+guthrie involves negotiations which puts it out of scope.
+the summary reports the times voters should vote strategically
+against their favorite (losing) candidate because the candidate's
+rank order does not match the voter's.
+for condorcet, the villain gets a win if he can make the condorcet
+winner lose.
+that is a gross over-estimation of condorcet's vulnerability.
+i do not model completion methods.
 
-plurality voting.
-assume vote total order: ABCD.
-cases:
-- A is condorcet winner: no strategy.
-- B is condorcet winner: C,D voters should vote A,B.
-- C (or D) is condorcet winner:
-B,D should vote A,C.
-but that seems implausible.
-even if B,C are clones ie close in vote totals and close in head to head.
-and impossible if B is way ahead of C in vote totals.
+notes:
+i'm using a non-standard version of bucklin.
+in real bucklin voters choose which round to approve candidates.
+in this bucklin voters approve one new candidate per round.
+i kinda like this bucklin but should probably do both.
+
+results:
+the results are skewed.
+the settings are chosen to create separation between the methods.
+it does so marvelously.
+but it means that methods fail to choose the condorcet winner often.
+a villain is looking to make things worse.
+there are many opportunities when the winner is condorcet.
+and fewer opportunities when the winner is not.
+so in "bad" methods - that don't choose condorcet winner - have
+artificially low vulnerability.
+todo: measure vulnerability when displacing the condorcet winner.
+
+primaries:
+the single transferable vote method (close enough) introduces bias.
+it has the same vulnerabilities as instant runoff.
+it eliminates centrists and clones.
+which makes instant runoff -like methods look good.
+and condorcet -like methods look bad.
