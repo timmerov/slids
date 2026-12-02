@@ -5,6 +5,18 @@ Copyright (C) 2026 tim cotter. All rights reserved.
 /*
 gambler simulation
 
+3 cards.
+one is black/black.
+one is black/white.
+one is white/white.
+
+close your eyes.
+have someone put the cards on the table at random.
+random side up.
+pick a card - left center right.
+open eyes.
+black is up.
+what's the probability the other side will be black?
 */
 
 import slids.string;
