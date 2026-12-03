@@ -68,8 +68,8 @@ ElectoralMethod : RangeMethod() {
     virtual void strategic_voting() {
         /*
         W is the honest winner.
-        A is the villain.
-        a majority prefer W>A.
+        A is the villain if a majority prefer W>A.
+        A is the hero if a majority prefer A>W.
 
         the pool of minions prefer A>W.
         some minions are honest the rest are strategic.
@@ -92,10 +92,12 @@ ElectoralMethod : RangeMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
         min_minions = -1;
+        hero = -1;
+        min_angels = -1;
 
         /* try every candidate in the search order. */
         for (a : 0..ncandidates) {
@@ -106,12 +108,9 @@ ElectoralMethod : RangeMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /* begin linear programming. */
             lp.reset();
@@ -195,30 +194,47 @@ ElectoralMethod : RangeMethod() {
 
             /* find a solution. */
             lp.solve();
-            lp.solve_integral(min_minions);
+            if (a_beats_w) {
+                lp.solve_integral(min_angels);
+            } else {
+                lp.solve_integral(min_minions);
+            }
 
             /* every solution is better. save it. */
             if (lp.solved_) {
-                villain = a;
-                min_minions = lp.get_minimum();
+                if (a_beats_w) {
+                    hero = a;
+                    min_angels = lp.get_minimum();
+                } else {
+                    villain = a;
+                    min_minions = lp.get_minimum();
+                }
             }
         }
 
-        /* no villain. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            namev = candidates^[villain].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
+                + " voters to bullet vote " + namev + ".");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + ": " + namev + " needs " + min_minions
-            + " voters to vote strategically.");
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            nameh = candidates^[hero].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
+                + " voters to bullet vote " + nameh + ".");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
