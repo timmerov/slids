@@ -85,8 +85,8 @@ ElectoralMethod : ApprovalRunoffMethod() {
     virtual void strategic_voting() {
         /*
         W is the honest winner.
-        A is the villain.
-        a majority prefer W>A.
+        A is the villain if a majority prefer W>A.
+        A is the hero if a majority prefer A>W.
         we're looking for an AB runoff where A>B pairwise.
 
         the pool of minions prefer A>W.
@@ -108,10 +108,14 @@ ElectoralMethod : ApprovalRunoffMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
+        villainb = -1;
         min_minions = -1;
+        hero = -1;
+        herob = -1;
+        min_angels = -1;
 
         /* try every candidate in the search order. */
         for (a : 0..ncandidates) {
@@ -122,12 +126,9 @@ ElectoralMethod : ApprovalRunoffMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /*
             we need an an AB runoff.
@@ -135,10 +136,13 @@ ElectoralMethod : ApprovalRunoffMethod() {
             we need to find B who loses to A.
             */
             for (b : 0..ncandidates) {
-                /* B cannot be A W or beat A head to head. */
-                if (b == winner_) {
-                    continue;
-                }
+                /*
+                B can be W.
+                if A>W then an AW runoff is a winning strategy.
+                if W>A then the B(=W) beats A check rejects this B(=W).
+                */
+
+                /* B cannot be A or beat A head to head. */
                 if (b == a) {
                     continue;
                 }
@@ -276,38 +280,59 @@ ElectoralMethod : ApprovalRunoffMethod() {
 
                 /* find a solution. */
                 lp.solve();
-                lp.solve_integral(min_minions);
+                if (a_beats_w) {
+                    lp.solve_integral(min_angels);
+                } else {
+                    lp.solve_integral(min_minions);
+                }
 
                 /* every solution is better. save it. */
                 if (lp.solved_) {
-                    villain = a;
-                    min_minions = lp.get_minimum();
+                    if (a_beats_w) {
+                        hero = a;
+                        herob = b;
+                        min_angels = lp.get_minimum();
+                    } else {
+                        villain = a;
+                        villainb = b;
+                        min_minions = lp.get_minimum();
+                    }
                 }
             }
         }
 
-        /* no villain. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            namev = candidates^[villain].name_;
+            nameb = candidates^[villainb].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
+                + " voters to approve " + namev + " and " + nameb + ".");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + ": " + namev + " needs " + min_minions
-            + " voters to vote strategically.");
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            nameh = candidates^[hero].name_;
+            nameb = candidates^[herob].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
+                + " voters to approve " + nameh + " and " + nameb + ".");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A and A>B pairwise. A>W voters switch to approve A+B.");
+            println("  A>W voters switch to approve A+B.");
         }
     }
 }
