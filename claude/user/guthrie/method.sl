@@ -66,10 +66,6 @@ ElectoralMethod() {
 
     /* pretty print strategic voting summary. */
     virtual void print_strategic_results() {
-        if (nvillains_ <= 0) {
-            return;
-        }
-
         Format fmt;
         fmt.float_style_ = kFixedPoint;
         fmt.precision_ = 1;
@@ -108,7 +104,7 @@ ElectoralMethod() {
         println(String + "  better outcome: " + fmt*wins + "% (" + nheroes_ + "/" + g_settings.ntrials_ + ")");
 
         if (nheroes_ > 0) {
-            coalition_size = nangels_ / nheroes_;
+            coalition_size = nangels_ / nheroes;
             coalition_pct = 100.0 * coalition_size / nvoters;
             println(String + "   strategic voters: " + fmt*coalition_pct + "% ("
                 + fmt*coalition_size + "/" + g_settings.nvoters_ + ")");
