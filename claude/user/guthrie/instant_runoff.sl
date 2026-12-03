@@ -143,8 +143,7 @@ ElectoralMethod : InstantRunoffMethod() {
         Rankings elimination_order;
         elimination_order.reserve(ncandidates);
         BlocMapIters wa_blocs;
-        BlocMapIters abw_blocs;
-        BlocMapIters baw_blocs;
+        BlocMapIters aw_blocs;
 
         /*
         we're looking for the minimum number of strategic
@@ -158,6 +157,21 @@ ElectoralMethod : InstantRunoffMethod() {
         herob = -1;
         min_angels = -1;
 
+        /* generate permutation orders. */
+        alias Orders = Vector<Rankings>;
+        Orders orders;
+        order.clear();
+        for (c : 0..ncandidates) {
+            order.append(c);
+        }
+        while() {
+            orders.append(order);
+            done = permute(order);
+            if (done) {
+                break;
+            }
+        }
+
         for (a : 0..ncandidates) {
             if (a == winner_) {
                 continue;
@@ -170,68 +184,30 @@ ElectoralMethod : InstantRunoffMethod() {
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
-            /*
-            find a B who loses to A in the final round head to head.
-            */
+            /* separate blocs that prefer: W>A and A>W. */
+            wa_blocs.clear();
+            aw_blocs.clear();
+            for (it : bloc_map^) {
+                for (which : it^.rankings_) {
+                    if (which == winner_) {
+                        wa_blocs.append(it);
+                        break;
+                    }
+                    if (which == a) {
+                        aw_blocs.append(it);
+                        break;
+                    }
+                }
+            }
+
+            /* find a B who loses to A in the final round. */
             for (b : 0..ncandidates) {
-                /* B cannot be A or beat A head to head. */
                 if (b == a) {
                     continue;
                 }
-                b_beats_a = g_runner.pairwise_.is_winner(b, a);
-                if (b_beats_a) {
+                /* villains (W>A) can never win when B is W. */
+                if (a_beats_w == false && b == winner_) {
                     continue;
-                }
-
-                /* find blocs that prefer: W>A; A>W and A>B; A>W and B>A. */
-                wa_blocs.clear();
-                abw_blocs.clear();
-                baw_blocs.clear();
-                for (it : bloc_map^) {
-                    for (which : it^.rankings_) {
-                        if (which == winner_) {
-                            wa_blocs.append(it);
-                            continue bloc_loop;
-                        }
-                        if (which == a) {
-                            break;
-                        }
-                    }
-                    for (which : it^.rankings_) {
-                        if (which == a) {
-                            abw_blocs.append(it);
-                            continue bloc_loop;
-                        }
-                        if (which == b) {
-                            baw_blocs.append(it);
-                            continue bloc_loop;
-                        }
-                    }
-                } :bloc_loop;
-
-                /* generate and separate permutation orders with A>B and B>A. */
-                alias Orders = Vector<Rankings>;
-                Orders ab_orders;
-                Orders ba_orders;
-                order.clear();
-                for (c : 0..ncandidates) {
-                    order.append(c);
-                }
-                while() {
-                    for (c : order) {
-                        if (c == a) {
-                            ab_orders.append(order);
-                            break;
-                        }
-                        if (c == b) {
-                            ba_orders.append(order);
-                            break;
-                        }
-                    }
-                    done = permute(order);
-                    if (done) {
-                        break;
-                    }
                 }
 
                 /* establish an elimination order. */
@@ -265,19 +241,17 @@ ElectoralMethod : InstantRunoffMethod() {
                     }
                     /*
                     wa_schedules holds this size of the bloc. no variable.
-                    abw_schedules and baw_schedules hold both the size of the bloc
+                    aw_schedules holds the size of the bloc
                     and the variable which is number of minions who vote honestly.
                     */
                     ScheduleMap wa_schedules;
-                    ScheduleMap abw_schedules;
-                    ScheduleMap baw_schedules;
+                    ScheduleMap aw_schedules;
                     bloc_map_to_schedule(wa_blocs, wa_schedules);
-                    bloc_map_to_schedule(abw_blocs, abw_schedules);
-                    bloc_map_to_schedule(baw_blocs, baw_schedules);
+                    bloc_map_to_schedule(aw_blocs, aw_schedules);
 
                     /*
                     convert orders to schedule map.
-                    ab_schedules and ba_schedules hold the variable which is the number
+                    schedules holds the variable which is the number
                     of minions who vote strategically.
                     */
                     void orders_to_schedule(
@@ -292,10 +266,8 @@ ElectoralMethod : InstantRunoffMethod() {
                             }
                         }
                     }
-                    ScheduleMap ab_schedules;
-                    ScheduleMap ba_schedules;
-                    orders_to_schedule(ab_orders, ab_schedules);
-                    orders_to_schedule(ba_orders, ba_schedules);
+                    ScheduleMap schedules;
+                    orders_to_schedule(orders, schedules);
 
                     /* begin linear programming. */
                     lp.reset();
@@ -305,69 +277,44 @@ ElectoralMethod : InstantRunoffMethod() {
                     we want to minimize the number of strategic minions.
                     honest minions are free ie no cost ie is_costly=false.
                     */
-                    for (it : abw_schedules) {
+                    for (it : aw_schedules) {
                         name = String + "h" + it^.schedule_.to_string();
                         /* honest minion. */
                         it^.sv_.var_ = lp.add_var(name, false);
                     }
-                    for (it : baw_schedules) {
-                        name = String + "h" + it^.schedule_.to_string();
-                        /* honest minion. */
-                        it^.sv_.var_ = lp.add_var(name, false);
-                    }
-                    for (it : ab_schedules) {
-                        name = String + "s" + it^.schedule_.to_string();
-                        /* strategic minion. */
-                        it^.sv_.var_ = lp.add_var(name, true);
-                    }
-                    for (it : ba_schedules) {
+                    for (it : schedules) {
                         name = String + "s" + it^.schedule_.to_string();
                         /* strategic minion. */
                         it^.sv_.var_ = lp.add_var(name, true);
                     }
 
                     /*
-                    constraint: abw and baw are limited by the bloc size.
+                    constraint: aw are limited by the bloc size.
                     constraint: total minions defecting from all honest blocks
                     equals total minions landing on all strategic blocks.
                     since that's an equality, we need to add it twice with >= and <=.
                     */
-                    ab_pool = 0;
-                    ba_pool = 0;
-                    LP:Expr ab_expr;
-                    LP:Expr ba_expr;
-                    for (it : abw_schedules) {
+                    pool = 0;
+                    LP:Expr expr;
+                    for (it : aw_schedules) {
                         /* constraint: honest minions <= bloc size. */
                         row = LP:Expr + it^.sv_.var_ + LP:lte + it^.sv_.size_;
                         lp.add_row(row);
-                        ab_pool += it^.sv_.size_;
-                        ab_expr += it^.sv_.var_;
+                        pool += it^.sv_.size_;
+                        expr += it^.sv_.var_;
                     }
-                    for (it : baw_schedules) {
-                        /* constraint: honest minions <= bloc size. */
-                        row = LP:Expr + it^.sv_.var_ + LP:lte + it^.sv_.size_;
-                        lp.add_row(row);
-                        ba_pool += it^.sv_.size_;
-                        ba_expr += it^.sv_.var_;
+                    for (it : schedules) {
+                        expr += it^.sv_.var_;
                     }
-                    for (it : ab_schedules) {
-                        ab_expr += it^.sv_.var_;
-                    }
-                    for (it : ba_schedules) {
-                        ba_expr += it^.sv_.var_;
-                    }
+
                     /*
                     constraint: honest minions + strategic minions = pool size.
                     since this is an equality, it must be added twice.
                     */
-                    ab_row = ab_expr + LP:lte + ab_pool;
-                    ba_row = ba_expr + LP:lte + ba_pool;
-                    lp.add_row(ab_row);
-                    lp.add_row(ba_row);
-                    ab_row = ab_expr + LP:gte + ab_pool;
-                    ba_row = ba_expr + LP:gte + ba_pool;
-                    lp.add_row(ab_row);
-                    lp.add_row(ba_row);
+                    row = expr + LP:lte + pool;
+                    lp.add_row(row);
+                    row = expr + LP:gte + pool;
+                    lp.add_row(row);
 
                     /* for each round */
                     elligible = (1<<ncandidates) - 1;
@@ -379,20 +326,11 @@ ElectoralMethod : InstantRunoffMethod() {
                             which = it^.schedule_[round];
                             votes[which] += it^.sv_.size_;
                         }
-                        for (it : abw_schedules) {
+                        for (it : aw_schedules) {
                             which = it^.schedule_[round];
                             votes[which] += LP:Expr + it^.sv_.var_;
                         }
-                        for (it : baw_schedules) {
-                            which = it^.schedule_[round];
-                            votes[which] += LP:Expr + it^.sv_.var_;
-                        }
-                        for (it : ab_schedules) {
-                            which = it^.schedule_[round];
-                            /* minions land in this strategic bloc. */
-                            votes[which] += it^.sv_.var_;
-                        }
-                        for (it : ba_schedules) {
+                        for (it : schedules) {
                             which = it^.schedule_[round];
                             /* minions land in this strategic bloc. */
                             votes[which] += it^.sv_.var_;
@@ -473,7 +411,7 @@ ElectoralMethod : InstantRunoffMethod() {
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A pairwise. BC+ voters who prefer A>W eliminate W early.");
+            println("  A>W voters eliminate W early.");
         }
     }
 }
