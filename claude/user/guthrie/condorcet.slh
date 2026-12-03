@@ -9,7 +9,10 @@ condorcet electoral method.
 import method;
 import settings;
 
-ElectoralMethod : CondorcetMethod() {
+ElectoralMethod : CondorcetMethod(
+    int loser_,
+    int cycles_
+) {
     _();
     virtual ~();
 
@@ -21,9 +24,6 @@ ElectoralMethod : CondorcetMethod() {
 
     /* pretty print satisfaction. */
     virtual void print_satisfaction();
-
-    /* pretty print correlation. */
-    virtual void print_correlation();
 
     /* analyze strategic voting. */
     virtual void strategic_voting();

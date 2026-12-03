@@ -59,11 +59,6 @@ ElectoralMethod : AntiPluralityMethod() {
         /* accumulate the utility. */
         candidate = ^candidates^[winner_];
         total_utility_ += candidate^.utility_;
-
-        /* accumulate correlations. */
-        if (winner_ == g_runner.guthrie_.winner_) {
-            ++is_winner_;
-        }
     }
 
     /* analyze strategic voting. */
@@ -199,6 +194,11 @@ ElectoralMethod : AntiPluralityMethod() {
 
         ++nvillains_;
         nminions_ += min_minions;
+
+        cw = g_runner.condorcet_.winner_;
+        if (cw >= 0 && cw == winner_) {
+            ++ncondorcet_upsets_;
+        }
     }
 
     /* pretty print strategic voting summary. */

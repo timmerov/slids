@@ -464,6 +464,11 @@ int main(int argc, char** argv) {
         dep << target << ":";
         for (auto const& f : tokens.files) dep << " " << f.path;
         dep << "\n";
+        // An empty rule per imported header (gcc's -MP): a header that is
+        // later deleted or renamed is then just an out-of-date prerequisite,
+        // not "No rule to make target" — the recompile rewrites this file.
+        for (std::size_t i = 1; i < tokens.files.size(); i++)
+            dep << tokens.files[i].path << ":\n";
         if (deps_stdout) {
             std::cout << dep.str();
         } else {

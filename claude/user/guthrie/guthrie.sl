@@ -184,13 +184,6 @@ ElectoralMethod : GuthrieMethod() {
         println(String + fmt*str + ": " + satisfaction_ + " (" + satisfaction_strategic + ")");
     }
 
-    virtual void print_correlation() {
-        /*
-        nothing to print.
-        guthrie correlates with itself 100% of the time.
-        */
-    }
-
     virtual void print_strategic_results() {
         Format fmt;
         fmt.float_style_ = kFixedPoint;

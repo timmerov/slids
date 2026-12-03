@@ -93,7 +93,7 @@ ElectoralMethod : CondorcetMethod() {
         if (max != ncandidates - 1) {
             println("Condorcet cycle exists.");
             winner_ = -1;
-            ++g_runner.condorcet_cycles_;
+            ++cycles_;
         }
 
         /* check if there is a condorcet ordering. */
@@ -110,13 +110,8 @@ ElectoralMethod : CondorcetMethod() {
         float64 utility = total_utility / (float64=nwinners);
         total_utility_ += utility;
 
-        /* accumulate correlations. */
-        if (winner_ == g_runner.guthrie_.winner_) {
-            ++is_winner_;
-        }
-
         /* return results. */
-        g_runner.condorcet_loser_ = loser;
+        loser_ = loser;
     }
 
     /* pretty print the winner. */
@@ -135,7 +130,7 @@ ElectoralMethod : CondorcetMethod() {
 
     virtual void print_satisfaction() {
         ntrials float64 = g_settings.ntrials_;
-        condorcet_cycles float64 = g_runner.condorcet_cycles_;
+        condorcet_cycles float64 = cycles_;
         non_cycle_trials float64 = ntrials - condorcet_cycles;
         float64 average_utility_ordering = g_runner.total_utility_ordering_ / non_cycle_trials;
         float64 satisfaction_ordering = calculate_satisfaction(average_utility_ordering, g_runner.accumulated_);
@@ -145,17 +140,6 @@ ElectoralMethod : CondorcetMethod() {
         fmt.min_width_ = kWidth;
         str = String + " " + name_ + " (winner exists)";
         println(String + fmt*str + ": " + satisfaction_ + " (" + satisfaction_ordering + ")");
-    }
-
-    virtual void print_correlation() {
-        non_cycle_trials float64 = g_settings.ntrials_ - g_runner.condorcet_cycles_;
-        float64 correlation_max = 100.0 * (float64=is_winner_) / non_cycle_trials;
-
-        /* pretty print the line. */
-        Format fmt;
-        fmt.min_width_ = kWidth;
-        str = String + " " + name_ + " (winner exists)";
-        println(String + fmt*str + ": " + correlation_ + "% (" + correlation_max + "%)");
     }
 
     /*
@@ -287,6 +271,11 @@ ElectoralMethod : CondorcetMethod() {
 
         ++nvillains_;
         nminions_ += min_minions;
+
+        cw = g_runner.condorcet_.winner_;
+        if (cw >= 0 && cw == winner_) {
+            ++ncondorcet_upsets_;
+        }
     }
 
     virtual void print_strategic_results() {

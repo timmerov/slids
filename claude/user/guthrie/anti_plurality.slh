@@ -16,12 +16,6 @@ ElectoralMethod : AntiPluralityMethod() {
     /* find the winner. */
     virtual void find_winner(bool quiet);
 
-    /* pretty print satisfaction. */
-    //virtual void print_satisfaction();
-
-    /* pretty print correlation. */
-    //virtual void print_correlation();
-
     /* analyze strategic voting. */
     virtual void strategic_voting();
 

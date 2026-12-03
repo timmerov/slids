@@ -49,9 +49,6 @@ ElectoralMethod() {
         ntrials float64 = g_settings.ntrials_;
         float64 average_utility = total_utility_ / ntrials;
         satisfaction_ = calculate_satisfaction(average_utility, g_runner.accumulated_);
-
-        /* calculate correlation. */
-        correlation_ = 100.0 * (float64=is_winner_) / ntrials;
     }
 
     /* pretty print satisfaction. */
@@ -60,14 +57,6 @@ ElectoralMethod() {
         fmt.min_width_ = kWidth;
         str = String + " " + name_;
         println(String + fmt*str + ": " + satisfaction_);
-    }
-
-    /* pretty print correlation. */
-    virtual void print_correlation() {
-        Format fmt;
-        fmt.min_width_ = kWidth;
-        str = String + " " + name_;
-        println(String + fmt*str + ": " + correlation_ + "%");
     }
 
     /* analyze strategic voting. */
@@ -91,9 +80,12 @@ ElectoralMethod() {
         nvoters float64 = g_settings.nvoters_;
         coalition_size = nminions_ / nvillains;
         coalition_pct = 100.0 * coalition_size / nvoters;
+        nupsets float64 = ncondorcet_upsets_;
+        upset_pct = 100.0 * nupsets / nvillains;
 
         println(String + " " + name_ + ": " + fmt*wins + "% (" + nvillains_ + ")"
-            + " strategic voters: " + fmt*coalition_pct + "% (" + coalition_size + ")");
+            + " strategic voters: " + fmt*coalition_pct + "% (" + fmt*coalition_size + ")"
+            + " condorcet upsets: " + fmt*upset_pct + "% (" + ncondorcet_upsets_ + ")");
     }
 }
 

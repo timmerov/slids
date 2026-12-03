@@ -64,11 +64,6 @@ ElectoralMethod : PluralityMethod() {
         if (2*votes > nvoters) {
             ++g_runner.majority_winners_;
         }
-
-        /* accumulate correlations. */
-        if (winner_ == g_runner.guthrie_.winner_) {
-            ++is_winner_;
-        }
     }
 
     virtual void strategic_voting() {
@@ -175,6 +170,11 @@ ElectoralMethod : PluralityMethod() {
 
         ++nvillains_;
         nminions_ += min_minions;
+
+        cw = g_runner.condorcet_.winner_;
+        if (cw >= 0 && cw == winner_) {
+            ++ncondorcet_upsets_;
+        }
     }
 
     virtual void print_strategic_results() {

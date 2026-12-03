@@ -18,7 +18,6 @@ import approval;
 import approval_runoff;
 import borda;
 import bucklin;
-import candidate_method;
 import condorcet;
 import coombs;
 import guthrie;
@@ -116,10 +115,6 @@ TestRunner(
     float64 total_utility_ordering_ = 0.0,
     int majority_winners_ = 0,
     int winner_maximizes_satisfaction_ = 0,
-    int condorcet_loser_ = 0,
-    int condorcet_is_loser_ = 0,
-    int condorcet_cycles_ = 0,
-    int candidate_cycles_ = 0,
     int independence_ = 0,
     Correlation correlation_,
     PairwiseCounts pairwise_,
@@ -132,7 +127,6 @@ TestRunner(
     ApprovalRunoffMethod approval_runoff_,
     BordaMethod borda_,
     BucklinMethod bucklin_,
-    CandidateMethod candidate_,
     CondorcetMethod condorcet_,
     CoombsMethod coombs_,
     GuthrieMethod guthrie_,

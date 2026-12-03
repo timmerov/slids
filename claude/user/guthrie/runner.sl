@@ -274,7 +274,6 @@ import approval;
 import approval_runoff;
 import borda;
 import bucklin;
-import candidate_method;
 import condorcet;
 import coombs;
 import instant_runoff;
@@ -413,7 +412,6 @@ TestRunner() {
         methods_.append(^approval_runoff_);
         methods_.append(^borda_);
         methods_.append(^bucklin_);
-        methods_.append(^candidate_);
         methods_.append(^condorcet_);
         methods_.append(^coombs_);
         methods_.append(^instant_runoff_);
@@ -432,7 +430,6 @@ TestRunner() {
         approval_runoff_.name_ = "approval runoff";
         borda_.name_ = "Borda";
         bucklin_.name_ = "Bucklin";
-        candidate_.name_ = "candidate";
         condorcet_.name_ = "Condorcet";
         coombs_.name_ = "Coombs";
         guthrie_.name_ = "Guthrie";
@@ -1087,12 +1084,6 @@ TestRunner() {
         println("Checking voting criteria.");
         int max_satisfaction = find_max_satisfaction_candidate();
 
-        /* check for candidate rankings for cycle. */
-        int candidate_cycle = check_candidate_rankings_for_cycles();
-        if (candidate_cycle) {
-            ++candidate_cycles_;
-        }
-
         /* check guthrie for independence of irrelevant candidates. */
         int independence = check_independence();
         if (guthrie_.winner_ == max_satisfaction) {
@@ -1103,32 +1094,17 @@ TestRunner() {
         }
 
         char condorcet_loser_name = '?';
-        if (condorcet_loser_ >= 0) {
-            condorcet_loser_name = candidates_[condorcet_loser_].name_;
+        if (condorcet_.loser_ >= 0) {
+            condorcet_loser_name = candidates_[condorcet_.loser_].name_;
         }
 
         /*
         tracking the condorcet loser is a bit tricky.
-        if the winner is not the condorcet lower then result = string(x, x) = pass.
+        if the winner is not the condorcet loser then result = string(x, x) = pass.
         */
         int loser = -1;
-        /*
-        if (condorcet_loser < 0) ie there is no condorcet loser
-            loser = -1; condorcet_loser = -1;
-            result = string(-1, -1) = n/a.
-        */
-        /*
-        else if (winner_ == condorcet loser)
-            loser = -1; condorcet_loser = x;
-            result = string(-1, x) = fail.
-        */
-        /*
-        else if (winner != condorcet_loser)
-            loser = condorcet_loser = x
-            result = string(x, x) = pass
-        */
-        if (guthrie_.winner_ != condorcet_loser_) {
-            loser = condorcet_loser_;
+        if (guthrie_.winner_ != condorcet_.loser_) {
+            loser = condorcet_.loser_;
         }
 
         Format fmt;
@@ -1147,9 +1123,7 @@ TestRunner() {
         }
 
         /* more data dump. */
-        result = result_to_string(guthrie_.winner_, candidate_.winner_);
-        println(String + fmt*" maximizes candidate utility" + ": " + candidates_[candidate_.winner_].name_ + " " + result);
-        result = result_to_string(loser, condorcet_loser_);
+        result = result_to_string(loser, condorcet_.loser_);
         println(String + fmt*" Condorcet loser" + ": " + condorcet_loser_name + " " + result);
         result = result_to_string(guthrie_.winner_, independence);
         println(String + fmt*" independence" + ": " + candidates_[independence].name_ + " " + result);
@@ -1164,64 +1138,6 @@ TestRunner() {
         total_utility_ += winning_candidate^.utility_;
 
         return winner;
-    }
-
-    /*
-    check the candidate rankings for a condorcet cycle.
-    */
-    int check_candidate_rankings_for_cycles() {
-        /* ensure the candidate rankings are correct. */
-        rank_candidates(true);
-
-        /* initialize number of wins for each candidate. */
-        Vector<int> wins;
-        wins.reserve(g_settings.ncandidates_);
-        wins.resize(g_settings.ncandidates_);
-        for (i : 0..g_settings.ncandidates_) {
-            wins[i] = 0;
-        }
-
-        /* for every candidate pairing. */
-        for (i : 0..g_settings.ncandidates_) {
-            for (k : (i + 1)..g_settings.ncandidates_) {
-                /* count the votes of every candidate. */
-                int ivotes = 0;
-                int kvotes = 0;
-                for (candidate : candidates_) {
-                    for (p : 0..g_settings.ncandidates_) {
-                        int which = candidate^.rankings_[p];
-                        if (which == i) {
-                            ++ivotes;
-                            break;
-                        }
-                        if (which == k) {
-                            ++kvotes;
-                            break;
-                        }
-                    }
-                }
-                if (ivotes > kvotes) {
-                    ++wins[i];
-                }
-                if (kvotes > ivotes) {
-                    ++wins[k];
-                }
-            }
-        }
-
-        /*
-        find the undefeated candidate.
-        */
-        int max_wins = g_settings.ncandidates_ - 1;
-        for (i : 0..g_settings.ncandidates_) {
-            if (wins[i] == max_wins) {
-                println(String + "Candidate " + candidates_[i].name_ + " is undefeated.");
-                return false;
-            }
-        }
-
-        println("Candidate rankings form a cycle.");
-        return true;
     }
 
     /*
@@ -1336,11 +1252,9 @@ TestRunner() {
 
         /* miscellaneous calculations. */
         float64 maximizes_satisfaction = 100.0 * (float64=winner_maximizes_satisfaction_) / denom;
-        float64 is_condorcet_loser = 100.0 * (float64=condorcet_is_loser_) / denom;
         float64 independence = 100.0 * (float64=independence_) / denom;
         float64 majority_winners = 100.0 * (float64=majority_winners_) / denom;
-        float64 condorcet_cycles = 100.0 * (float64=condorcet_cycles_) / denom;
-        float64 candidate_cycles = 100.0 * (float64=candidate_cycles_) / denom;
+        float64 condorcet_cycles = 100.0 * (float64=condorcet_.cycles_) / denom;
 
         Format fmt;
         fmt.min_width_ = ElectoralMethod:kWidth;
@@ -1356,21 +1270,11 @@ TestRunner() {
         }
 
         println();
-        println(fmt*"Guthrie correlations by method" + ":");
-        for (method : methods_sorted_) {
-            method^.print_correlation();
-        }
-
-        println();
         println(fmt*"Miscellaneous" + ":");
-        println(String + fmt*" candidate satisfaction" + ": " + candidate_.satisfaction_);
-        println(String + fmt*" maxes candidate satisfaction" + ": " + candidate_.correlation_ + "%");
         println(String + fmt*" maxes voter satisfaction" + ": " + maximizes_satisfaction + "%");
         println(String + fmt*" independence" + ": " + independence + "%");
         println(String + fmt*" won by majority" + ": " + majority_winners + "%");
-        println(String + fmt*" Condorcet loser wins" + ": " + is_condorcet_loser + "%");
         println(String + fmt*" Condorcet cycles" + ": " + condorcet_cycles + "%");
-        println(String + fmt*" candidate cycles" + ": " + candidate_cycles + "%");
 
         println();
         print_correlations();

@@ -20,12 +20,11 @@ every derived class must define find_winner.
 ElectoralMethod(
     slids:String name_,
     int winner_ = -1,
-    int is_winner_ = 0,
     float64 total_utility_ = 0.0,
     float64 satisfaction_ = 0.0,
-    float64 correlation_ = 0.0,
     int nvillains_ = 0,
-    int nminions_ = 0
+    int nminions_ = 0,
+    int ncondorcet_upsets_ = 0
 ) {
     const int kWidth = 30;
     global int g_nmethods = 0;
@@ -45,9 +44,6 @@ ElectoralMethod(
 
     /* pretty print satisfaction. */
     virtual void print_satisfaction();
-
-    /* pretty print correlation. */
-    virtual void print_correlation();
 
     /* analyze strategic voting. */
     virtual void strategic_voting();
