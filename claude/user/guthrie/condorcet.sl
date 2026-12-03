@@ -163,6 +163,9 @@ ElectoralMethod : CondorcetMethod() {
 
         /*
         abort if there is already a cycle.
+
+        ==tsc==
+        can a hero/villain break a cycle?
         */
         if (winner_ < 0) {
             return;
