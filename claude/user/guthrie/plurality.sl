@@ -74,10 +74,12 @@ ElectoralMethod : PluralityMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
         min_minions = -1;
+        hero = -1;
+        min_angels = -1;
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -87,12 +89,9 @@ ElectoralMethod : PluralityMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /*
             we never change votes for winner.
@@ -138,49 +137,79 @@ ElectoralMethod : PluralityMethod() {
             }
 
             /* save new minimums. */
-            if (min_minions < 0
-            ||  min_minions > required) {
-                min_minions = required;
-                villain = a;
+            if (a_beats_w) {
+                if (min_angels < 0
+                ||  min_angels > required) {
+                    min_angels = required;
+                    hero = a;
+                }
+            } else {
+                if (min_minions < 0
+                ||  min_minions > required) {
+                    min_minions = required;
+                    villain = a;
+                }
             }
         }
 
-        /* no strategic winner. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            String others;
+            for (a : 0..ncandidates) {
+                if (a == winner_) {
+                    continue;
+                }
+                if (a == villain) {
+                    continue;
+                }
+                if (others.size()) {
+                    others += ",";
+                }
+                others += candidates^[a].name_;
+            }
+
+            namev = candidates^[villain].name_;
+            println(String + " " + name_ + " (worse): " + min_minions
+                + " voters switch from " + others + " to " + namev + ".");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        String others;
-        for (a : 0..ncandidates) {
-            if (a == winner_) {
-                continue;
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            String others;
+            for (a : 0..ncandidates) {
+                if (a == winner_) {
+                    continue;
+                }
+                if (a == hero) {
+                    continue;
+                }
+                if (others.size()) {
+                    others += ",";
+                }
+                others += candidates^[a].name_;
             }
-            if (a == villain) {
-                continue;
-            }
-            if (others.size()) {
-                others += ",";
-            }
-            others += candidates^[a].name_;
-        }
 
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + " needs " + min_minions
-            + " voters to switch from " + others + " to " + namev + ".");
+            nameh = candidates^[hero].name_;
+            println(String + " " + name_ + " (better): " + min_angels
+                + " voters switch from " + others + " to " + nameh + ".");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A pairwise. BC+ voters who prefer A>W switch to A.");
+            println("  A>W voters switch to A.");
         }
     }
 }

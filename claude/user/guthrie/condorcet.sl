@@ -269,7 +269,7 @@ ElectoralMethod : CondorcetMethod() {
         }
 
         namev = candidates^[villain].name_;
-        println(String + " " + name_ + ": " + namev + " needs " + min_minions
+        println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
             + " voters to vote strategically.");
 
         ++nvillains_;
