@@ -127,10 +127,12 @@ ElectoralMethod : BucklinMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
         min_minions = -1;
+        hero = -1;
+        min_angels = -1;
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -140,12 +142,9 @@ ElectoralMethod : BucklinMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /* separate the W>A and A>W blocs. */
             wa_blocs.clear();
@@ -354,38 +353,55 @@ ElectoralMethod : BucklinMethod() {
 
                 /* find a solution. */
                 lp.solve();
-                lp.solve_integral(min_minions);
+                if (a_beats_w) {
+                    lp.solve_integral(min_angels);
+                } else {
+                    lp.solve_integral(min_minions);
+                }
 
                 /* every solution is better. save it. */
                 if (lp.solved_) {
-                    villain = a;
-                    min_minions = lp.get_minimum();
+                    if (a_beats_w) {
+                        hero = a;
+                        min_angels = lp.get_minimum();
+                    } else {
+                        villain = a;
+                        min_minions = lp.get_minimum();
+                    }
                 }
             }
         }
 
-        /* no villain. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            namev = candidates^[villain].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
+                + " voters to vote strategically.");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + ": " + namev + " needs " + min_minions
-            + " voters to vote strategically.");
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            nameh = candidates^[hero].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
+                + " voters to vote strategically.");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A pairwise. BC+ voters who prefer A>W vote A earlier.");
+            println("  A>W approve A earlier.");
         }
     }
 }
