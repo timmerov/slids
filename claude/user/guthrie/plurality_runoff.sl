@@ -107,13 +107,18 @@ ElectoralMethod : PluralityRunoffMethod() {
         Minions minions;
         minions.reserve(ncandidates);
 
-        villaina = -1;
-        villainb = -1;
-        min_minions = -1;
-        min_ab = -1;
-        min_ba = -1;
-        min_xa = -1;
-        min_xb = -1;
+        /* a strategic voting solution. */
+        Strategy(
+            int a_ = -1,
+            int b_ = -1,
+            int nminions_ = -1,
+            int ab_ = 0,
+            int ba_ = 0,
+            int xa_ = 0,
+            int xb_ = 0
+        ) { }
+        Strategy villain;
+        Strategy hero;
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -123,23 +128,18 @@ ElectoralMethod : PluralityRunoffMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /*
             we need an an AB runoff.
-            if we have an AW runoff, A loses.
+            if A is a villain and we have an AW runoff, A loses.
+            if A is a hero then B can be W.
             we need to find B who loses to A.
             */
             for (b : 0..ncandidates) {
-                /* B cannot be A W or beat A head to head. */
-                if (b == winner_) {
-                    continue;
-                }
+                /* B cannot be A or beat A head to head. */
                 if (b == a) {
                     continue;
                 }
@@ -217,11 +217,11 @@ ElectoralMethod : PluralityRunoffMethod() {
                 A,B must finish 1st or 2nd.
                 A - AB + BA + sum XA > W
                 A - AB + BA + sum XA > X - XA - XB
-                B + AB - BA + sum XB > W
+                B + AB - BA + sum XB > W (unless B is W)
                 B + AB - BA + sum XB > X - XA - XB
 
                 B cannot have a majority.
-                B < votes/2
+                B < votes/2 + 1
 
                 votes shifted from A,B,X are limited:
                 AB <= A
@@ -235,13 +235,19 @@ ElectoralMethod : PluralityRunoffMethod() {
                     sumb += minion^.xb_;
                 }
                 rowaw = suma + gt_or_gte(a, winner_) + counts[winner_];
-                rowbw = sumb + gt_or_gte(b, winner_) + counts[winner_];
                 rowab = LP:Expr + ab + LP:lte + counts[a];
                 rowba = LP:Expr + ba + LP:lte + pools[b];
-                /* ==tsc== check this. */
-                rowb = sumb + LP:lt + nvoters/2;
+                majority = nvoters/2 + 1;
+                rowb = sumb + LP:lt + majority;
                 lp.add_row(rowaw);
-                lp.add_row(rowbw);
+                /*
+                B must beat W unless B is W.
+                if B is W the row would force AB > 0.
+                */
+                if (b != winner_) {
+                    rowbw = sumb + gt_or_gte(b, winner_) + counts[winner_];
+                    lp.add_row(rowbw);
+                }
                 lp.add_row(rowab);
                 lp.add_row(rowba);
                 lp.add_row(rowb);
@@ -255,8 +261,12 @@ ElectoralMethod : PluralityRunoffMethod() {
                     rowxab = LP:Expr + minion^.xa_ + minion^.xb_ + LP:lte + pools[x];
                     lp.add_row(rowxab);
                 }
+                best = ^villain;
+                if (a_beats_w) {
+                    best = ^hero;
+                }
                 lp.solve();
-                lp.solve_integral(min_minions);
+                lp.solve_integral(best^.nminions_);
 
                 /* check no solution. */
                 if (lp.solved_ == false) {
@@ -264,79 +274,107 @@ ElectoralMethod : PluralityRunoffMethod() {
                 }
 
                 /* every solution is better. */
-                villaina = a;
-                villainb = b;
-                min_minions = lp.get_minimum();
-                min_ab = lp.get_value(ab);
-                min_ba = lp.get_value(ba);
-                min_xa = 0;
-                min_xb = 0;
+                xa_total = 0;
+                xb_total = 0;
                 for (minion : minions) {
-                    min_xa += lp.get_value(minion^.xa_);
-                    min_xb += lp.get_value(minion^.xb_);
+                    xa_total += lp.get_value(minion^.xa_);
+                    xb_total += lp.get_value(minion^.xb_);
                 }
+                best^.a_ = a;
+                best^.b_ = b;
+                best^.nminions_ = lp.get_minimum();
+                best^.ab_ = lp.get_value(ab);
+                best^.ba_ = lp.get_value(ba);
+                best^.xa_ = xa_total;
+                best^.xb_ = xb_total;
             }
         }
 
-        /* no strategic winner. */
-        if (villaina < 0) {
-            return;
+        /* pretty print a strategy. */
+        void print_strategy(
+            bool better,
+            Strategy^ st
+        ) {
+            a = st^.a_;
+            b = st^.b_;
+            nab = st^.ab_;
+            nba = st^.ba_;
+            nxa = st^.xa_;
+            nxb = st^.xb_;
+            namea = candidates^[a].name_;
+            nameb = candidates^[b].name_;
+            String namex;
+            for (x : 0..ncandidates) {
+                if (x == a || x == b || x == winner_) {
+                    continue;
+                }
+                if (namex.size()) {
+                    namex += ",";
+                }
+                namex += candidates^[x].name_;
+            }
+            need_comma = false;
+            s = String + " " + name_;
+            if (better) {
+                s += " (better):";
+            } else {
+                s += " (worse):";
+            }
+            if (nab > 0) {
+                need_comma = true;
+                s += String + " " + nab + " " + namea + " votes switch to " + nameb;
+            }
+            if (nba > 0) {
+                if (need_comma) {
+                    s += ",";
+                }
+                need_comma = true;
+                s += String + " " + nba + " " + nameb + " votes switch to " + namea;
+            }
+            if (nxa > 0) {
+                if (need_comma) {
+                    s += ",";
+                }
+                need_comma = true;
+                s += String + " " + nxa + " " + namex + " votes switch to " + namea;
+            }
+            if (nxb > 0) {
+                if (need_comma) {
+                    s += ",";
+                }
+                need_comma = true;
+                s += String + " " + nxb + " " + namex + " votes switch to " + nameb;
+            }
+            s += ".";
+            println(s);
         }
 
-        namea = candidates^[villaina].name_;
-        nameb = candidates^[villainb].name_;
-        String namex;
-        need_comma = false;
-        for (minion : minions) {
-            if (need_comma) {
-                namex += ",";
-            }
-            namex += candidates^[minion^.x_].name_;
-        }
-        need_comma = false;
-        s = String + " " + name_ + ":";
-        if (min_ab > 0) {
-            need_comma = true;
-            s += String + " " + min_ab + " " + namea + " votes switch to " + nameb;
-        }
-        if (min_ba > 0) {
-            if (need_comma) {
-                s += ",";
-            }
-            need_comma = true;
-            s += String + " " + min_ba + " " + nameb + " votes switch to " + namea;
-        }
-        if (min_xa > 0) {
-            if (need_comma) {
-                s += ",";
-            }
-            need_comma = true;
-            s += String + " " + min_xa + " " + namex + " votes switch to " + namea;
-        }
-        if (min_xb > 0) {
-            if (need_comma) {
-                s += ",";
-            }
-            need_comma = true;
-            s += String + " " + min_xb + " " + namex + " votes switch to " + nameb;
-        }
-        s += ".";
-        println(s);
+        /* save stats for villains. */
+        if (villain.a_ >= 0) {
+            print_strategy(false, villain);
 
-        ++nvillains_;
-        nminions_ += min_minions;
+            ++nvillains_;
+            nminions_ += villain.nminions_;
 
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
+        }
+
+        /* save stats for heroes. */
+        if (hero.a_ >= 0) {
+            print_strategy(true, hero);
+
+            ++nheroes_;
+            nangels_ += hero.nminions_;
         }
     }
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A pairwise. Arrange AB runoff. A,B voters shift.");
-            println("  Non-A,B,W voters who prefer A>W switch to A or B.");
+            println("  A>W voters switch to A or B to create an A vs B runoff.");
         }
     }
 }
