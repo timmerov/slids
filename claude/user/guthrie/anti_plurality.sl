@@ -75,10 +75,12 @@ ElectoralMethod : AntiPluralityMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing candidate.
         */
         villain = -1;
         min_minions = -1;
+        hero = -1;
+        min_angels = -1;
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -88,12 +90,9 @@ ElectoralMethod : AntiPluralityMethod() {
             /*
             if A beats W (the winner) then strategically voting
             to make A the winner is good strategic voting.
-            we're looking for bad strategic voting.
+            we're looking for both good and bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-            if (a_beats_w) {
-                continue;
-            }
 
             /*
             the W>A voters are going to vote honestly.
@@ -157,47 +156,74 @@ ElectoralMethod : AntiPluralityMethod() {
                 surplus += minions[c];
             }
 
-            /* number of strategic minions. */
-            nminions = surplus - deficit;
-            if (nminions < 0) {
+            /* ensure we have enough minions. */
+            if (deficit > surplus) {
                 continue;
             }
 
             /* save new minimums. */
-            if (min_minions < 0
-            ||  min_minions > deficit) {
-                min_minions = deficit;
-                villain = a;
+            if (a_beats_w) {
+                if (min_angels < 0
+                ||  min_angels > deficit) {
+                    min_angels = deficit;
+                    hero = a;
+                }
+            } else {
+                if (min_minions < 0
+                ||  min_minions > deficit) {
+                    min_minions = deficit;
+                    villain = a;
+                }
             }
         }
 
-        /* no strategic winner. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            String others;
+            for (c : 0..ncandidates) {
+                if (c == villain) {
+                    continue;
+                }
+                if (others.size()) {
+                    others += ",";
+                }
+                others += candidates^[c].name_;
+            }
+
+            namew = candidates^[winner_].name_;
+            namev = candidates^[villain].name_;
+            println(String + " " + name_ + " (worse): " + min_minions + " " + namev
+                + ">" + namew + " voters to veto " + others + ".");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        String others;
-        for (c : 0..ncandidates) {
-            if (c == villain) {
-                continue;
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            String others;
+            for (c : 0..ncandidates) {
+                if (c == hero) {
+                    continue;
+                }
+                if (others.size()) {
+                    others += ",";
+                }
+                others += candidates^[c].name_;
             }
-            if (others.size()) {
-                others += ",";
-            }
-            others += candidates^[c].name_;
-        }
 
-        namew = candidates^[winner_].name_;
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + " needs " + min_minions + " " + namev
-            + ">" + namew + " voters to veto " + others + ".");
+            namew = candidates^[winner_].name_;
+            nameh = candidates^[hero].name_;
+            println(String + " " + name_ + " (better): " + min_angels + " " + nameh
+                + ">" + namew + " voters to veto " + others + ".");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
@@ -205,7 +231,7 @@ ElectoralMethod : AntiPluralityMethod() {
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A pairwise. voters who prefer A>W veto all others.");
+            println("  voters who prefer A>W veto all others.");
         }
     }
 }

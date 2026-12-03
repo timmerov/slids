@@ -74,26 +74,45 @@ ElectoralMethod() {
         fmt.float_style_ = kFixedPoint;
         fmt.precision_ = 1;
 
+        println(String + " " + name_ + ":");
+
         ntrials float64 = g_settings.ntrials_;
+        nvoters float64 = g_settings.nvoters_;
         nvillains float64 = nvillains_;
         wins = 100.0 * nvillains / ntrials;
-        nvoters float64 = g_settings.nvoters_;
-        coalition_size = nminions_ / nvillains;
-        coalition_pct = 100.0 * coalition_size / nvoters;
-        nupsets float64 = ncondorcet_upsets_;
-        upset_pct = 100.0 * nupsets / nvillains;
-        condorcet_idx = g_runner.condorcet_.idx_;
-        ncws = g_runner.correlation_.count(idx_, condorcet_idx);
-        String cw_upset_str;
-        if (ncws) {
-            cw_upset_pct = 100.0 * nupsets / (float64=ncws);
-            cw_upset_str = String + " / " + fmt*cw_upset_pct + "% (" + ncws + ")";
+        println(String + "  worse outcome: " + fmt*wins + "% (" + nvillains_ + "/" + g_settings.ntrials_ + ")");
+
+        if (nvillains_ > 0) {
+            coalition_size = nminions_ / nvillains;
+            coalition_pct = 100.0 * coalition_size / nvoters;
+            println(String + "   strategic voters: " + fmt*coalition_pct + "% ("
+                + fmt*coalition_size + "/" + g_settings.nvoters_ + ")");
+
+            nupsets float64 = ncondorcet_upsets_;
+            upset_pct = 100.0 * nupsets / nvillains;
+            println(String + "   condorcet upset: " + fmt*upset_pct + "% ("
+                + ncondorcet_upsets_ + "/" + nvillains_ + ")");
+
+            condorcet_idx = g_runner.condorcet_.idx_;
+            ncws = g_runner.correlation_.count(idx_, condorcet_idx);
+            String cw_upset_str;
+            if (ncws) {
+                cw_upset_pct = 100.0 * nupsets / (float64=ncws);
+                println(String + "   condorcet vulnerability: " + fmt*cw_upset_pct + "% ("
+                    + nupsets + "/" + ncws + ")");
+            }
         }
 
-        println(String + " " + name_ + ": " + fmt*wins + "% (" + nvillains_ + ")"
-            + " strategic voters: " + fmt*coalition_pct + "% (" + fmt*coalition_size + ")"
-            + " condorcet upsets: " + fmt*upset_pct + "% (" + ncondorcet_upsets_ + ")"
-            + cw_upset_str);
+        nheroes float64 = nheroes_;
+        wins = 100.0 * nheroes / ntrials;
+        println(String + "  better outcome: " + fmt*wins + "% (" + nheroes_ + "/" + g_settings.ntrials_ + ")");
+
+        if (nheroes_ > 0) {
+            coalition_size = nangels_ / nheroes_;
+            coalition_pct = 100.0 * coalition_size / nvoters;
+            println(String + "   strategic voters: " + fmt*coalition_pct + "% ("
+                + fmt*coalition_size + "/" + g_settings.nvoters_ + ")");
+        }
     }
 }
 
