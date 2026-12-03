@@ -17,6 +17,7 @@ include ../../lib/slids.mk
 
 # The runnable programs.
 SAMPLES = \
+	coinflips \
 	gambler \
 	standing
 
