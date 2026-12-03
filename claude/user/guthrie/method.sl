@@ -82,10 +82,18 @@ ElectoralMethod() {
         coalition_pct = 100.0 * coalition_size / nvoters;
         nupsets float64 = ncondorcet_upsets_;
         upset_pct = 100.0 * nupsets / nvillains;
+        condorcet_idx = g_runner.condorcet_.idx_;
+        ncws = g_runner.correlation_.count(idx_, condorcet_idx);
+        String cw_upset_str;
+        if (ncws) {
+            cw_upset_pct = 100.0 * nupsets / (float64=ncws);
+            cw_upset_str = String + " / " + fmt*cw_upset_pct + "% (" + ncws + ")";
+        }
 
         println(String + " " + name_ + ": " + fmt*wins + "% (" + nvillains_ + ")"
             + " strategic voters: " + fmt*coalition_pct + "% (" + fmt*coalition_size + ")"
-            + " condorcet upsets: " + fmt*upset_pct + "% (" + ncondorcet_upsets_ + ")");
+            + " condorcet upsets: " + fmt*upset_pct + "% (" + ncondorcet_upsets_ + ")"
+            + cw_upset_str);
     }
 }
 

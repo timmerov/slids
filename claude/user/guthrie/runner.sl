@@ -421,6 +421,12 @@ TestRunner() {
         methods_.append(^star_);
 
         methods_sorted_ = methods_;
+
+        /* set the indexes for correlation. */
+        nmethods int = methods_.size();
+        for (i : 0..nmethods) {
+            methods_[i]^.idx_ = i;
+        }
     }
 
     /* name the methods. */

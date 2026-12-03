@@ -18,6 +18,7 @@ base class for electoral methods.
 every derived class must define find_winner.
 */
 ElectoralMethod(
+    int idx_ = 0,
     slids:String name_,
     int winner_ = -1,
     float64 total_utility_ = 0.0,
