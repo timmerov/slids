@@ -215,7 +215,7 @@ ElectoralMethod : PluralityRunoffMethod() {
                 linear programming equations:
 
                 A,B must finish 1st or 2nd.
-                A - AB + BA + sum XA > W
+                A - AB + BA + sum XA > W (unless B is W)
                 A - AB + BA + sum XA > X - XA - XB
                 B + AB - BA + sum XB > W (unless B is W)
                 B + AB - BA + sum XB > X - XA - XB
@@ -234,41 +234,52 @@ ElectoralMethod : PluralityRunoffMethod() {
                     suma += minion^.xa_;
                     sumb += minion^.xb_;
                 }
-                rowaw = suma + gt_or_gte(a, winner_) + counts[winner_];
-                rowab = LP:Expr + ab + LP:lte + counts[a];
-                rowba = LP:Expr + ba + LP:lte + pools[b];
-                majority = nvoters/2 + 1;
-                rowb = sumb + LP:lt + majority;
-                lp.add_row(rowaw);
+
                 /*
-                B must beat W unless B is W.
-                if B is W the row would force AB > 0.
+                A must beat W.
+                we do not need A beats B.
+                so don't add this row when B=W.
                 */
+                if (b != winner_) {
+                    rowaw = suma + gt_or_gte(a, winner_) + counts[winner_];
+                    lp.add_row(rowaw);
+                }
+                /* B must beat W. skip when B=W. */
                 if (b != winner_) {
                     rowbw = sumb + gt_or_gte(b, winner_) + counts[winner_];
                     lp.add_row(rowbw);
                 }
-                lp.add_row(rowab);
-                lp.add_row(rowba);
+
+                /* B may not have a majority. otherwise they win. */
+                majority = nvoters/2 + 1;
+                rowb = sumb + LP:lt + majority;
                 lp.add_row(rowb);
+
+                /* ab and ba constraints. */
+                rowab = LP:Expr + ab + LP:lte + counts[a];
+                lp.add_row(rowab);
+                rowba = LP:Expr + ba + LP:lte + pools[b];
+                lp.add_row(rowba);
                 for (minion : minions) {
                     x = minion^.x_;
                     sumx = LP:Expr + counts[x] - minion^.xa_ - minion^.xb_;
-                    rowax = suma + LP:gt + sumx;
-                    rowbx = sumb + LP:gt + sumx;
+                    rowax = suma + gt_or_gte(a,x) + sumx;
+                    rowbx = sumb + gt_or_gte(b,x) + sumx;
                     lp.add_row(rowax);
                     lp.add_row(rowbx);
                     rowxab = LP:Expr + minion^.xa_ + minion^.xb_ + LP:lte + pools[x];
                     lp.add_row(rowxab);
                 }
+
+                /* hero or villain. */
                 best = ^villain;
                 if (a_beats_w) {
                     best = ^hero;
                 }
+
+                /* find a solution. */
                 lp.solve();
                 lp.solve_integral(best^.nminions_);
-
-                /* check no solution. */
                 if (lp.solved_ == false) {
                     continue;
                 }
