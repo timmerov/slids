@@ -1,0 +1,159 @@
+Date:
+2026 Dec 03 17:14:47
+
+Configuration:
+ Number trials    : 3000
+ Number voters    : 1000
+ Number candidates: 4
+ Random seed      : 1796346887401565581
+ Electorate       : clusters (10)
+ Issue axes       : 2 (0.4)
+ Dispersion       : 1
+  - - - - - - - - - - - - - - - - - - - - - - - -
+ candidate_method                : single_transferable_vote
+ primary_power                   : 0.27
+ use_approval_votes              : false
+ find_theoretical_best_candidate : false
+ use_median_for_satisfaction     : false
+ show_electorate_distribution    : false
+ show_voter_blocs                : true
+ show_coombs_rounds              : false
+ explain_strategies              : true
+ quiet                           : true
+
+Summary:
+Voter satisfactions by method :
+ approval runoff              : 0.972352
+ Condorcet (winner exists)    : 0.971871 (0.973173)
+ Coombs                       : 0.971833
+ range                        : 0.971584
+ star                         : 0.967463
+ Borda                        : 0.964052
+ Guthrie (strategic)          : 0.957991 (0.961529)
+ approval                     : 0.947302
+ Bucklin                      : 0.946541
+ instant runoff               : 0.834795
+ plurality runoff             : 0.81191
+ anti-plurality               : 0.741975
+ plurality                    : 0.443633
+
+Miscellaneous                 :
+ maxes voter satisfaction     : 81.5%
+ independence                 : 89.5%
+ won by majority              : 8.76667%
+ Condorcet cycles             : 0.6%
+
+Correlations by method:
+ Guthrie         :  82.6%  76.3%  62.3%  39.8%  58.4%  92.7%  92.2%  80.9%  82.2%  90.5%  74.1%  51.4%
+ anti-plurality  :  53.2%  58.3%  36.6%  18.8%  37.7%  53.0%  53.1%  52.5%  57.3%  53.7%  57.9%   ^-anti-plurality
+ approval        :  77.3%  81.6%  51.7%  31.2%  49.7%  76.8%  76.8%  73.9%  76.3%  78.7%   ^-approval
+ approval runoff :  86.4%  80.4%  64.0%  39.5%  61.0%  96.8%  96.8%  83.5%  86.5%   ^-approval runoff
+ Borda           :  79.0%  79.4%  60.7%  36.2%  58.3%  86.9%  86.7%  82.2%   ^-Borda
+ Bucklin         :  77.1%  72.5%  54.9%  33.0%  52.7%  84.0%  83.5%   ^-Bucklin
+ Condorcet       :  86.4%  79.6%  64.9%  40.4%  61.5%  98.9%   ^-Condorcet
+ Coombs          :  86.2%  79.6%  64.7%  40.3%  61.1%   ^-Coombs
+ instant runoff  :  58.4%  53.9%  79.9%  59.4%   ^-instant runoff
+ plurality       :  38.8%  34.7%  59.2%   ^-plurality
+ plurality runoff:  60.4%  56.1%   ^-plurality runoff
+ range           :  80.8%   ^-range
+                     ^-star
+
+Strategic voting results: opportunities %, average minimum strategic voters: %
+ Guthrie: 10.5% favorite betrayal
+  You prefer A>B>C. C wins because candidate A prefers C>B. Vote B.
+  You prefer A>C>B. Vote C to counter ABC strategy.
+ anti-plurality:
+  worse outcome: 56.8% (1705/3000)
+   strategic voters: 3.6% (36.5/1000)
+   condorcet upset: 90.3% (1539/1705)
+   condorcet vulnerability: 96.7% (1539/1592)
+  better outcome: 43.6% (1309/3000)
+   strategic voters: 2.4% (24.1/1000)
+  voters who prefer A>W veto all others.
+ approval:
+  worse outcome: 69.4% (2082/3000)
+   strategic voters: 10.3% (102.9/1000)
+   condorcet upset: 89.4% (1861/2082)
+   condorcet vulnerability: 80.8% (1861/2304)
+  better outcome: 23.2% (696/3000)
+   strategic voters: 8.6% (86.0/1000)
+  A>W voters switch to approve only A.
+ approval runoff:
+  worse outcome: 77.6% (2329/3000)
+   strategic voters: 14.3% (143.3/1000)
+   condorcet upset: 97.8% (2278/2329)
+   condorcet vulnerability: 78.4% (2278/2904)
+  better outcome: 3.2% (96/3000)
+   strategic voters: 7.0% (69.6/1000)
+  A>W voters switch to approve A+B.
+ Borda:
+  worse outcome: 81.6% (2449/3000)
+   strategic voters: 11.4% (113.6/1000)
+   condorcet upset: 96.1% (2353/2449)
+   condorcet vulnerability: 90.4% (2353/2602)
+  better outcome: 13.3% (398/3000)
+   strategic voters: 5.7% (57.4/1000)
+  A>W voters bury W.
+ Bucklin:
+  worse outcome: 48.9% (1468/3000)
+   strategic voters: 9.8% (98.2/1000)
+   condorcet upset: 96.3% (1414/1468)
+   condorcet vulnerability: 56.4% (1414/2506)
+  better outcome: 16.5% (494/3000)
+   strategic voters: 5.7% (57.1/1000)
+  A>W approve A earlier.
+ Condorcet:
+  worse outcome: 89.8% (2693/3000)
+   strategic voters: 15.2% (151.7/1000)
+   condorcet upset: 100.0% (2693/2693)
+  better outcome: 0.0% (0/3000)
+  W>A, A>B pairwise. AWB voters shift to ABW to create cycle.
+  Note: no completion rule.
+ Coombs:
+  worse outcome: 54.8% (1644/3000)
+   strategic voters: 32.2% (322.0/1000)
+   condorcet upset: 98.2% (1615/1644)
+   condorcet vulnerability: 54.4% (1615/2967)
+  better outcome: 1.1% (33/3000)
+   strategic voters: 4.0% (40.2/1000)
+  A>W voters eliminate W early.
+ instant runoff:
+  worse outcome: 21.0% (630/3000)
+   strategic voters: 4.9% (49.0/1000)
+   condorcet upset: 83.7% (527/630)
+   condorcet vulnerability: 28.5% (527/1846)
+  better outcome: 38.5% (1154/3000)
+   strategic voters: 5.0% (50.2/1000)
+  A>W voters eliminate W early.
+ plurality:
+  worse outcome: 47.7% (1431/3000)
+   strategic voters: 11.9% (119.2/1000)
+   condorcet upset: 43.8% (627/1431)
+   condorcet vulnerability: 51.7% (627/1213)
+  better outcome: 59.6% (1787/3000)
+   strategic voters: 11.8% (118.2/1000)
+  A>W voters switch to A.
+ plurality runoff:
+  worse outcome: 29.9% (898/3000)
+   strategic voters: 7.5% (74.7/1000)
+   condorcet upset: 81.2% (729/898)
+   condorcet vulnerability: 37.4% (729/1947)
+  better outcome: 35.1% (1053/3000)
+   strategic voters: 4.7% (47.2/1000)
+  A>W voters switch to A or B to create an A vs B runoff.
+ range:
+  worse outcome: 82.6% (2478/3000)
+   strategic voters: 11.5% (115.1/1000)
+   condorcet upset: 88.1% (2182/2478)
+   condorcet vulnerability: 91.3% (2182/2389)
+  better outcome: 20.4% (611/3000)
+   strategic voters: 5.7% (57.5/1000)
+  W>A pairwise. A>W voters switch to 10 for A and 0 for all others.
+ star:
+  worse outcome: 82.4% (2472/3000)
+   strategic voters: 14.9% (148.8/1000)
+   condorcet upset: 92.0% (2275/2472)
+   condorcet vulnerability: 87.8% (2275/2591)
+  better outcome: 13.6% (409/3000)
+   strategic voters: 6.0% (60.3/1000)
+  A>W voters switch to A5B5 or A5B4.

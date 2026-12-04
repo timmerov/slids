@@ -115,22 +115,19 @@ ElectoralMethod : StarMethod() {
     /*
     strategic minions vote one of these strategies:
     A5 B4 usually.
-    A5 B5 if B is struggling to make the run-off. costs A a vote.
-    A4 B5 the best a B>A minion.
+    A5 B5 if B is struggling to make the run-off.
+    B5 A5 is the same as A5 B5.
+    B5 A4 is never better than A5 B5.
 
-    we need to split the blocs into more categories:
+    split the blocs into two categories:
     W rank > A rank always honest.
+    A rank > W rank minions. honest or strategic.
 
-    subdivide A rank > W rank and A rank > B rank minions.
-    ab bloc -> a5b5 or a5b4
-    ab pool = sum ab + a5b5 + a5b4
-    raw avotes - aXbY pool += sum aXbY + a5b4
-
-    subdivide A rank > W rank and A rank < B rank minions.
-    bXaX bloc ->    b5a5 no change.
-    bXaY bloc ->    b5a4 no change.
-    aXbX pool = bXaX + b5a5.
-    aXbY pool = bXaY + b5a4.
+    minion pool = sum honest + a5b5 + a5b4.
+    leaving an honest ballot removes its runoff vote:
+    honest A>B scores lose an A vote.
+    honest B>A scores lose a B vote.
+    a5b4 adds an A vote.
     */
     virtual void strategic_voting() {
         /*
@@ -142,8 +139,9 @@ ElectoralMethod : StarMethod() {
 
         the pool of minions prefer A>W.
         some minions are honest the rest are strategic.
-        A>B strategic minions vote A5,B4 or A5,B5.
-        B>A strategic minions vote B5,A4
+        strategic minions vote A5,B4 or A5,B5.
+        if A loses the runoff the strategy fails and W wins.
+        so minions who prefer B>A also support A.
         */
 
         ncandidates = g_settings.ncandidates_;
@@ -155,8 +153,7 @@ ElectoralMethod : StarMethod() {
         rating_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
         BlocMapIters wa_blocs;
-        BlocMapIters abw_blocs;
-        BlocMapIters baw_blocs;
+        BlocMapIters aw_blocs;
         Scores scores;
         scores.resize(ncandidates);
 
@@ -235,31 +232,21 @@ ElectoralMethod : StarMethod() {
                 rating_exprs.resize(ncandidates);
                 constraints.clear();
                 wa_blocs.clear();
-                abw_blocs.clear();
-                baw_blocs.clear();
+                aw_blocs.clear();
 
-                /* find blocs that prefer: W>A; A>W and A>B; A>W and B>A. */
+                /* separate blocs that prefer: W>A and A>W. */
                 for (it : bloc_map^) {
                     for (which : it^.rankings_) {
                         if (which == winner_) {
                             wa_blocs.append(it);
-                            continue bloc_loop;
+                            break;
                         }
                         if (which == a) {
+                            aw_blocs.append(it);
                             break;
                         }
                     }
-                    for (which : it^.rankings_) {
-                        if (which == a) {
-                            abw_blocs.append(it);
-                            continue bloc_loop;
-                        }
-                        if (which == b) {
-                            baw_blocs.append(it);
-                            continue bloc_loop;
-                        }
-                    }
-                } :bloc_loop;
+                }
 
                 /* begin linear programming. */
                 lp.reset();
@@ -273,12 +260,13 @@ ElectoralMethod : StarMethod() {
                     }
                 }
 
-                /* vote count expressions for A */
+                /* runoff vote count expressions for A and B. */
                 LP:Expr avotes_expr = avotes;
+                LP:Expr bvotes_expr = bvotes;
 
-                /* A>B honest minions. */
-                LP:Expr ab_pool;
-                for (it : abw_blocs) {
+                /* honest minions. */
+                LP:Expr pool;
+                for (it : aw_blocs) {
                     /* honest minions are not-costly. */
                     name = String + "h" + it^.rankings_.to_string();
                     var = lp.add_var(name, false);
@@ -293,79 +281,41 @@ ElectoralMethod : StarMethod() {
                     row = constraints.append();
                     row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
 
-                    /* if the bloc scored A,B differently. */
-                    if (scores[a] != scores[b]) {
-                        /* remove the fixed count from A's votes. */
+                    /* replace the fixed runoff count with the honest minions. */
+                    if (scores[a] > scores[b]) {
                         avotes_expr -= it^.bloc_.size_;
-
-                        /* add the honest minion to A's votes. */
                         avotes_expr += (LP:Expr=var);
+                    } else if (scores[b] > scores[a]) {
+                        bvotes_expr -= it^.bloc_.size_;
+                        bvotes_expr += (LP:Expr=var);
                     }
 
                     /* add the bloc size to the pool. */
-                    ab_pool += it^.bloc_.size_;
+                    pool += it^.bloc_.size_;
 
                     /* remove honest minions from the pool. */
-                    ab_pool -= var;
-                }
-
-                /* B>A honest minions. */
-                LP:Expr ba_xx_pool;
-                LP:Expr ba_xy_pool;
-                for (it : baw_blocs) {
-                    /* honest minions are not-costly. */
-                    name = String + "h" + it^.rankings_.to_string();
-                    var = lp.add_var(name, false);
-
-                    /* count ratings from honest minions. */
-                    sort_scores_by_candidate(it);
-                    for (i : 0..ncandidates) {
-                        rating_exprs[i] += (LP:Expr=var) * scores[i];
-                    }
-
-                    /* honest minions are limited. */
-                    row = constraints.append();
-                    row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
-
-                    /* A,B scored the same / differently different pools. */
-                    if (scores[a] == scores[b]) {
-                        /* add the bloc size to the pool. */
-                        /* remove the honest minions from the pool. */
-                        ba_xx_pool += it^.bloc_.size_;
-                        ba_xx_pool -= var;
-                    } else {
-                        /* add the bloc size to the pool. */
-                        /* remove the honest minions from the pool. */
-                        ba_xy_pool += it^.bloc_.size_;
-                        ba_xy_pool -= var;
-                    }
+                    pool -= var;
                 }
 
                 /* strategic minions are costly. */
                 a5b5_var = lp.add_var("A5B5", true);
                 a5b4_var = lp.add_var("A5B4", true);
-                b5a5_var = lp.add_var("B5A5", true);
-                b5a4_var = lp.add_var("B5A4", true);
 
-                /* remove strategic minions from the pools. */
-                ab_pool -= a5b5_var;
-                ab_pool -= a5b4_var;
-                ba_xx_pool -= b5a5_var;
-                ba_xy_pool -= b5a4_var;
+                /* remove strategic minions from the pool. */
+                pool -= a5b5_var;
+                pool -= a5b4_var;
 
                 /* count ratings for strategic minions. */
                 a5b5_expr = LP:Expr + a5b5_var;
                 a5b4_expr = LP:Expr + a5b4_var;
-                b5a5_expr = LP:Expr + b5a5_var;
-                b5a4_expr = LP:Expr + b5a4_var;
-                rating_exprs[a] += a5b5_expr * 5 + a5b4_expr * 5 + b5a5_expr * 5 + b5a4_expr * 4;
-                rating_exprs[b] += a5b5_expr * 5 + a5b4_expr * 4 + b5a5_expr * 5 + b5a4_expr * 5;
+                rating_exprs[a] += a5b5_expr * 5 + a5b4_expr * 5;
+                rating_exprs[b] += a5b5_expr * 5 + a5b4_expr * 4;
 
                 /* add strategic votes to A's count. */
                 avotes_expr += a5b4_expr;
 
                 /* A's votes must beat B's. */
-                row = avotes_expr + gt_or_gte(a,b) + bvotes;
+                row = avotes_expr + gt_or_gte(a,b) + bvotes_expr;
                 lp.add_row(row);
 
                 /* add the honest minion bloc size constraints. */
@@ -373,18 +323,10 @@ ElectoralMethod : StarMethod() {
                     lp.add_row(row^);
                 }
 
-                /* add the pool size constraints. twice cause equality. */
-                row = ab_pool + LP:gte + 0;
+                /* add the pool size constraint. twice cause equality. */
+                row = pool + LP:gte + 0;
                 lp.add_row(row);
-                row = ab_pool + LP:lte + 0;
-                lp.add_row(row);
-                row = ba_xx_pool + LP:gte + 0;
-                lp.add_row(row);
-                row = ba_xx_pool + LP:lte + 0;
-                lp.add_row(row);
-                row = ba_xy_pool + LP:gte + 0;
-                lp.add_row(row);
-                row = ba_xy_pool + LP:lte + 0;
+                row = pool + LP:lte + 0;
                 lp.add_row(row);
 
                 /* A and B must have a higher total rating than all other candidates. */
@@ -455,7 +397,7 @@ ElectoralMethod : StarMethod() {
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  A>W voters switch to A5B5, A5B4, B5A4.");
+            println("  A>W voters switch to A5B5 or A5B4.");
         }
     }
 }
