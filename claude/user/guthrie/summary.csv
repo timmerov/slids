@@ -1,0 +1,16 @@
+﻿Method,Picks CW,Villain chance,Villain cost,Upsets (of villain cases),CW stealable,Hero chance,Hero cost
+Bucklin,96.10%,8.30%,17.80%,100.00%,8.60%,3.80%,4.50%
+IRV,72.20%,8.80%,4.40%,99.60%,12.10%,27.80%,5.20%
+Plurality runoff,72.20%,11.10%,5.00%,98.80%,15.20%,27.80%,5.30%
+Plurality,44.30%,14.60%,10.50%,22.30%,7.40%,55.70%,11.80%
+Anti-plurality,79.80%,19.80%,22.20%,98.30%,24.40%,9.00%,19.10%
+Coombs,99.20%,32.80%,32.50%,98.20%,32.40%,0.80%,3.20%
+Borda,90.20%,40.50%,16.60%,98.60%,44.30%,9.80%,10.20%
+STAR,94.50%,58.70%,18.90%,99.00%,61.50%,5.50%,6.10%
+Approval,86.20%,59.10%,11.80%,98.10%,67.40%,13.80%,7.90%
+Approval runoff,98.70%,61.40%,17.70%,99.50%,61.90%,1.30%,2.50%
+Range,87.90%,63.30%,15.60%,98.60%,71.00%,12.10%,8.90%
+Condorcet (bound),99.70%,79.10%,17.10%,100.00%,100.00%,0.00%,
+,,,,,,,
+"Source: run of 2026-12-03 17:14:32, 3,000 trials, 1,000 voters, 3 candidates, dispersion 1, primary power 0.27.",,,,,,,
+"Picks CW = CW-stealable denominator / 3,000. Condorcet values are approximate (no completion rule). Guthrie: 4.9% favorite betrayal.",,,,,,,
