@@ -14,9 +14,9 @@ candidates are chosen at random from the electorate.
 */
 enum PrimaryFieldMethod (
     kPrimaryFieldNone,              /* ncandidates_ */
-    kPrimaryFieldFixedNumber,       /* nprimary_candidates_ */
-    kPrimaryFieldMultiplier,        /* ncandidates_ * primary_scale_ */
-    kPrimaryFieldPowerFunction      /* nvoters_ ^ primary_power_ */
+    kPrimaryFieldFixedNumber,       /* primary_.ncandidates_ */
+    kPrimaryFieldMultiplier,        /* ncandidates_ * primary_.scale_ */
+    kPrimaryFieldPowerFunction      /* nvoters_ ^ primary_.power_ */
 );
 
 /* options for how the primary field is reduced. */

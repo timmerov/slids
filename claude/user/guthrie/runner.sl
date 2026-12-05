@@ -31,10 +31,9 @@ guthrie voting works like this:
 phase 1:
 the primary reduces a large number of candidates to a manageable number.
 but not less than 3.
-we pick a number of primary candidates equal to the cube root of the number of voters.
-voters cast a single vote for their favorite primary candidate.
-excess candidates are removed by single transferable vote.
-other culling methods are acceptable.
+we pick a number of primary candidates by a user specified method.
+primary candidates are removed one at a time by a user specified method.
+either fewest first place votes or most last place votes.
 
 phase 2:
 voters cast a single vote for their favorite candidate.
@@ -382,8 +381,10 @@ TestRunner() {
             println(String + "Error: At most 26 candidates (" + g_settings.ncandidates_ + ").");
             stdc:exit(1);
         }
-        if (g_settings.nvoters_ < g_settings.ncandidates_) {
-            println(String + "Error: Need more voters (" + g_settings.nvoters_ + ") than candidates (" + g_settings.ncandidates_ + ").");
+        min_voters = (g_settings.ncandidates_ * 100 + 59) / 60;
+        if (g_settings.nvoters_ < min_voters) {
+            println(String + "Error: Need at least " + min_voters + " voters (" + g_settings.nvoters_
+                + ") for " + g_settings.ncandidates_ + " candidates.");
             stdc:exit(1);
         }
 
@@ -556,6 +557,10 @@ TestRunner() {
         /* maybe increase it. */
         n = math:max(n, g_settings.ncandidates_);
 
+        /* maybe reduce it to 60% of the number of voters. */
+        max_n = g_settings.nvoters_ * 60 / 100;
+        n = math:min(n, max_n);
+
         /* alert there is a primary. */
         if (n > g_settings.ncandidates_) {
             println(String + "Reducing the number of candidates from "
@@ -642,8 +647,6 @@ TestRunner() {
         */
         create_blocs();
 
-        /* sanity check. */
-
         /* per candidate support. */
         n int = candidates_.size();
         Vector<int> support;
@@ -712,15 +715,15 @@ TestRunner() {
         Vector<int>^ support
     ) {
         /* sum first place votes. */
+        n int = support^.size();
         for (it : bloc_map_) {
-            which = it^.rankings_[0];
+            which = it^.rankings_[n-1];
             support^[which] += it^.bloc_.size_;
         }
 
         /* find the loser. */
         int loser = 0;
         int loser_support = -1;
-        n int = support^.size();
         for (i : 0..n) {
             s = support^[i];
             if (s >= loser_support) {
