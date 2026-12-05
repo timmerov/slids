@@ -237,9 +237,11 @@ name: a fallback after ordinary lookup, never a shadow, so `int x = kMix;` still
 needs its qualifier or an `alias Enum;`. The sites: a typed declaration's init,
 an assignment to an enum-typed variable (declared, or inferred from a member),
 a parameter default, a field default, a return, a switch's labels off an
-enum-typed scrutinee, and either side of a comparison. A call argument on its
-own is not a site (the parameter is picked later, by overload ranking), nor is
-a call to overloads that disagree on their return type — negatives in main. A
+enum-typed scrutinee, either side of a comparison, and a call argument. A call
+argument reads against the enums the call's candidates (every overload whose
+parameter count fits) take at that position: a bare member found in exactly one
+of them resolves, found in two or more is ambiguous. A call to overloads that
+disagree on their return type lends no context to its result — negatives in main. A
 STORE is a site too: a field store (bare in a method, or through an object /
 pointer — including a pointer inferred from `new T`, a variable, a field, or a
 call), a deref store, and an index store. A comparison reads its operand's enum
@@ -320,6 +322,23 @@ int ctx_sw(Talker^ t) {
 /* overloads that DISAGREE on the return type: no context from a call to them. */
 Lang twin(int a) { if (a > 0) { return kC; } return kCpp; }
 float twin(float a) { return a; }
+
+/* call arguments: a free function with a default, overloads on two enums that
+   share a member name, a method called bare (declared below its caller) and
+   through an object / pointer, an enum nested in the class. */
+int ctx_arg(Lang a, Lang b = kC) { return a * 10 + b; }
+int takes_int(int a) { return a; }
+enum Hand ( kLeft, kRight );
+enum Morality ( kRight, kWrong );
+int moral(Hand h, int x) { return 10 + h; }
+int moral(Morality m, float x) { return 20 + m; }
+Desk(int n_ = 0) {
+    enum Mode ( kRead, kWrite );
+    int open_read() { return open(kRead); }
+    int open_write() { return open(kWrite); }
+    int open(Mode m) { return m; }
+    int speak(Lang l) { return l; }
+}
 
 enum Bonk1 ( kOops );
 enum Bonk2 ( kOops );
@@ -525,6 +544,15 @@ int32 main() {
     }
     println(String + "ctx switch field = " + tk.sw() + " " + sf + " " + ctx_sw(^tk));   // 3 4 120
 
+    /* call arguments. */
+    println(String + "ctx arg = " + ctx_arg(kSlids) + " " + ctx_arg(kCpp, kForth));   // 40 13
+    println(String + "ctx arg overloads = " + moral(kLeft, 1) + " " + moral(kWrong, 1.5));      // 10 21
+    Desk dk;
+    println(String + "ctx arg bare method = " + dk.open_read() + " " + dk.open_write());   // 0 1
+    println(String + "ctx arg method = " + dk.speak(kPascal) + " " + dk.open(kWrite));    // 2 1
+    dkp = ^dk;
+    println(String + "ctx arg method ptr = " + dkp^.speak(kForth));                      // 3
+
     /* NOT in context: a plain int target still needs the qualifier... */
     //-EXPECT-ERROR: 'kC' needs a namespace qualifier
     //int nc1 = kC;
@@ -533,9 +561,17 @@ int32 main() {
     //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
     //Lang nc2 = kNorth;
 
-    /* ...a call argument on its own (the parameter is chosen later)... */
+    /* ...a call argument to an int parameter... */
     //-EXPECT-ERROR: 'kCpp' needs a namespace qualifier
-    //int nc3 = ctx_fn(kCpp);
+    //int nc3 = takes_int(kCpp);
+
+    /* ...a call argument of a DIFFERENT enum than the parameter's... */
+    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //int nc8 = ctx_arg(kNorth);
+
+    /* ...a call argument naming a member of BOTH overloads' enums... */
+    //-EXPECT-ERROR: 'kRight' is ambiguous
+    //int nc9 = moral(kRight, 1);
 
     /* ...and a variable inferred from a call to overloads that DISAGREE on the
        return type (the winner is picked only in classify). */

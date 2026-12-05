@@ -1206,6 +1206,13 @@ void processFuncAliases(parse::Tree& tree, diagnostic::Sink& diag) {
 void resolveExpr(parse::Tree& tree, parse::Node& e, diagnostic::Sink& diag,
                  bool unevaluated = false);
 void resolveUserCall(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag);
+void resolveCallArgs(parse::Tree& tree, parse::Node& s, std::size_t first,
+                     std::vector<int> const& cands, std::size_t offset,
+                     diagnostic::Sink& diag, bool unevaluated = false);
+std::vector<int> methodCandidates(parse::Tree& tree, widen::TypeRef cls,
+                                  std::string const& name);
+void resolveMethodCallArgs(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag,
+                           bool unevaluated = false);
 void resolveStoreTarget(parse::Tree& tree, parse::Node& lv,
                         diagnostic::Sink& diag);
 void markLvalueBaseRead(parse::Tree& tree, parse::Node& lv);
@@ -3448,8 +3455,7 @@ void resolveExpr(parse::Tree& tree, parse::Node& e, diagnostic::Sink& diag,
             // method against the receiver's class and stamps the return type. An
             // explicit template type-list resolves here, in the call's scope.
             resolveTmplArgs(tree, e, diag);
-            for (auto& ch : e.children)
-                if (ch) resolveExpr(tree, *ch, diag, unevaluated);
+            resolveMethodCallArgs(tree, e, diag, unevaluated);
             return;
         case parse::Kind::kCastExpr: {
             // `<Type^> operand` — resolve the operand as a read, then substitute
@@ -3938,11 +3944,14 @@ void resolveUserCall(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag) 
                     {{callee.file_id, callee.tok, "declared here"}}});
                 return;
             }
+            int owner_cls = parse::classEntryForFrame(tree, callee.owner_ns_frame);
+            std::vector<int> cands = callee.is_template ? std::vector<int>{}
+                : methodCandidates(tree, tree.entries[owner_cls].slids_type, callee.name);
             s.children.insert(s.children.begin(), buildRecvDeref(s.file_id, s.tok));
             s.kind = parse::Kind::kMethodCallStmt;
             s.resolved_entry_id = -1;   // classify re-binds via class-member lookup
-            for (auto& ch : s.children)
-                if (ch) resolveExpr(tree, *ch, diag);
+            resolveExpr(tree, *s.children[0], diag);   // the receiver
+            resolveCallArgs(tree, s, /*first=*/1, cands, /*offset=*/1, diag);
             return;
         }
         bool callee_nested = callee.kind == parse::EntryKind::kFunction
@@ -4040,9 +4049,120 @@ void resolveUserCall(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag) 
             }
         }
     }
-    for (auto& ch : s.children) {
-        if (ch) resolveExpr(tree, *ch, diag);
+    // ENUM CONTEXT for the arguments: the candidates are the callee's same-name
+    // overloads in its own scope, plus every open scope the overload set spans.
+    std::vector<int> cands;
+    if (s.resolved_entry_id >= 0
+        && tree.entries[s.resolved_entry_id].kind == parse::EntryKind::kFunction
+        && !tree.entries[s.resolved_entry_id].is_template) {
+        parse::Entry const& f = tree.entries[s.resolved_entry_id];
+        for (int i = 0; i < static_cast<int>(tree.entries.size()); i++) {
+            parse::Entry const& g = tree.entries[i];
+            if (g.kind != parse::EntryKind::kFunction || g.name != f.name) continue;
+            bool same = g.parent_frame_id == f.parent_frame_id
+                     && g.owner_ns_frame == f.owner_ns_frame;
+            for (int fr : s.overload_frames) {
+                if (fr < 0 ? (g.owner_ns_frame < 0 && g.parent_frame_id == kGlobalFrame)
+                           : g.owner_ns_frame == fr)
+                    same = true;
+            }
+            if (same) cands.push_back(i);
+        }
     }
+    resolveCallArgs(tree, s, /*first=*/0, cands, /*offset=*/0, diag);
+}
+
+// ---- ENUM CONTEXT: call arguments --------------------------------------------
+// A call argument lends no TARGET type at resolve — the overload is picked later,
+// in classify — so the context comes from the CANDIDATES: every overload the call
+// could reach whose parameter count fits. Per argument position, the enums those
+// candidates' parameters are typed with:
+//   * a bare name that resolves to nothing else is looked up in each of them —
+//     exactly one enum having the member resolves it (MEMBERSHIP: `func(kLeft)`
+//     is legal across `func(Hand)` / `func(Morality)`), two or more is ambiguous;
+//   * any other argument is in context when exactly one enum is in play.
+// Fallback only, like every other site. Templates are no candidates (a pattern
+// parameter may name a type parameter).
+
+// The methods named `name` across class `cls` and its bases (no templates).
+std::vector<int> methodCandidates(parse::Tree& tree, widen::TypeRef cls,
+                                  std::string const& name) {
+    std::vector<int> ids;
+    cls = widen::strip(widen::removeConst(widen::strip(cls)));
+    if (widen::form(cls) != widen::Type::Form::kSlid) return ids;
+    std::vector<int> frames = parse::classAndBaseFrames(tree, cls);
+    for (int i = 0; i < static_cast<int>(tree.entries.size()); i++) {
+        parse::Entry const& g = tree.entries[i];
+        if (g.kind == parse::EntryKind::kFunction && g.name == name && !g.is_template
+            && std::find(frames.begin(), frames.end(), g.owner_ns_frame) != frames.end())
+            ids.push_back(i);
+    }
+    return ids;
+}
+
+// Resolve call args s.children[first..]: candidate parameter i + offset types arg i
+// (offset 1 skips a method's receiver parameter).
+void resolveCallArgs(parse::Tree& tree, parse::Node& s, std::size_t first,
+                     std::vector<int> const& cands, std::size_t offset,
+                     diagnostic::Sink& diag, bool unevaluated) {
+    std::size_t nargs = s.children.size() > first ? s.children.size() - first : 0;
+    // The candidates whose parameter count fits the call.
+    std::vector<int> fit;
+    for (int id : cands) {
+        parse::Entry const& f = tree.entries[id];
+        std::size_t total = f.param_types.size();
+        std::size_t req = f.num_required > 0 ? static_cast<std::size_t>(f.num_required) : 0;
+        if (total < offset) continue;
+        std::size_t umin = req > offset ? req - offset : 0;
+        if (nargs >= umin && nargs <= total - offset) fit.push_back(id);
+    }
+    for (std::size_t i = first; i < s.children.size(); i++) {
+        if (!s.children[i]) continue;
+        parse::Node& arg = *s.children[i];
+        std::vector<int> frames;   // the distinct enums this position takes
+        for (int id : fit) {
+            int f = enumFrameForType(tree, tree.entries[id].param_types[i - first + offset]);
+            if (f >= 0 && std::find(frames.begin(), frames.end(), f) == frames.end())
+                frames.push_back(f);
+        }
+        int frame = frames.size() == 1 ? frames[0] : -1;
+        if (frames.size() > 1 && arg.kind == parse::Kind::kIdentExpr && !isQualified(arg)
+            && resolveName(tree, arg.name) < 0) {
+            std::vector<int> hits;
+            for (int f : frames)
+                if (findMemberLive(tree, f, arg.name) >= 0) hits.push_back(f);
+            if (hits.size() > 1) {
+                diagnostic::report(diag, {arg.file_id, arg.tok,
+                    "'" + arg.name + "' is ambiguous: it is a member of more than one "
+                    "enum this argument's parameter may take. Qualify it.", {}});
+                continue;
+            }
+            if (hits.size() == 1) frame = hits[0];
+        }
+        EnumContext ectx(tree, frame);
+        resolveExpr(tree, arg, diag, unevaluated);
+    }
+}
+
+// A method-call node's receiver (children[0]) and args (children[1..]): the
+// receiver resolves first, as a read; the args resolve in ENUM CONTEXT against the
+// receiver class's same-name methods (the receiver's type PEEKED, through one
+// pointer level — the same peek a call's return reads).
+void resolveMethodCallArgs(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag,
+                           bool unevaluated) {
+    std::vector<int> cands;
+    if (!s.children.empty() && s.children[0] && s.tmpl_args.empty()
+        && !s.bypass_virtual) {
+        widen::TypeRef b = widen::strip(
+            peekIterableType(tree, *s.children[0], diag, /*peek_calls=*/true));
+        if (widen::form(b) == widen::Type::Form::kPointer
+            || widen::form(b) == widen::Type::Form::kIterator)
+            b = widen::strip(widen::get(b).pointee);
+        cands = methodCandidates(tree, b, s.name);
+    }
+    if (!s.children.empty() && s.children[0])
+        resolveExpr(tree, *s.children[0], diag, unevaluated);
+    resolveCallArgs(tree, s, /*first=*/1, cands, /*offset=*/1, diag, unevaluated);
 }
 
 // Whether a statement (or statement list) can fall through to its successor.
@@ -5632,8 +5752,7 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag
             // qualified `recv.X:m()` there too (qualifiedMethodReceiver). An
             // explicit template type-list resolves here, in the call's scope.
             resolveTmplArgs(tree, s, diag);
-            for (auto& ch : s.children)
-                if (ch) resolveExpr(tree, *ch, diag);
+            resolveMethodCallArgs(tree, s, diag);
             return Completion::Normal;
         }
         case parse::Kind::kAliasDecl: {

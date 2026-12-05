@@ -14,11 +14,16 @@ alias FILE_PTR = void^;
 stdc import {
     FILE_PTR fopen(const char[] filename, const char[] mode);
     int fclose(FILE_PTR fp);
+    int fseek(FILE_PTR fp, int64 offset, int origin);
+    intptr ftell(FILE_PTR fp);
+    intptr fread(mutable void^ buffer, intptr size, intptr count, FILE_PTR fp);
+    intptr fwrite(void^ buffer, intptr size, intptr count, FILE_PTR fp);
 }
 
 slids {
 
 File(
+    is_open_ = false,
     FILE_PTR fp_ = nullptr
 ) {
     _() {}
@@ -26,100 +31,67 @@ File(
         close();
     }
 
-    /* open the file. */
-    bool open(String^ filename, int mode) {
-        /* copy filename so we can turn it into a c string. */
-        fn_str = filename^;
-        fn = fn_str.c_str();
+    enum FileState (kMustExist, kMustNotExist, kDontCare);
 
-        /* close the current file. */
-        close();
+    /* open existing file for read only. */
+    bool open_read(String^ filename) {
+        return open(filename, "r", kMustExist);
+    }
 
-        /* the file must not exist. */
-        if (mode & kNew) {
-            fp = stdc:fopen(fn, "r");
-            if (fp) {
-                stdc:fclose(fp);
-                return false;
-            }
-        }
-        /* the file must exist. */
-        else {
-            fp = stdc:fopen(fn, "r");
-            if (fp) {
-                stdc:fclose(fp);
-            }
-            if (fp == nullptr) {
-                return false;
-            }
-        }
+    /* open existing file for read/write. */
+    bool open_read_write(String^ filename) {
+        return open(filename, "r+", kMustExist);
+    }
 
-        /* overwrite and new imply writing. */
-        if (mode & (kNew|kOverwrite)) {
-            mode &= ~kWrite;
-        }
+    /*
+    create a new file.
+    the file must not exist.
+    open for read/write.
+    */
+    bool open_create(String^ filename) {
+        return open(filename, "w+", kMustNotExist);
+    }
 
-        /* overwrite implies new. */
-        if (mode & kOverwrite) {
-            mode &= ~kNew;
-        }
+    /*
+    overwrite an existing file - destroying its contents.
+    otherwise create a new file.
+    open for read/write.
+    */
+    bool open_overwrite(String^ filename) {
+        return open(filename, "w+", kDontCare);
+    }
 
-        /* strip noise. */
-        mode &= ~(kWrite | kNew | kOverwrite);
-
-        (const char)[] mode_s = nullptr;
-        switch (mode) {
-            0: {
-                /* open existing file for read. */
-                mode_s = "r";
-            }
-            kWrite: {
-                /* open existing file for read and write. */
-                mode_s = "r+";
-            }
-            kNew: {
-                /* create a new file for read and write. */
-                mode_s = "w+";
-            }
-            kOverwrite: {
-                /*
-                create a new file for read and write.
-                or destroy the contents of an existing file
-                and open it for read and write.
-                */
-                mode_s = "w+";
-            }
-            default: {
-                /* internal error. */
-                return false;
-            }
-        }
-
-        /* open the file. */
-        fp_ = stdc:fopen(fn, mode_s);
-
-        /* update status. */
-        is_open_ = (fp_ != nullptr);
-
+    /* return true if the file is open. */
+    bool const is_open() {
         return is_open_;
     }
 
     /* file size. */
     intptr const size() {
-        return 0;
-    }
-
-    /* set file size. */
-    void set_size(intptr nbytes) {
+        if (is_open_ == false) {
+            return 0;
+        }
+        pos = tell();
+        stdc:fseek(fp_, 0, 2);
+        file_size = tell();
+        seek(pos);
+        return file_size;
     }
 
     /* current file position. */
     intptr const tell() {
-        return 0;
+        if (is_open_ == false) {
+            return 0;
+        }
+        return stdc:ftell(fp_);
     }
 
     /* set file position. */
-    void seek(intptr pos) {
+    void const seek(intptr pos) {
+        if (is_open_ == false) {
+            return;
+        }
+        stdc:fseek(fp_, pos, 0);
     }
 
     /*
@@ -128,7 +100,11 @@ File(
     return number of bytes read.
     */
     intptr read(mutable void ^dst, intptr nbytes) {
-        return 0;
+        if (is_open_ == false) {
+            return 0;
+        }
+        nread = stdc:fread(dst, 1, nbytes, fp_);
+        return nread;
     }
 
     /*
@@ -136,7 +112,11 @@ File(
     return number of bytes written.
     */
     intptr write(void ^src, intptr nbytes) {
-        return 0;
+        if (is_open_ == false) {
+            return 0;
+        }
+        nwritten = stdc:fwrite(src, 1, nbytes, fp_);
+        return nwritten;
     }
 
     /* close the file. */
@@ -146,6 +126,49 @@ File(
             fp_ = nullptr;
         }
         is_open_ = false;
+    }
+
+/* private api */
+
+    /* open the file. */
+    bool open(
+        String^ filename,
+        const char[] mode,
+        FileState state
+    ) {
+        /* copy filename so we can turn it into a c string. */
+        fn_str = filename^;
+        fn = fn_str.c_str();
+
+        /* close the current file. */
+        close();
+
+        /* the file must not exist. */
+        if (state == kMustExist) {
+            fp = stdc:fopen(fn, "r");
+            if (fp) {
+                stdc:fclose(fp);
+            }
+            if (fp == nullptr) {
+                return false;
+            }
+        } else
+        /* the file must not exist. */
+        if (state == kMustNotExist) {
+            fp = stdc:fopen(fn, "r");
+            if (fp) {
+                stdc:fclose(fp);
+                return false;
+            }
+        }
+
+        /* open the file. */
+        fp_ = stdc:fopen(fn, mode);
+
+        /* update status. */
+        is_open_ = (fp_ != nullptr);
+
+        return is_open_;
     }
 }
 
