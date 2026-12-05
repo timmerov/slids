@@ -1,0 +1,5 @@
+file;file_number;last_modif;md5;modification_type;numAlt;numVot;numUniq;isApproval;isStrict;isComplete;hasCondorcet;isSP;isSC;isSPTree
+00024-00000001.soc;1;2025-10-10 19:58:00.121411;664ee3c752f994ec894ad98f5b24659f;original;4;795;24;False;True;True;True;False;False;False
+00024-00000002.soc;2;2025-10-10 19:58:00.121411;86e3bfc910e7387ffc7e9a6793e5e65b;original;4;794;24;False;True;True;True;False;False;False
+00024-00000003.soc;3;2025-10-10 19:58:00.122521;a4ae0be77b437ce13f62675914510f95;original;4;800;24;False;True;True;True;False;False;False
+00024-00000004.soc;4;2025-10-10 19:58:00.122521;986a9b0934e6cc2d098b1ff42a344e87;original;4;794;24;False;True;True;True;False;False;False

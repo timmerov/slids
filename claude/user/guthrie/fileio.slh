@@ -1,0 +1,83 @@
+/*
+Copyright (C) 2012-2026 tim cotter. All rights reserved.
+*/
+
+/*
+read/write file api.
+*/
+
+import slids.string;
+
+slids {
+
+File(
+    bool is_open_ = false,
+    ...
+) {
+    _();
+    ~();
+
+    /* bitwise or | these together. */
+    enum (
+        /* open for read only. */
+        kRead = 0,
+
+        /* open for read and write. */
+        kWrite = (1<<0),
+
+        /* the file must exist. */
+        kExisting = 0,
+
+        /*
+        create a new file for read and write.
+        it must not exist.
+        */
+        kNew = (1<<1),
+
+        /*
+        overwrite an existing file - destroying its contents.
+        otherwise create a new file for writing.
+        */
+        kOverwrite = (1<<2)
+    );
+
+    /*
+    open a file based on mode bits.
+    kRead : read.
+    kWrite : read and write.
+    kNew : file must not exist.
+    kExisting : file must exist.
+    kOverwrite : if the file exists it is destroyed.
+    */
+    bool open(String^ filename, int mode);
+
+    /* file size. */
+    intptr const size();
+
+    /* set file size. */
+    void set_size(intptr nbytes);
+
+    /* current file position. */
+    intptr const tell();
+
+    /* set file position. */
+    void seek(intptr pos);
+
+    /*
+    read data.
+    stop at end of file.
+    return number of bytes read.
+    */
+    intptr read(mutable void ^dst, intptr nbytes);
+
+    /*
+    write data.
+    return number of bytes written.
+    */
+    intptr write(void ^src, intptr nbytes);
+
+    /* close the file. */
+    void close();
+}
+
+}

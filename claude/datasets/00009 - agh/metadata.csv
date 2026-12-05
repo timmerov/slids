@@ -1,0 +1,3 @@
+file;file_number;last_modif;md5;modification_type;numAlt;numVot;numUniq;isApproval;isStrict;isComplete;hasCondorcet;isSP;isSC;isSPTree
+00009-00000001.soc;1;2025-10-10 19:57:59.859591;d9d6949c42fb7eed4e9c793aa48a4b75;original;9;146;123;False;True;True;True;False;False;True
+00009-00000002.soc;2;2025-10-10 19:57:59.860588;2b30f24b9401680875965e13190c0fec;original;7;153;70;False;True;True;True;False;False;True
