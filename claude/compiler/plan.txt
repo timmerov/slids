@@ -4945,11 +4945,31 @@ buff used")
     instances). resolveCallArgs: a bare unqualified local ARRAY argument whose position is
     `mutable` in EVERY fitting candidate goes into assigned_arrays before it resolves, so
     the read passes and read_locals marks it used. A non-mutable param keeps the check.
-  - OPEN, FOUND ON THE WAY (classify): a bare array to a `void^` param is rejected —
-    "Cannot assign 'char[40]' to 'void'." — while a `char^` variable or `^buff` passes.
+  - FOUND ON THE WAY (classify): a bare array to a `void^` param was rejected — landed
+    next (AN ARRAY DEMOTES TO void^).
   Coverage: vardecl.sl fill3 (free fn, `mutable int a[3]`; a buffer only filled is not
   "set but never used"), Filler:fill (method, `mutable int[] p`), `fill = 1 3` /
   `fill method = 7 8`; negative neg_const_param (uninitialized array to `int[3]^`).
+
+AN ARRAY DEMOTES TO void^ (2026-12-04, from guthrie main.sl:27 `file.read(buff, ...)` against
+`read(mutable void ^dst, ...)` — "Cannot assign 'char[40]' to 'void'"; user updated canon
+pointer/cast.sl: "arrays may be demoted to iterators or references of the same type or void^")
+  - THE GAP. Every decay site required the target pointee to equal the array's element
+    type, so a void pointee never decayed; the pointer arm's own `-> void^` strip was then
+    a second cast ("no chained casts"). `<void^> arr` already worked (the cast decays
+    unconditionally).
+  - THE FIX (classify). arrayDecaysTo(pointee, elem): element type or void. Used by
+    argConvertCost (array -> void^ = rung 3, one behind the element decay), autoRefPointee,
+    checkValueAssign's decay arm, and the class-operator argument site. After the
+    `^arr[0]` rewrite the ordinary pointer path strips to void^ and applies the FLOW rule.
+    The string-literal arm of inferExpr takes a void-pointee context like a char one, so a
+    literal reaches `(const void)^`; to a plain `void^` it is "Cannot drop 'const'".
+  - OPEN, FOUND ON THE WAY (todo.txt, pre-existing): constCopyLayerOk skips the const check
+    when the forms differ, so a const ITERATOR into `void^` / `T^` drops const silently —
+    and `void^ v = const_array;` now rides that hole.
+  Coverage: cast.sl void_read / void_fill / void_over fixtures, `decay void ...` and
+  `literal void= h` lines; negatives: a const array to a mutable void^ param, a literal to
+  `void^`. Guthrie main.sl line 27 compiles.
 
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's

@@ -47,7 +47,7 @@ a pointer of type void^ may be set to any type pointer.
     voidp = ref;
     voidp = iter;
 
-iterators can be demoted to references of the same type.
+iterators can be demoted to references of the same type or void^.
 
     iter = nullptr;
     ref = iter;
@@ -56,7 +56,7 @@ mutable pointers can become const pointers.
 
     constp = mutp;
 
-arrays may be demoted to iterators or references of the same type.
+arrays may be demoted to iterators or references of the same type or void^.
 in this case, array means the address of the stored data.
 so it's like a pointer.
 
@@ -196,6 +196,11 @@ claude says:
   ITERATOR-vs-REFERENCE contest (both `^arr[0]` decays at the same cast rung) ties ->
   Ambiguous (disambiguate with `^arr[0]`). `Type[N]` itself is not a pointer type, so
   it is never a cast target/endpoint.
+- an array also demotes to `void^` (implicit and explicit, and as an argument): it
+  decays to `^arr[0]`, which then strips to void^ on the ordinary pointer path, so a
+  const array keeps its const (a `mutable void^` param rejects it). As an argument it
+  ranks one rung behind the element decay, so `f(Type[])` beats `f(void^)`. A string
+  literal is a `const char[N]` array, so it reaches a `(const void)^` the same way.
 - `void` has no stride: a void pointer must be a reference (`void^`). `void[]`
   (a void iterator/array) is a compile error.
 - DEFERRED to phase 6 (const correctness): `const Type^`, `<const>`, `<mutable>`,
@@ -205,6 +210,16 @@ claude says:
 
 import slids.string;
 alias slids;
+
+/* array -> void^ argument fixtures. */
+int void_read(void ^p) { return (<int32^> p)^; }
+int void_fill(mutable void ^p) {
+    q = <int32^> p;
+    q^ = 11;
+    return 1;
+}
+int void_over(void ^p) { return 1; }
+int void_over(int32[] p) { return 2; }
 
 int32 main() {
     int32 a = 99;
@@ -331,6 +346,22 @@ int32 main() {
     int32[5]^ dwhole = ^darr;                            // whole-array ref: ^arr, no cast
     println(String + "decay whole= " + dwhole^[0] + " " + dwhole^[4]);   // 10 50
 
+    /* an array demotes to void^ as well: implicit, explicit, as an argument (read
+       and written through), and an element-pointer overload outranks the void^ one. */
+    void^ dv = darr;                                     // implicit -> ^darr[0] -> void^
+    void^ dvx = <void^> darr;                            // explicit
+    println(String + "decay void= " + (<int32^> dv)^ + " " + (dv == dvx));   // 10 true
+    println(String + "decay void arg= " + void_read(darr));     // 10
+    int32 dfill = void_fill(darr);
+    println(String + "decay void fill= " + dfill + " " + darr[0]);         // 1 11
+    println(String + "decay void over= " + void_over(darr));    // 2
+    const int32 dconst[2] = (5, 6);
+    println(String + "decay void const= " + void_read(dconst)); // 5
+
+    /* a string literal is a const char array: it reaches a (const void)^. */
+    (const void)^ lv = "hi";
+    println(String + "literal void= " + (<(const char)^> lv)^); // h
+
     /* pointer cast SHORTHAND: `ptr Ptr = qtr;` is `Ptr ptr = <Ptr> qtr;` — the
        ordinary cast rules, in every slot the conversion shorthand reaches. */
     shv void^ = ref;                                     // new var, implicit strip
@@ -386,6 +417,16 @@ int32 main() {
     //-EXPECT-ERROR: Cannot assign 'int32[5]' to 'int32[5]^'
     //int32[5]^ badwhole = darr;
     //println(String + "bad= " + badwhole^[0]);
+
+    /* a const array to a MUTABLE void^ param would drop the const. */
+    //-EXPECT-ERROR: Cannot pass a const value to a 'mutable' parameter
+    //int32 bvf = void_fill(dconst);
+    //println(String + "bad= " + bvf);
+
+    /* a string literal (const char[N]) to a mutable void^ drops the const too. */
+    //-EXPECT-ERROR: Cannot drop 'const'
+    //void^ bvl = "hi";
+    //println(String + "bad= " + (bvl == nullptr));
 
     //-EXPECT-ERROR: A void pointer must be a reference 'void^'
     //void[] bad = nullptr;

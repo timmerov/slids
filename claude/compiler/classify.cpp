@@ -923,6 +923,17 @@ widen::TypeRef arrayFirstElem(widen::TypeRef arr) {
     return widen::internArray(elem, rest);
 }
 
+// Does an array whose first element is `elem` DECAY into a pointer to `pointee`?
+// Canon pointer/cast.sl: "arrays may be demoted to iterators or references of the
+// same type or void^" — the element type itself (`^arr[0]`), or `void`: the decayed
+// element pointer then strips to void^ on the ordinary pointer path (which also
+// keeps a const array's const). Aliases and const compare through (deepStrip).
+bool arrayDecaysTo(widen::TypeRef pointee, widen::TypeRef elem) {
+    if (pointee == widen::kNoType || elem == widen::kNoType) return false;
+    widen::TypeRef p = widen::deepStrip(pointee);
+    return p == widen::deepStrip(elem) || p == widen::intern("void");
+}
+
 // Rewrite an array node IN PLACE as its element address `^n[0]` — the array->pointer
 // decay made explicit. An array is storage, not a pointer; its address is `^arr[0]`,
 // an iterator over the element type. Codegen then handles an ordinary address-of, so
@@ -1761,9 +1772,7 @@ widen::TypeRef autoRefPointee(widen::TypeRef param, parse::Node const& arg) {
     // decays it (else the arg is wrongly checked against the element, `int[5]` vs
     // `int`). A WHOLE-array pointee (`int[5]^`, exact OR per-leaf widen) still
     // auto-refs as before.
-    if (af == F::kArray
-        && widen::deepStrip(pointee)
-           == widen::deepStrip(arrayFirstElem(arg.inferred_type)))
+    if (af == F::kArray && arrayDecaysTo(pointee, arrayFirstElem(arg.inferred_type)))
         return widen::kNoType;
     return pointee;
 }
@@ -1827,6 +1836,10 @@ int argConvertCost(parse::Tree& tree, parse::Node const& a, widen::TypeRef praw)
                 return 0;
             if (widen::deepStrip(pointee) == widen::deepStrip(arrayFirstElem(at)))
                 return 2;
+            // To `void^`: the decay plus the strip — one implicit cast (canon), but
+            // ranked BEHIND the element decay, so `f(char[])` beats `f(void^)`.
+            if (arrayDecaysTo(pointee, arrayFirstElem(at)))
+                return 3;
             // An array of a DERIVED class decays to an ANCESTOR iterator — the same
             // implicit demotion the pointer arm grants below, and same-size-gated
             // there, because the decayed iterator strides by the parameter's pointee.
@@ -2120,10 +2133,14 @@ void inferExpr(parse::Tree& tree, parse::Node& e,
             // is what makes it stick: the decay funnel replaces a node and re-infers, and
             // a string literal that stayed a string literal would just be re-stamped as
             // the array again.
+            // A `void^` target takes it too (arrays demote to void^, canon
+            // pointer/cast.sl): the literal is then a `(const char)^` that strips to
+            // void^ on the pointer path — or the context itself when already const.
             if (isPtrLikeType(context)) {
                 widen::TypeRef p = pointeeType(context);
                 if (p != widen::kNoType
-                    && widen::deepStrip(p) == widen::deepStrip(widen::intern("char"))) {
+                    && (widen::deepStrip(p) == widen::deepStrip(widen::intern("char"))
+                        || widen::deepStrip(p) == widen::intern("void"))) {
                     // The decayed type keeps a CONST pointee regardless of
                     // the context's mutability — the pool is READ-ONLY, and
                     // the caller-side check now enforces it (a literal into
@@ -5675,7 +5692,7 @@ void checkValueAssign(parse::Tree& tree, widen::TypeRef dest, parse::Node& rhs,
     }
     // ARRAY -> ELEMENT POINTER decay (implicit): an array lvalue takes its element
     // address `^arr[0]` when the target is a pointer whose pointee is the array's
-    // element type; rewrite to the explicit address-of so the normal pointer path
+    // element type or `void` (arrayDecaysTo); rewrite to the explicit address-of so the normal pointer path
     // handles it (incl. iterator->reference demotion for an `int^` target). The
     // WHOLE-array ref (pointee == the array type) is the ARGUMENT-only convenience,
     // NOT reachable from a bare array at an assignment/return — so `int[5]^ r = arr`
@@ -5693,8 +5710,7 @@ void checkValueAssign(parse::Tree& tree, widen::TypeRef dest, parse::Node& rhs,
                    widen::form(widen::strip(dest)) == widen::Type::Form::kIterator
                        ? widen::internIterator(elem) : widen::internPointer(elem),
                    dest);
-        if (pointee != widen::kNoType
-            && (widen::deepStrip(pointee) == widen::deepStrip(elem) || base_decay)) {
+        if (pointee != widen::kNoType && (arrayDecaysTo(pointee, elem) || base_decay)) {
             wrapArrayAsElemAddr(tree, rhs);
             inferExpr(tree, rhs, dest, diag);
         }
@@ -7751,10 +7767,7 @@ bool stampClassBinary(parse::Tree& tree, parse::Node& e, std::string const& op,
             widen::TypeRef pt = tree.entries[c.id].param_types[c.slot];
             if (!isPtrLikeType(pt)) continue;
             widen::TypeRef pointee = pointeeType(pt);
-            if (pointee != widen::kNoType
-                && widen::deepStrip(pointee)
-                       == widen::deepStrip(
-                              arrayFirstElem(e.children[1]->inferred_type))) {
+            if (arrayDecaysTo(pointee, arrayFirstElem(e.children[1]->inferred_type))) {
                 wrapArrayAsElemAddr(tree, *e.children[1]);
                 inferExpr(tree, *e.children[1], pt, diag);
                 break;

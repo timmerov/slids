@@ -303,8 +303,16 @@ ASSIGNMENT RELATION (the one implicit-conversion matrix; spans classify + codege
     rejects ordering an iterator AGAINST one — the pair settles on the reference.
     Canon test/expression/compare.sl. An ARRAY source
     DECAYS to a pointer: a bare array implicitly casts to the ELEMENT pointer
-    `Type[]`/`Type^` — classify rewrites it to `^arr[0]` (checkValueAssign /
-    wrapArrayAsElemAddr), so it flows through the normal pointer path. A COMPUTED
+    `Type[]`/`Type^`, or to `void^` (2026-12-04, canon test/pointer/cast.sl "or
+    void^") — classify rewrites it to `^arr[0]` (checkValueAssign /
+    wrapArrayAsElemAddr), so it flows through the normal pointer path, which strips
+    the decayed element pointer to void^ and keeps a const array's const.
+    arrayDecaysTo is the one predicate (element type or void) at all four decay
+    sites: argConvertCost, autoRefPointee, checkValueAssign, the class-operator
+    argument. As an argument, array -> void^ costs rung 3 — behind the element
+    decay's 2, so `f(T[])` beats `f(void^)`. A string literal takes a `void^`
+    context like a `char^` one (typed `(const char)^`, or the context itself when
+    already const), so it reaches a `(const void)^`. A COMPUTED
     array (`arr + c` explodes to a per-slot tuple; anything not a bare lvalue)
     has no address: the funnel first spills it to a SEQ-placed `_$decay` temp
     (spillComputedArray — dies at the semicolon) and decays the temp (2026-10-24;

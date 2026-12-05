@@ -9,9 +9,10 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
-  * a bare array can't be passed to a void^ param: int f(mutable void ^p); char buff[40];
-    f(buff); says "Cannot assign 'char[40]' to 'void'." a char^ variable or ^buff passes.
-    found in guthrie main.sl:27.
+  * a pointer conversion that changes kind drops const silently: (const int32)[] it;
+    void^ v = it; and int32^ r = it; both compile. so does void^ v = const_array; (it
+    decays through an iterator) while int32[] q = const_array; is rejected.
+    constCopyLayerOk skips the check when the two forms differ.
 
   * assigning to a class-typed namespace global fails: Bank { Amt acct; }  Bank:acct = a;
     and Bank:acct = (Amt = 30); say "'Bank' in 'Bank:op=' is not 'Amt' or one of its
