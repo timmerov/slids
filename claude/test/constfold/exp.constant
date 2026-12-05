@@ -78,6 +78,7 @@ const int kBlk = 5
 const int kShadowMe = 99
 const int64 kWideLit = 5
 const char kCharNum = A
+const char kCharZero = 0
 const int8 kMin = -128
 const uint8 kMax = 255
 const char kNotChar = ¾

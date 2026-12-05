@@ -4971,6 +4971,20 @@ pointer/cast.sl: "arrays may be demoted to iterators or references of the same t
   `literal void= h` lines; negatives: a const array to a mutable void^ param, a literal to
   `void^`. Guthrie main.sl line 27 compiles.
 
+THE LITERAL 0 MATCHES char (2026-12-04, from guthrie main.sl:29 `buff[nread] = 0;` — "only
+char matches char"; user added canon to widen.sl / constant.sl / overload_fn.sl: "exception:
+literal 0 matches char. char x = 0;", "the literal 0 can be folded to a char constant")
+  - THE FIX (widen). Both integer-literal fit checks answer a char dest with `value == 0`:
+    intLiteralFitsKind (the silent one — classify flex / ranking / defaults, constfold's
+    const capture) and checkIntFitsCore (the loud one — codegen's literal-fit; the first fix
+    alone still failed `char cz = 0;` there). Weak zeros only: a strong-const zero is a typed
+    value and rejects as before.
+  - RANKING. `f(int)` vs `f(char)`: `f(0)` picks int (exact). `chsel(char)` vs
+    `chsel(uint64)`: `chsel(0)` now picks char (rung 6 vs the cross-sign 8) — previously
+    uint64.
+  Coverage: widen.sl cz (decl / assign / element store), constant.sl kCharZero,
+  overload_fn.sl chonly(0) / chsel(0) / chz(0). Negatives unchanged (65 still rejects).
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

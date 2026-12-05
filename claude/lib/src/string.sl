@@ -386,7 +386,7 @@ String (
         write the null after the slids string.
         */
         reserve(size_ + 1);
-        storage_[size_] char = 0;
+        storage_[size_] = 0;
         return storage_;
     }
 
@@ -486,7 +486,7 @@ String (
         clear();
         reserve(24);
         while {
-            digit = '0' + (char=x % 10);
+            digit char = '0' + x % 10;
             append(digit);
             x /= 10;
         } (x);

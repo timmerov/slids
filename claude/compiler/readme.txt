@@ -423,7 +423,14 @@ ASSIGNMENT RELATION (the one implicit-conversion matrix; spans classify + codege
   * uflex1 -- literal with nominal uint1 (value 0 or 1); the only literal that fits
     bool. On the wider rows it is just the smallest uflexM.
   * char accepts char alone — only char matches char. An integer literal against
-    a char TARGET rejects loudly ("only char matches char"); the fold/arithmetic
+    a char TARGET rejects loudly ("only char matches char"), EXCEPT the literal 0
+    (2026-12-04, canon widen.sl / constant.sl / overload_fn.sl: `char x = 0;`,
+    `const char x = 0;`, `f(0)` to a char param) — both fit checks answer it, the
+    silent intLiteralFitsKind (classify flex, ranking, defaults, constfold capture)
+    and the loud checkIntFitsCore (codegen's literal-fit). A WEAK zero counts
+    (`const k = 0;`, a folded `1 - 1`); a strong zero (`const int8 z = 0;`) is a
+    typed value and still rejects. Overloads: an `int` param stays exact for `0`;
+    char (rung 6) outranks a cross-sign uint64 (8). Otherwise the fold/arithmetic
     ABSORPTION above is the sole way a bare number becomes a char.
   * flex+ -- a signed-kind literal reaches an unsigned target only by VALUE (non-
     negative, in range): `uint x = 5` ok, `uint x = -1` errors. The nominal category
@@ -3375,7 +3382,7 @@ STAGE FILES (.h / .cpp pairs)
             A literal default FITS its parameter exactly when the same value would as a
             CALL ARGUMENT (argConvertCost — it is filled in as one), so an explicit
             `char ch = 'a'` is legal (the integer-literal fit test alone rejected it:
-            an integer never matches char, but a char literal is a char).
+            an integer never matches char — but 0 — and a char literal is a char).
             DEFAULTS ACROSS SPELLINGS (2026-12-01) — THE FIRST SPELLING OWNS THEM.
             reconcileDefaults (called from classifyFunctionSignature with the
             spelling's own validated defaults) decides which spelling an entry's

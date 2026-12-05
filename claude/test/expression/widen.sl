@@ -17,6 +17,7 @@ bool is a strange case. it can be either strong typed or weak typed -
 depending on the situation.
 char is a special case. char widens to integer types. but integer types do not
 widen or match char. only char matches char.
+exception: literal 0 matches char. char x = 0;
 at most one of the operands is a constant literal - a weak operand.
 widening rules specific to constant literals are found in constfold/constant.sl.
 
@@ -203,7 +204,8 @@ notes / corrections still pending:
   assigns), and NOTHING widens IN (integer type, integer literal, bool, float
   all reject; char -> int8 rejects as same-width signed). A weak int literal
   still ABSORBS into char ARITHMETIC (runtime mirror of the fold's 'A'+1='B');
-  calls and decls stay strict. char is excluded from the float convenience.
+  calls and decls stay strict — except the literal 0, which matches char
+  everywhere (2026-12-04). char is excluded from the float convenience.
 
 - line ~8: int is int32 (fixed), NOT int64. only char (uint8) and intptr (int64)
   are implementation-dependent; the "usually uint8 and int64" wording wrongly
@@ -486,6 +488,17 @@ int32 main() {
     cinc = cinc + 1;      println(String + "cinc2= " + cinc);       // C
     csame = wc + wc;
     println(String + ##type(csame) + " csame= " + (int=csame));     // char 130
+
+    // -- EXCEPTION (canon): the literal 0 matches char — a decl, an assignment,
+    //    an element store. Any other integer literal is still rejected (below). --
+    char cz = 0;
+    println(String + ##type(cz) + " cz= " + (int=cz));              // char 0
+    cz = 'Z';
+    cz = 0;
+    println(String + "cz2= " + (int=cz));                           // 0
+    char czs[2] = ('a', 'b');
+    czs[1] = 0;
+    println(String + "czs= " + czs[0] + " " + (int=czs[1]));        // a 0
 
     // char MIXED with an integer type participates as an 8-bit unsigned OPERAND;
     // the result is the INTEGER family type — never char. (Fresh operands: the

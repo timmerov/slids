@@ -91,6 +91,7 @@ const (const int)^.
 
 char is a special case. char widens to integer types. but integer types do not
 widen or match char. only char matches char.
+exception: literal 0 matches to char.
 
 the convenience convention plays no part in matching.
 ie syntax is pass-by-value but the semantics are pass-by-reference.
@@ -319,11 +320,15 @@ void intparam(int x) { }
 
 /* CHAR MATCHING (the canon block above): only char matches char; a char
    argument widens OUT preferring the unsigned target; an integer — typed or
-   literal — never lands on a char param (negatives at the end). */
+   literal — never lands on a char param, except the literal 0 (negatives at the
+   end). */
 char chsel(char c) { return c; }
 char chsel(uint64 x) { return 'U'; }
 char chsel_i(int64 x) { return 'I'; }
 char chonly(char c) { return c; }
+/* the exception: the literal 0 matches char — but an int param is still exact. */
+char chz(char c) { return 'C'; }
+char chz(int x) { return 'N'; }
 
 /* A CONSTRUCTION argument to an OVERLOADED function. The class value binds the
    reference param by the value->reference convenience (rung 0, exact), exactly
@@ -433,6 +438,9 @@ int32 main() {
     println(String + "chsel(ch) = " + chsel(cch));      // Q (char exact)
     println(String + "chsel(65) = " + chsel(65));       // U (an int literal never matches char)
     println(String + "chsel_i(ch) = " + chsel_i(cch));  // I (char widens out into int64)
+    println(String + "chonly(0) = " + (int=chonly(0)));  // 0 (the literal 0 matches char)
+    println(String + "chsel(0) = " + (int=chsel(0)));    // 0 (char outranks uint64's cross-sign widen)
+    println(String + "chz(0) = " + chz(0));              // N (int is exact)
 
     /* a CONSTRUCTION temporary passed to an overloaded function — same answer as
        the lvalue, and the same whether the parens are written or not. */

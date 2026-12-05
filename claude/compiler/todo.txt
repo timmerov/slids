@@ -142,8 +142,6 @@ UNBLOCKED FEATURES
     same expression: base = (<Base^> ^Derived)^;
     today: "Cannot take the address of 'Derived'." (user/guthrie/runner.sl gt_or_gte).
 
-  * revisit the decision that makes this an error: char ch = 0;
-
   * two libraries shipping the same template instance: deferred until a use case.
     option: instances (and the __$sizeof word) emit linkonce_odr, the linker keeps one
     copy, and the stage's nm filter goes away. ODR risk: copies built from different

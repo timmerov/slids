@@ -769,8 +769,8 @@ std::unique_ptr<parse::Node> emitIntResult(parse::Node& node, parse::Node& lhs,
         // A weak operand flexes into the strong partner's type when its value fits.
         // A CHAR partner uses the range check alone — the fold ABSORPTION is canon
         // (`'A' + 1` stays char while the value fits; constfold/constant.sl), and
-        // intLiteralFits deliberately rejects char dests (an integer literal never
-        // MATCHES char — a directional rule for declarations and calls, not for
+        // intLiteralFits deliberately rejects char dests but 0 (an integer literal never
+        // MATCHES char, except 0 — a directional rule for declarations and calls, not for
         // absorbing a fitting literal into char arithmetic).
         auto flexesInto = [](std::string const& text, widen::TypeRef partner) {
             widen::TypeKind pk;
@@ -1142,9 +1142,9 @@ bool tryCaptureConst(parse::Node& decl, parse::Tree& tree, diagnostic::Sink& dia
     // canonicalized by numeric to "1"/"0". A CHAR-kinded rhs (a char literal,
     // or char arithmetic the fold absorbed — incl. an enum char member's
     // auto-increment) range-checks as the 8-bit code point it is; the
-    // int-literal check must not see it (it rejects every char dest now that
-    // an integer never matches char — which is exactly what makes an INTEGER
-    // rhs against a `const char` decl fail here, per canon).
+    // int-literal check must not see it (it rejects every char dest but 0, since
+    // an integer never matches char except the literal 0 — which is exactly what
+    // makes a nonzero INTEGER rhs against a `const char` decl fail here, per canon).
     std::string text_for_fit = rhs.text;
     if (rhs.kind == parse::Kind::kBoolLiteral) {
         // numeric canonicalizes bool to "1"/"0" already; pass through.

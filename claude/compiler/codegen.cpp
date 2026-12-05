@@ -1598,7 +1598,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
             // value. A genuine overflow (nominal uint64 -> int64) does NOT widen, so
             // it still reports here. A CHAR literal takes the char-aware check —
             // char matches char, and widens out unsigned; the int-literal check
-            // rejects every char dest (an integer never matches char).
+            // rejects every char dest but 0 (an integer never matches char, except 0).
             if (!widen::nominalWidensTo(expr.nominal_type, dest_type)) {
                 if (expr.kind == ast::Kind::kCharLiteral) {
                     widen::checkCharLiteralFits(dest_type, expr.file_id, expr.tok,

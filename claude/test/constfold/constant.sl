@@ -39,6 +39,8 @@ if they don't have a strong type then they have a nominal type that is the
 narrowest weak sized type that will hold the value: int8, uint8, int16, uint16,
 int32, uint32, int64, uint64, float32, float64.
 
+the literal 0 can be folded to a char constant. const char x = 0;
+
 after constant folding:
 kind is to be preserved whenever possible.
 strong type is to be preserved whenever possible.
@@ -498,10 +500,14 @@ int32 main() {
     const int64 kWideLit = 5;
     println(String + ##type(kWideLit) + " kWideLit = " + kWideLit);
 
-    /* a char const takes a CHAR literal — an int literal never matches char
-       (canon widen.sl/overload_fn.sl; the rejection is a negative below). */
+    /* a char const takes a CHAR literal — an int literal never matches char but
+       0 (canon widen.sl/overload_fn.sl; the rejection is a negative below). */
     const char kCharNum = 'A';
     println(String + ##type(kCharNum) + " kCharNum = " + kCharNum);
+
+    /* the exception: the literal 0 folds to a char constant. */
+    const char kCharZero = 0;
+    println(String + ##type(kCharZero) + " kCharZero = " + (int=kCharZero));
 
     /* boundary values fit their declared type exactly. */
     const int8  kMin = -128;

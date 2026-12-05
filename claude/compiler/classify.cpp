@@ -9967,7 +9967,8 @@ void classifyFunctionSignature(parse::Tree& tree, parse::Node& fn,
                    && argConvertCost(tree, def, p.return_type) < 0) {
             // A scalar default fits its parameter exactly when the same literal would
             // as a CALL ARGUMENT — it is filled in as one. (The integer-literal fit test
-            // alone rejected an explicit `char ch = 'a'`: an integer never matches char,
+            // alone rejected an explicit `char ch = 'a'`: an integer never matches char
+            // but 0,
             // but a char literal is a char.) A non-scalar constant (a string, an
             // aggregate) is typed at the call site like any filled arg.
             diagnostic::report(diag, {def.file_id, def.tok,

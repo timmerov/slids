@@ -190,6 +190,7 @@ bool checkIntFitsCore(std::string const& literal_text, TypeKind tk,
         return false;
     }
     if (tk.cat == Category::kChar) {
+        if (mag == 0) return true;   // the literal 0 matches char (canon widen.sl)
         diagnostic::report(diag, {file_id, tok,
             "Cannot implicitly convert 'int' to 'char' (only char matches "
             "char); use an explicit type conversion.", {}});
@@ -252,8 +253,8 @@ bool checkIntLiteralFits(std::string const& literal_text,
 // Loud check for a CHAR literal against a destination: char matches char
 // exactly; against anything else it widens as char does — an 8-bit unsigned
 // source (any unsigned target, or a strictly wider signed one). The int-literal
-// check must not see char literals: it rejects every char dest now that an
-// integer never matches char.
+// check must not see char literals: it rejects every char dest but the literal
+// 0 (an integer never matches char, except 0).
 bool checkCharLiteralFits(TypeRef dest, int file_id, int tok,
                           diagnostic::Sink& diag) {
     if (dest == kNoType) return true;
@@ -294,7 +295,9 @@ static bool intLiteralFitsKind(std::string const& literal_text, TypeKind tk) {
     uint64_t mag = 0;
     if (!parseSignedDigits(literal_text, negative, mag)) return false;
     if (tk.cat == Category::kFloat) return false;  // no silent int → float
-    if (tk.cat == Category::kChar) return false;   // an integer never matches char
+    // An integer never matches char — except the literal 0 (canon widen.sl /
+    // constant.sl / overload_fn.sl: `char x = 0;`, `const char x = 0;`).
+    if (tk.cat == Category::kChar) return mag == 0;
     if (tk.cat == Category::kBool) return !negative && (mag == 0 || mag == 1);
     if (tk.cat == Category::kSignedInt) return intFitsSigned(mag, negative, tk.bits);
     if (tk.cat == Category::kUnsignedInt) return intFitsUnsigned(mag, negative, tk.bits);
