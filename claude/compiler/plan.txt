@@ -886,7 +886,8 @@ Phase 4 — types beyond primitives
     shadow, so `int x = kMix;` still needs its qualifier. The enum is read off
     the declared type's alias node (or the frame stamped on a member-initialized
     inferred var); resolve is the stage because constfold substitutes the
-    members right after. Not a site: a call argument on its own, a variable
+    members right after. Not a site: a call argument on its own (superseded
+    2026-12-04, CALL ARGUMENTS below), a variable
     inferred from a call. STORES LANDED 2026-10-16: a field store (bare in a
     method, through an object / pointer), a deref store, an index store — the
     target's type peeked (storeEnumFrame over peekIterableType); a local
@@ -4903,6 +4904,31 @@ templates")
   extra.slh/extra.sl (Rope:ext_tag), `rope reopen = 14 1007`; negatives in consumer.sl and
   library.slh. Guthrie settings.sl's re-open compiles; its line 281 `option == "ntrials"`
   (a String^ against a literal) is a separate user-code error.
+
+ENUM CONTEXT REACHES CALL ARGUMENTS (2026-12-04, from guthrie fileio.sl:33
+`return open(filename, "r", kMustExist);` — "needs a namespace qualifier"; user: "enum
+context should extend to parameters")
+  - THE GAP. A call argument was not a site: its parameter is chosen by classify's overload
+    ranking, after resolve has already substituted (or rejected) the bare name.
+  - THE RULE (the todo's Hand/Morality example: `func(kLeft)` / `func(kWrong)` legal,
+    `func(kRight)` ambiguous = MEMBERSHIP, not unanimity). The candidates are every
+    overload the call can reach whose parameter count fits. Per position: a bare name that
+    resolves to nothing is looked up in each distinct enum the candidates take there —
+    one hit resolves it, two or more is "'kX' is ambiguous". Any other argument is in
+    context when exactly one enum is in play. Fallback only, like every site.
+  - THE FIX (resolve). resolveCallArgs replaces the plain arg loops of resolveUserCall (free
+    call: same-name overloads in the callee's frame + overload_frames), its bare-method
+    rewrite, and both kMethodCallStmt arms (resolveMethodCallArgs: receiver peeked through
+    peekIterableType + one pointer level, methodCandidates across classAndBaseFrames; the
+    receiver param is skipped). Not sites: templates, constructions, the `Base:m()` bypass.
+  - OPEN, FOUND ON THE WAY (classify, pre-existing): overloads that differ ONLY by enum
+    (`moral(Hand)` / `moral(Morality)`) rank as ambiguous even with a qualified argument
+    (`moral(Hand:kLeft)`) — so the todo example still fails, after resolve.
+  Coverage: enum.sl ctx_arg (default), moral (two enums sharing kRight, disambiguated by a
+  second param), Desk (bare call to a method declared below, a class-nested enum from
+  outside, through an object / pointer), `ctx arg ...` lines; negatives: an int param
+  (old nc3 is now legal), a different enum's member, an ambiguous member. Guthrie
+  fileio.sl compiles.
 
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's

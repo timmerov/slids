@@ -182,15 +182,11 @@ UNBLOCKED FEATURES
     or should it be deferred until an actual template object is created?
     claude says 30-50 lines in resolve.cpp.
 
-  * enum Color (kRed, kBlack);
-    void set_color(Color color) { }
-    set_color(kRed);  <-- requires Color qualifier.
-    this is more difficult than previous contexts because resolving overloads.
-    example in map.sl.
-    enum Hand (kLeft, kRight); enum Morality (kRight, kWrong);
+  * enum Hand (kLeft, kRight); enum Morality (kRight, kWrong);
     void func(Hand h); void func(Morality m);
-    func(kLeft); func(kWrong);
-    func(kRight); <-- ambiguous.
+    func(kLeft); func(kWrong);  <-- resolve picks the member, but classify ranks
+    the two overloads as ambiguous. so does func(Hand:kLeft).
+    overloads that differ only by enum type are never chosen between.
 
   * alias TypePtr = Type^;
     how do we reconstitute Type from TypePtr?

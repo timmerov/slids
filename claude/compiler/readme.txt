@@ -2691,8 +2691,21 @@ STAGE FILES (.h / .cpp pairs)
             receiver — and unanimousReturn answers only when every overload
             DECLARES the same return type (no template). So `a = g^.left();
             a^.color() != kRed` reads in context; a call to overloads that
-            disagree keeps the qualifier, as does a call ARGUMENT on its own
-            (the parameter is picked by overload ranking later). The
+            disagree keeps the qualifier. CALL ARGUMENTS (2026-12-04): the
+            parameter is picked by classify's ranking, so the context comes
+            from the CANDIDATES instead — resolveCallArgs, fed by the three
+            call paths (resolveUserCall's free call: the callee's same-name
+            overloads in its frame + every overload_frames scope; its bare-
+            method rewrite and resolveMethodCallArgs for `recv.m(args)`:
+            methodCandidates across classAndBaseFrames of the callee's class /
+            the PEEKED receiver, offset 1 past the receiver param). Candidates
+            whose parameter count fits the call vote per position: a bare
+            name resolving to nothing is looked up in each distinct param enum
+            — exactly one having the member resolves it (MEMBERSHIP), two or
+            more report "'kX' is ambiguous ... Qualify it."; any other argument
+            is in context when exactly one enum is in play. Templates are no
+            candidates; constructions (`Class(args)`, `new`) and the
+            `Base:m()` bypass are not sites. The
             for-iterable dispatch peeks WITHOUT peek_calls (its kCallExpr arm
             is unchanged). CASTS (2026-10-20): under peek_calls a `<T^> p` /
             `(T = x)` peeks its SPELLED target type (`<const>` / `<mutable>`
