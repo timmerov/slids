@@ -53,6 +53,9 @@ File(...) {
     */
     intptr read(mutable void ^dst, intptr nbytes);
 
+    /* read until end of line. */
+    String read_line();
+
     /*
     write data.
     return number of bytes written.

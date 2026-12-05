@@ -107,6 +107,25 @@ File(
         return nread;
     }
 
+    /* read until end of line. */
+    String read_line() {
+        String s;
+        if (is_open_) {
+            while () {
+                char ch;
+                nread = read(^ch, sizeof(ch));
+                if (nread < sizeof(ch)) {
+                    break;
+                }
+                s += ch;
+                if (ch == '\n') {
+                    break;
+                }
+            }
+        }
+        return s;
+    }
+
     /*
     write data.
     return number of bytes written.
