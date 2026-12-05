@@ -6,6 +6,8 @@ what test coverage gaps remain ?
 update readme*.txt, plan*.txt, and memories.
 remove landed items from todo.txt. update stale entries.
 
+star strategy seems to hang.
+
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.
   add template function type filtering to template classes.

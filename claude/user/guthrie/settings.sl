@@ -22,9 +22,9 @@ Primary() {
     _() {
         /* options for choosing primary candidates. */
         //field_method_ = kPrimaryFieldNone;
-        //field_method_ = kPrimaryFieldFixedNumber;
+        field_method_ = kPrimaryFieldFixedNumber;
         //field_method_ = kPrimaryFieldMultiplier;
-        field_method_ = kPrimaryFieldPowerFunction;
+        //field_method_ = kPrimaryFieldPowerFunction;
 
         /*
         fixed number of primary candidates.
@@ -50,8 +50,8 @@ Primary() {
         power_ = 0.4;
 
         /* options for reducing the primary field. */
-        reduction_method_ = kPrimaryReductionFewestFirsts;
-        //reduction_method_ = kPrimaryReductionMostLasts;
+        //reduction_method_ = kPrimaryReductionFewestFirsts;
+        reduction_method_ = kPrimaryReductionMostLasts;
     }
 
     ~() {
