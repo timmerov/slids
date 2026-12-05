@@ -48,6 +48,9 @@ covered here:
   - (assignment relation, class row — not definite assignment) a class VALUE
     converts only to the same class: assigning one to a primitive or an unrelated
     class errors at BOTH a decl and a bare assignment, via checkValueAssign.
+  - a bare ARRAY passed to a `mutable` param counts as its write (the callee may
+    fill it, like `^arr`) and as its use; to a non-mutable param it is a read and
+    must be initialized (negative). Free functions and methods.
   - CONSTRUCTION-STYLE scalar init `Type name(value)` for a NUMBER / POINTER target
     (== `Type name = value`): the size-1 construction tuple collapses to its element
     in checkValueAssign; a 0- or 2+-element tuple stays a "Cannot assign" mismatch.
@@ -293,6 +296,18 @@ int32 main() {
     int codes[6] = "hello";
     println(String + "codes = " + codes[0] + " " + codes[4] + " " + codes[5]);  // 104 111 0
 
+    /* a bare array passed to a MUTABLE param: the callee may write it, so the
+       call is its initializing write — and its use (a buffer only filled is fine). */
+    int fill_buf[3];
+    fill3(fill_buf);
+    println(String + "fill = " + fill_buf[0] + " " + fill_buf[2]);            // 1 3
+    int fill_sink[3];
+    fill3(fill_sink);
+    Filler fl;
+    int fill_m[2];
+    fl.fill(fill_m);
+    println(String + "fill method = " + fill_m[0] + " " + fill_m[1]);         // 7 8
+
     {
         /* trivial statement uses x. */
         int x = 42; x;
@@ -315,9 +330,30 @@ int sum_int3(int[3]^ a) {
     return a^[0] + a^[1] + a^[2];
 }
 
+/* fills its caller's array through a mutable param. */
+void fill3(mutable int a[3]) {
+    a[0] = 1;
+    a[1] = 2;
+    a[2] = 3;
+}
+
+Filler(int n_ = 0) {
+    void fill(mutable int[] p) {
+        p[0] = 7;
+        p[1] = 8;
+    }
+}
+
 /*
 negatives — definite-assignment violations (one //-block uncommented per run).
 */
+
+/* a bare array passed to a NON-mutable param is read through: it must be set. */
+//-EXPECT-ERROR: Use of uninitialized variable 'u'
+//int32 neg_const_param() {
+//    int u[3];
+//    return sum_int3(u);
+//}
 
 /* read before any write. */
 //-EXPECT-ERROR: Use of uninitialized variable 'u'

@@ -39,3 +39,5 @@ greet ty = char[6]
 greet2 = He
 none = true char[1]
 codes = 104 111 0
+fill = 1 3
+fill method = 7 8

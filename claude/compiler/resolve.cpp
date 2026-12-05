@@ -1213,6 +1213,15 @@ std::vector<int> methodCandidates(parse::Tree& tree, widen::TypeRef cls,
                                   std::string const& name);
 void resolveMethodCallArgs(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag,
                            bool unevaluated = false);
+
+// A function node's per-param `mutable` flags, parallel to the param_types its
+// entry records (null params skipped the same way).
+std::vector<bool> paramMutables(parse::Node const& fn) {
+    std::vector<bool> out;
+    for (auto const& p : fn.params)
+        if (p) out.push_back(p->is_mutable);
+    return out;
+}
 void resolveStoreTarget(parse::Tree& tree, parse::Node& lv,
                         diagnostic::Sink& diag);
 void markLvalueBaseRead(parse::Tree& tree, parse::Node& lv);
@@ -2600,6 +2609,7 @@ void resolveScopeTypes(parse::Tree& tree, parse::Node& node, bool isClass,
                 parse::Entry& e = tree.entries[m->resolved_entry_id];
                 e.slids_type = m->return_type;
                 e.param_types = std::move(ptypes);
+                e.param_mutables = paramMutables(*m);
                 if (!isClass) mergeNamespaceFunction(tree, *m, frame, diag);
             }
         } else if (m->kind == parse::Kind::kNamespaceDecl) {
@@ -4138,6 +4148,24 @@ void resolveCallArgs(parse::Tree& tree, parse::Node& s, std::size_t first,
                 continue;
             }
             if (hits.size() == 1) frame = hits[0];
+        }
+        // A bare local ARRAY decays to a pointer to its storage. Passed where every
+        // fitting candidate's param is `mutable`, the callee may WRITE it — an
+        // alias like `^arr`: it counts as set (no use-before-init) and used. A
+        // non-mutable param only reads through it, so the ordinary read check stays.
+        if (!unevaluated && !fit.empty() && arg.kind == parse::Kind::kIdentExpr
+            && !isQualified(arg)) {
+            int id = resolveName(tree, arg.name);
+            bool all_mutable = true;
+            for (int fid : fit) {
+                std::vector<bool> const& pm = tree.entries[fid].param_mutables;
+                std::size_t pos = i - first + offset;
+                if (pos >= pm.size() || !pm[pos]) { all_mutable = false; break; }
+            }
+            if (all_mutable && id >= 0
+                && tree.entries[id].kind == parse::EntryKind::kLocalVar
+                && isArrayType(tree.entries[id].slids_type))
+                tree.assigned_arrays.insert(id);
         }
         EnumContext ectx(tree, frame);
         resolveExpr(tree, arg, diag, unevaluated);
@@ -7133,6 +7161,7 @@ void registerNestedFunctions(parse::Tree& tree,
         e.name = ch->name;
         e.slids_type = ch->return_type;
         e.param_types = std::move(ptypes);
+        e.param_mutables = paramMutables(*ch);
         e.num_required = nreq;
         e.file_id = ch->file_id;
         e.tok = ch->name_tok;
@@ -8420,6 +8449,7 @@ void registerScopeNames(parse::Tree& tree, parse::Node& node, int frame,
             e.name = m->name;
             e.slids_type = m->return_type;   // provisional
             e.param_types = std::move(ptypes);
+            e.param_mutables = paramMutables(*m);
             e.file_id = m->file_id;
             e.tok = m->name_tok;
             e.defined = (m->kind == parse::Kind::kFunctionDef);
@@ -11154,6 +11184,7 @@ int instantiateTemplate(parse::Tree& tree, int tmpl_entry_id,
     e.name = clone->name;
     e.slids_type = clone->return_type;
     e.param_types = std::move(ptypes);
+    e.param_mutables = paramMutables(*clone);
     e.num_required = nreq;
     e.file_id = tree.entries[tmpl_entry_id].file_id;
     e.tok = tree.entries[tmpl_entry_id].tok;
@@ -12870,6 +12901,7 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
             e.name = ch->name;
             e.slids_type = ch->return_type;
             e.param_types = std::move(param_types);
+            e.param_mutables = paramMutables(*ch);
             e.num_required = num_required;
             e.file_id = ch->file_id;
             e.tok = ch->name_tok;

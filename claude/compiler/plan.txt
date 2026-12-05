@@ -4930,6 +4930,27 @@ context should extend to parameters")
   (old nc3 is now legal), a different enum's member, an ambiguous member. Guthrie
   fileio.sl compiles.
 
+A BARE ARRAY TO A MUTABLE PARAM IS ITS WRITE (2026-12-04, from guthrie main.sl:27
+`char buff[40]; nread = file.read(buff, ...)` against `read(mutable void ^dst, ...)` —
+"Use of uninitialized variable 'buff'"; user: "the parameter is mutable which should mark
+buff used")
+  - THE GAP. `^buff` already marked the array assigned + read (an alias), but the bare
+    array — which decays to a pointer — was resolved as an ordinary read and DA-checked.
+    Resolve couldn't tell the param was mutable: the function entry's param_types are
+    pre-munge (the const lands in mungeParamTypes, after bodies), and only the body's
+    param kLocalVar carried param_mutable.
+  - THE FIX (resolve). Entry::param_mutables (parallel to param_types) filled by
+    paramMutables(node) at every signature registration (file-scope functions, class
+    members — provisional and typed passes — the duplicate/overload path, template
+    instances). resolveCallArgs: a bare unqualified local ARRAY argument whose position is
+    `mutable` in EVERY fitting candidate goes into assigned_arrays before it resolves, so
+    the read passes and read_locals marks it used. A non-mutable param keeps the check.
+  - OPEN, FOUND ON THE WAY (classify): a bare array to a `void^` param is rejected —
+    "Cannot assign 'char[40]' to 'void'." — while a `char^` variable or `^buff` passes.
+  Coverage: vardecl.sl fill3 (free fn, `mutable int a[3]`; a buffer only filled is not
+  "set but never used"), Filler:fill (method, `mutable int[] p`), `fill = 1 3` /
+  `fill method = 7 8`; negative neg_const_param (uninitialized array to `int[3]^`).
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

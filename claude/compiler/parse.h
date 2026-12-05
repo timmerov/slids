@@ -632,6 +632,10 @@ struct Entry {
                                   // slids_type is stamped by classify. Diagnostics
                                   // name it when resolve could not see its type.
     std::vector<widen::TypeRef> param_types;  // Function only
+    // Function only — parallel to param_types: the param was declared `mutable`.
+    // Resolve reads it at a CALL (a bare array argument to a mutable param is
+    // written through, like `^arr`) — before mungeParamTypes consts the others.
+    std::vector<bool> param_mutables;
     // Function only — default parameters. num_required = count of leading params
     // without a default (required); params [num_required..param_types.size()) are
     // optional. param_defaults (parallel to param_types) points at each optional

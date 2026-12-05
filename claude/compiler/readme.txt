@@ -2770,7 +2770,12 @@ STAGE FILES (.h / .cpp pairs)
             write — in assigned_arrays (a slot write) OR initialized_locals (a
             whole-value `=` init; arrays route their init to the former, tuples to
             the latter). Reading before ANY write still errors; a `^arr[i]`
-            address-of marks it assigned, and an iterator-base store (`it[i]=v`)
+            address-of marks it assigned, as does a bare local ARRAY call argument
+            (it decays to a pointer) when every candidate that fits the call
+            (resolveCallArgs) declares that param `mutable` — Entry::param_mutables,
+            parallel to param_types, recorded at registration because resolve runs
+            before mungeParamTypes consts the non-mutable pointees; a non-mutable
+            param only reads through it, so the read check stays. An iterator-base store (`it[i]=v`)
             READS the iterator (the pointer is dereferenced), not writes it. An
             augmented assign is a read-modify-write, so resolve read-marks the
             lvalue chain's base local (markLvalueBaseRead) — a bare `x += v`, a
