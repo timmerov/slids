@@ -24,9 +24,6 @@ Candidate(
     /* position along the axis ranges from 0..1 */
     Position position_,
 
-    /* vote total aka asset */
-    int support_ = 0,
-
     /* ranking of other candidates. */
     Rankings rankings_,
     Utilities utilities_,

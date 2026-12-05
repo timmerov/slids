@@ -123,9 +123,9 @@ block + an optional trailing `continue;`:
   from fall-through. QUALIFIED enum-member labels (`Dir:N:`) work via the
   terminator-aware qualified-name parse (scan the maximal `:`-ident chain; the
   trailing `:` is the terminator). The body is always `{`-led, so a single
-  qualified label needs no rewind. (Limitation: two ADJACENT qualified/ident
-  labels in one list — `Dir:N: Dir:S:` — greedily merge; the tests don't stack
-  them. Bare/numeric label-lists are unambiguous.)
+  qualified label needs no rewind. A `:` joins the next name only when that
+  name ABUTS it; a space or newline after the `:` ends the label, so stacked
+  name labels (`N: S: { }`, `Dir:N: Dir:S: { }`, one per line) stay separate.
 
 CONTROL — no implicit fall-through and no `break`:
 - a clause exits the switch at its body's `}`. The only fall-through is a
@@ -543,6 +543,36 @@ int empty_continue(int v) {
     return r;
 }
 
+/* stacked NAME labels, bare (enum context off the scrutinee) and qualified,
+   one per line and on one line. */
+int dir_stacked(Dir d) {
+    switch (d) {
+        N:
+        S: { return 1; }
+        E: W: { return 2; }
+    }
+    return 0;
+}
+
+int dir_stacked_qualified(Dir d) {
+    switch (d) {
+        Dir:N:
+        Dir:S: { return 1; }
+        Dir:E: Dir:W: { return 2; }
+    }
+    return 0;
+}
+
+/* stacked anonymous-enum names mixed with an integer and default. */
+int anon_stacked(int v) {
+    switch (v) {
+        kRed:
+        kGreen: { return 1; }
+        kBlue: 7: { return 2; }
+        default: { return 0; }
+    }
+}
+
 int32 main() {
     println(String + "basic(1) = " + basic(1));                    // 20
     println(String + "basic(5) = " + basic(5));                    // 99
@@ -612,6 +642,19 @@ int32 main() {
     println(String + "into_default(9) = " + into_default(9));              // 50
     println(String + "empty_continue(0) = " + empty_continue(0));          // 7
     println(String + "empty_continue(9) = " + empty_continue(9));          // 7
+    println(String + "dir_stacked(Dir:N) = " + dir_stacked(Dir:N));        // 1
+    println(String + "dir_stacked(Dir:S) = " + dir_stacked(Dir:S));        // 1
+    println(String + "dir_stacked(Dir:E) = " + dir_stacked(Dir:E));        // 2
+    println(String + "dir_stacked(Dir:W) = " + dir_stacked(Dir:W));        // 2
+    println(String + "dir_stacked_qualified(Dir:N) = " + dir_stacked_qualified(Dir:N));    // 1
+    println(String + "dir_stacked_qualified(Dir:S) = " + dir_stacked_qualified(Dir:S));    // 1
+    println(String + "dir_stacked_qualified(Dir:E) = " + dir_stacked_qualified(Dir:E));    // 2
+    println(String + "dir_stacked_qualified(Dir:W) = " + dir_stacked_qualified(Dir:W));    // 2
+    println(String + "anon_stacked(kRed) = " + anon_stacked(kRed));        // 1
+    println(String + "anon_stacked(kGreen) = " + anon_stacked(kGreen));    // 1
+    println(String + "anon_stacked(kBlue) = " + anon_stacked(kBlue));      // 2
+    println(String + "anon_stacked(7) = " + anon_stacked(7));              // 2
+    println(String + "anon_stacked(9) = " + anon_stacked(9));              // 0
     return 0;
 }
 

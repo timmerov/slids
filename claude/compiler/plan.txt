@@ -4985,6 +4985,21 @@ literal 0 matches char. char x = 0;", "the literal 0 can be folded to a char con
   Coverage: widen.sl cz (decl / assign / element store), constant.sl kCharZero,
   overload_fn.sl chonly(0) / chsel(0) / chz(0). Negatives unchanged (65 still rejects).
 
+STACKED NAME LABELS IN A SWITCH (2026-12-04, from guthrie runner.sl:400
+`kPrimaryReductionFewestFirsts:` newline `kPrimaryReductionMostLasts: { }` — "is not a
+namespace")
+  - THE GAP. The case-label qualified-name parse took the maximal `:`-ident chain, so two
+    adjacent name labels merged into one qualified name (`kA:kB`); only the over-consumed
+    body identifier was given back. Numeric label-lists were never affected. The
+    qualified form (`E:kA:` newline `E:kB:`) merged the same way.
+  - THE FIX (grammar, parseQualifiedNameCaseLabel). A `:` joins the next segment only
+    when the identifier abuts it (same line, column right after the `:`). A gap ends the
+    label. Consequence: a spaced qualifier inside a label (`Dir: N:`) now reads as two
+    labels. Revisiting the qualifier spelling is on todo.txt.
+  Coverage: switch.sl dir_stacked (bare, enum context off the scrutinee),
+  dir_stacked_qualified (one per line and side by side), anon_stacked (mixed with an
+  integer label and default). Guthrie runner.sl gets past line 400.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

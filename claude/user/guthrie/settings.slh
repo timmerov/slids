@@ -8,11 +8,59 @@ configuration settings.
 
 import electorate;
 
-/* options for choosing candidates. */
-enum CandidateSelectionMethod (
-    kCandidatesRandom,
-    kCandidatesSingleTransferableVote
+/*
+options for picking the candidates for the primary.
+candidates are chosen at random from the electorate.
+*/
+enum PrimaryFieldMethod (
+    kPrimaryFieldNone,              /* ncandidates_ */
+    kPrimaryFieldFixedNumber,       /* nprimary_candidates_ */
+    kPrimaryFieldMultiplier,        /* ncandidates_ * primary_scale_ */
+    kPrimaryFieldPowerFunction      /* nvoters_ ^ primary_power_ */
 );
+
+/* options for how the primary field is reduced. */
+enum PrimaryReductionMethod (
+    kPrimaryReductionFewestFirsts,  /* like instant runoff. */
+    kPrimaryReductionMostLasts      /* like coombs. */
+);
+
+/* aggregate setting for the primary. */
+Primary(
+
+    /* options for choosing candidates. */
+    PrimaryFieldMethod field_method_,
+
+    /*
+    fixed number of primary candidates.
+    this number will be corrected based on the method by the test runner.
+    */
+    int ncandidates_,
+
+    /*
+    number of primary candidates is proportional to the number of candidates.
+    round up.
+    */
+    float64 scale_,
+
+    /*
+    number of primary candidates is a power function of the number of voters.
+    intuition says the number should be between the cube root (0.333)
+    and the square root (0.5) of the number of voters.
+    too few is not a representative statistical distribution of the voters.
+    too many takes too long and doesn't help.
+    might even hurt.
+    default compromise is about 0.4.
+    */
+    float64 power_,
+
+    /*
+    how to eliminate primary candidates.
+    */
+    PrimaryReductionMethod reduction_method_
+) {
+    _(); ~();
+}
 
 /* aggregate all of the settings into a global. */
 Settings(
@@ -49,20 +97,8 @@ Settings(
     */
     float64 axis_weight_decay_,
 
-    /* options for choosing candidates. */
-    CandidateSelectionMethod candidate_method_,
-
-    /*
-    with the single transferable vote primary...
-    we choose a number of voters to be candidates.
-    intuition says the number should be between the cube root (0.333)
-    and the square root (0.5) of the number of voters.
-    too few is not a representative statistical distribution of the voters.
-    too many takes too long and doesn't help.
-    might even hurt.
-    default compromise is about 0.4.
-    */
-    float64 primary_power_,
+    /* options for the primary. */
+    Primary primary_,
 
     /*
     the assumption is voters are more radical than candidates.
@@ -80,15 +116,6 @@ Settings(
 
     /* option to use a fixed seed for testing. */
     uint64 seed_choice_,
-
-    /*
-    option to use approval votes to find guthrie winner.
-    this seems like it should work well.
-    but it actually increases the opportunities for strategic voting
-    that lowers total voter satisfaction.
-    this is not recommended.
-    */
-    bool use_approval_votes_,
 
     /*
     option to find the theoretical best candidate from the voters.

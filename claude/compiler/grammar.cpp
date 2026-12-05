@@ -1144,8 +1144,14 @@ struct Parser {
         // `:` — never the chain's FINAL segment — so the over-consume rewind
         // below still pops a plain one-token segment.
         if (!absorbInstanceArgs(segments.back())) return false;
+        // A `:` joins the next segment only when the identifier ABUTS it
+        // (`Dir:N`). A gap after the `:` (a space or a newline) makes it this
+        // label's terminator, so stacked name labels — `kA: kB: { }`,
+        // `Dir:N:` newline `Dir:S: { }` — stay separate labels.
         while (peek().kind == token::Kind::kColon
-               && peekKind(1) == token::Kind::kIdentifier) {
+               && peekKind(1) == token::Kind::kIdentifier
+               && tokens.tokens[pos + 1].line == peek().line
+               && tokens.tokens[pos + 1].col == peek().col + peek().length) {
             advance();   // ':'
             segments.push_back(peek().text);
             toks.push_back(pos);

@@ -18,6 +18,46 @@ stdc import {
 
 global Settings g_settings;
 
+Primary() {
+    _() {
+        /* options for choosing primary candidates. */
+        //field_method_ = kPrimaryFieldNone;
+        //field_method_ = kPrimaryFieldFixedNumber;
+        //field_method_ = kPrimaryFieldMultiplier;
+        field_method_ = kPrimaryFieldPowerFunction;
+
+        /*
+        fixed number of primary candidates.
+        this number will be corrected based on the method by the test runner.
+        */
+        ncandidates_ = 10;
+
+        /*
+        number of primary candidates is proportional to the number of candidates.
+        round up.
+        */
+        scale_ = 1.5;
+
+        /*
+        number of primary candidates is a power function of the number of voters.
+        intuition says the number should be between the cube root (0.333)
+        and the square root (0.5) of the number of voters.
+        too few is not a representative statistical distribution of the voters.
+        too many takes too long and doesn't help.
+        might even hurt.
+        default compromise is about 0.4.
+        */
+        power_ = 0.4;
+
+        /* options for reducing the primary field. */
+        reduction_method_ = kPrimaryReductionFewestFirsts;
+        //reduction_method_ = kPrimaryReductionMostLasts;
+    }
+
+    ~() {
+    }
+}
+
 Settings() {
     _() {
         /* number of trials. */
@@ -83,21 +123,6 @@ Settings() {
         axis_weight_decay_ = 0.4;
         //axis_weight_decay_ = 1.0;
 
-        /* options for choosing candidates. */
-        candidate_method_ = kCandidatesSingleTransferableVote;
-
-        /*
-        with the single transferable vote primary...
-        we choose a number of voters to be candidates.
-        intuition says the number should be between the cube root (0.333)
-        and the square root (0.5) of the number of voters.
-        too few is not a representative statistical distribution of the voters.
-        too many takes too long and doesn't help.
-        might even hurt.
-        default compromise is about 0.4.
-        */
-        primary_power_ = 0.4;
-
         /*
         the assumption is voters are more radical than candidates.
         we select candidates at random from the voters.
@@ -117,16 +142,6 @@ Settings() {
         /* option to use a fixed seed for testing. */
         seed_choice_ = 0;
         //seed_choice_ = 1795845576090869032;
-
-        /*
-        option to use approval votes to find guthrie winner.
-        this seems like it should work well.
-        but it actually increases the opportunities for strategic voting
-        that lowers total voter satisfaction.
-        this is not recommended.
-        */
-        use_approval_votes_ = false;
-        //use_approval_votes_ = true;
 
         /*
         option to find the theoretical best candidate from the voters.
@@ -298,18 +313,21 @@ Settings() {
         println("    1.0 means we have many uncorrelated issues.");
         println("    and they are all equally important.");
         println("    which seems a bit of a stretch.");
-        candidate_name = to_string(candidate_method_);
-        println(String + "  candidate_method (enum=" + candidate_name + "): options for choosing candidates.");
-        println("    random | single_transferable_vote");
-        println(String + "  primary_power (float=" + primary_power_ + "):");
-        println("    with the single transferable vote primary...");
-        println("    we choose a number of voters to be candidates.");
+        println(String + "  primary_field_method (enum=" + field_method_name(primary_.field_method_) + "): options for choosing primary candidates.");
+        println("    none | fixed_number | multiplier | power_function");
+        println(String + "  primary_ncandidates (int=" + primary_.ncandidates_ + "): fixed number of primary candidates.");
+        println(String + "  primary_scale (float=" + primary_.scale_ + "):");
+        println("    number of primary candidates is proportional to the number of candidates.");
+        println(String + "  primary_power (float=" + primary_.power_ + "):");
+        println("    number of primary candidates is a power function of the number of voters.");
         println("    intuition says the number should be between the cube root (0.333)");
         println("    and the square root (0.5) of the number of voters.");
         println("    too few is not a representative statistical distribution of the voters.");
         println("    too many takes too long and doesn't help.");
         println("    might even hurt.");
         println("    default compromise is about 0.4.");
+        println(String + "  primary_reduction_method (enum=" + reduction_method_name(primary_.reduction_method_) + "): options for reducing the primary field.");
+        println("    fewest_firsts | most_lasts");
         println(String + "  dispersion (float=" + dispersion_ + "):");
         println("    the assumption is voters are more radical than candidates.");
         println("    we select candidates at random from the voters.");
@@ -322,7 +340,6 @@ Settings() {
         println("    with dispersion around 0.7, plurality satisfaction is 0.0 or negative.");
         println("    interesting.");
         println(String + "  seed_choice (uint64=" + seed_choice_ + "): option to use a fixed seed for testing.");
-        println(String + "  use_approval_votes (bool=" + use_approval_votes_ + "):");
         println("    option to use approval votes to find guthrie winner.");
         println("    this seems like it should work well.");
         println("    but it actually increases the opportunities for strategic voting");
@@ -350,15 +367,35 @@ Settings() {
         println(String + "  quiet (bool=" + quiet_ + "): some functions should sometimes be quiet.");
     }
 
-    String to_string(
-        CandidateSelectionMethod candidate_method
+    String field_method_name(
+        PrimaryFieldMethod field_method
     ) {
-        switch (candidate_method_) {
-            kCandidatesRandom: {
-                return "random";
+        switch (field_method) {
+            kPrimaryFieldNone: {
+                return "none";
             }
-            kCandidatesSingleTransferableVote: {
-                return "single_transferable_vote";
+            kPrimaryFieldFixedNumber: {
+                return "fixed_number";
+            }
+            kPrimaryFieldMultiplier: {
+                return "multiplier";
+            }
+            kPrimaryFieldPowerFunction: {
+                return "power_function";
+            }
+        }
+        return "<error>";
+    }
+
+    String reduction_method_name(
+        PrimaryReductionMethod reduction_method
+    ) {
+        switch (reduction_method) {
+            kPrimaryReductionFewestFirsts: {
+                return "fewest_firsts";
+            }
+            kPrimaryReductionMostLasts: {
+                return "most_lasts";
             }
         }
         return "<error>";
@@ -407,20 +444,50 @@ Settings() {
             axis_weight_decay_ = value^.to_float();
             return;
         }
-        if (option^ == "candidate_method") {
-            if (value^ == "random") {
-                candidate_method_ = kCandidatesRandom;
+        if (option^ == "primary_field_method") {
+            if (value^ == "none") {
+                primary_.field_method_ = kPrimaryFieldNone;
                 return;
             }
-            if (value^ == "single_transferable_vote") {
-                candidate_method_ = kCandidatesSingleTransferableVote;
+            if (value^ == "fixed_number") {
+                primary_.field_method_ = kPrimaryFieldFixedNumber;
+                return;
+            }
+            if (value^ == "multiplier") {
+                primary_.field_method_ = kPrimaryFieldMultiplier;
+                return;
+            }
+            if (value^ == "power_function") {
+                primary_.field_method_ = kPrimaryFieldPowerFunction;
                 return;
             }
             /* unknown value falls through to the error. */
         }
-        if (option^ == "primary_power") {
-            primary_power_ = value^.to_float();
+        if (option^ == "primary_ncandidates") {
+            primary_.ncandidates_ = value^.to_int();
+            primary_.field_method_ = kPrimaryFieldFixedNumber;
             return;
+        }
+        if (option^ == "primary_scale") {
+            primary_.scale_ = value^.to_float();
+            primary_.field_method_ = kPrimaryFieldMultiplier;
+            return;
+        }
+        if (option^ == "primary_power") {
+            primary_.power_ = value^.to_float();
+            primary_.field_method_ = kPrimaryFieldPowerFunction;
+            return;
+        }
+        if (option^ == "primary_reduction_method") {
+            if (value^ == "fewest_firsts") {
+                primary_.reduction_method_ = kPrimaryReductionFewestFirsts;
+                return;
+            }
+            if (value^ == "most_lasts") {
+                primary_.reduction_method_ = kPrimaryReductionMostLasts;
+                return;
+            }
+            /* unknown value falls through to the error. */
         }
         if (option^ == "dispersion") {
             dispersion_ = value^.to_float();
@@ -428,10 +495,6 @@ Settings() {
         }
         if (option^ == "seed_choice") {
             seed_choice_ = value^.to_uint64();
-            return;
-        }
-        if (option^ == "use_approval_votes") {
-            use_approval_votes_ = value^.to_bool();
             return;
         }
         if (option^ == "find_theoretical_best_candidate") {
@@ -497,10 +560,6 @@ Settings() {
         }
         println(String + " Dispersion       : " + dispersion_);
 
-        if (use_approval_votes_) {
-            println(String + " Note: Guthrie winner is found using approval votes instead of single vote.");
-        }
-
         if (use_median_for_satisfaction_) {
             println(String + " Note: non-standard satisfaction metric is being shown.");
             println(String + "  The best utility is estimated by the median voter.");
@@ -509,9 +568,11 @@ Settings() {
         }
 
         println("  - - - - - - - - - - - - - - - - - - - - - - - -");
-        println(String + " candidate_method                : " + to_string(candidate_method_));
-        println(String + " primary_power                   : " + primary_power_);
-        println(String + " use_approval_votes              : " + use_approval_votes_);
+        println(String + " primary_field_method            : " + field_method_name(primary_.field_method_));
+        println(String + " primary_ncandidates             : " + primary_.ncandidates_);
+        println(String + " primary_scale                   : " + primary_.scale_);
+        println(String + " primary_power                   : " + primary_.power_);
+        println(String + " primary_reduction_method        : " + reduction_method_name(primary_.reduction_method_));
         println(String + " find_theoretical_best_candidate : " + find_theoretical_best_candidate_);
         println(String + " use_median_for_satisfaction     : " + use_median_for_satisfaction_);
         println(String + " show_electorate_distribution    : " + show_electorate_distribution_);

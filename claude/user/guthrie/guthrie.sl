@@ -32,7 +32,8 @@ ElectoralMethod : GuthrieMethod() {
     ) {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
-        int total_support = g_runner.total_support_;
+        bloc_map = ^g_runner.bloc_map_;
+        nvoters = g_settings.nvoters_;
 
         /* initialize the number of wins. */
         Vector<int> wins;
@@ -41,20 +42,36 @@ ElectoralMethod : GuthrieMethod() {
             wins[i] = 0;
         }
 
+        /* clear support. */
+        Vector<int> candidate_support;
+        candidate_support.resize(ncandidates);
+        for (p^ : candidate_support) {
+            p^ = 0;
+        }
+
+        /*
+        for each voter bloc...
+        give the support to that candidate.
+        */
+        for (it : bloc_map^) {
+            which = it^.rankings_[0];
+            candidate_support[which] += it^.bloc_.size_;
+        }
+
         /* for every pair of candidates. */
         for (a : 0..ncandidates) {
             for (b : (a+1)..ncandidates) {
                 /* count the votes. */
                 avotes = 0;
                 bvotes = 0;
-                for (candidate : candidates^) {
-                    for (which : candidate^.rankings_) {
+                for (c : 0..ncandidates) {
+                    for (which : candidates^[c].rankings_) {
                         if (which == a) {
-                            avotes += candidate^.support_;
+                            avotes += candidate_support[c];
                             break;
                         }
                         if (which == b) {
-                            bvotes += candidate^.support_;
+                            bvotes += candidate_support[c];
                             break;
                         }
                     }
@@ -113,13 +130,14 @@ ElectoralMethod : GuthrieMethod() {
             }
 
             /* sum support and anti-support. */
-            for (candidate : candidates^) {
+            for (c : 0..ncandidates) {
+                candidate = ^candidates^[c];
                 /* search forwards. */
                 for (i : 0..ncandidates) {
                     which = candidate^.rankings_[i];
                     bit = (uint64=1) << which;
                     if (elligible & bit) {
-                        support[which] += candidate^.support_;
+                        support[which] += candidate_support[c];
                         break;
                     }
                 }
@@ -128,7 +146,7 @@ ElectoralMethod : GuthrieMethod() {
                     which = candidate^.rankings_[i];
                     bit = (uint64=1) << which;
                     if (elligible & bit) {
-                        anti_support[which] += candidate^.support_;
+                        anti_support[which] += candidate_support[c];
                         break;
                     }
                 }
@@ -137,7 +155,7 @@ ElectoralMethod : GuthrieMethod() {
             /* find a candidate with majority support. */
             for (i : smithset) {
                 votes = support[i];
-                if (2*votes > total_support) {
+                if (2*votes > nvoters) {
                     smithset.resize(1);
                     smithset[0] = i;
                     break elimination_loop;

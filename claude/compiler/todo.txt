@@ -122,6 +122,10 @@ BUGS
 
 UNBLOCKED FEATURES
 
+  * revisit the decision about qualifiers on names. `:` is both the qualifier and the
+    case-label terminator; stacked switch labels are told apart by whitespace today (a
+    `:` joins the next name only when the name abuts it, so `Dir: N:` is two labels).
+
   * the conversion shorthand doesn't work at file scope: `g int = 3.5;` says
     "Expected function name." canon says it applies to all lvalues.
 

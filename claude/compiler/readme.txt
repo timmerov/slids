@@ -2469,7 +2469,11 @@ STAGE FILES (.h / .cpp pairs)
             `case_label_` flag so a qualified enum-member label (`Dir:N:`)
             resolves its trailing `:` as the terminator, not a qualifier
             (parseQualifiedNameCaseLabel scans the maximal `:`-chain; the body is
-            always `{`-led so a single qualified label needs no rewind). A token
+            always `{`-led so a single qualified label needs no rewind). Inside a
+            label a `:` joins the next name only when that name ABUTS it (same
+            line, no gap); a space or newline after the `:` terminates the
+            label, so stacked name labels (`kA:` newline `kB: { }`,
+            `Dir:E: Dir:W: { }`) stay separate. A token
             after a label's `:` that cannot begin another label and is not `{`
             reports "Expected '{' to open the clause body." A loop carries an
             optional `:label` (parseOptionalLabel)

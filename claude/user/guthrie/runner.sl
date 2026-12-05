@@ -358,7 +358,6 @@ TestRunner() {
             use_median_satisfaction(actual_);
             accumulated_.best_ += actual_.best_;
             accumulated_.average_ += actual_.average_;
-            vote();
             find_winners();
             save_correlations();
             show_satisfaction();
@@ -394,6 +393,28 @@ TestRunner() {
             if (g_settings.naxes_ != 1) {
                 println(String + "Warning: Uniform electorate requires number of issue axes (" + g_settings.naxes_ + ") to be 1, overriding.");
                 g_settings.naxes_ = 1;
+            }
+        }
+
+        switch (g_settings.primary_.reduction_method_) {
+            kPrimaryReductionFewestFirsts:
+            kPrimaryReductionMostLasts: { }
+            default: {
+                println(String + "Error: unknown primary reduction method ("
+                    + g_settings.primary_.reduction_method_ + "). Using fewest firsts.");
+                g_settings.primary_.reduction_method_ = kPrimaryReductionFewestFirsts;
+            }
+        }
+
+        switch (g_settings.primary_.field_method_) {
+            kPrimaryFieldNone:
+            kPrimaryFieldFixedNumber:
+            kPrimaryFieldMultiplier:
+            kPrimaryFieldPowerFunction: { }
+            default: {
+                println(String + "Error: unknown primary field method ("
+                    + g_settings.primary_.field_method_ + "). No primary.");
+                g_settings.primary_.field_method_ = kPrimaryFieldNone;
             }
         }
     }
@@ -503,7 +524,7 @@ TestRunner() {
         disperse_candidates();
         /* sort them. */
         quicksort(candidates_);
-        single_transferable_vote_primary();
+        reduce_primary_candidates();
         name_candidates();
         if (g_settings.show_voter_blocs_) {
             show_bloc_map();
@@ -515,15 +536,27 @@ TestRunner() {
     void pick_candidates_from_electorate() {
         /* choose the number of candidates based on the specified method. */
         int n = g_settings.ncandidates_;
-        if (g_settings.candidate_method_ == kCandidatesSingleTransferableVote) {
-            /* use the cube root of the numbe of voters. */
-            float64 cube_root = math:pow((float64=g_settings.nvoters_), g_settings.primary_power_);
-            n int = math:round(cube_root);
-
-            /* maybe increase it. */
-            n = math:max(n, g_settings.ncandidates_);
+        switch (g_settings.primary_.field_method_) {
+            kPrimaryFieldNone: {
+                //n = g_settings.ncandidates_;
+            }
+            kPrimaryFieldFixedNumber: {
+                n = g_settings.primary_.ncandidates_;
+            }
+            kPrimaryFieldMultiplier: {
+                n int = math:ceil(n * g_settings.primary_.scale_);
+            }
+            kPrimaryFieldPowerFunction: {
+                nvoters float64 = g_settings.nvoters_;
+                pow = math:pow(nvoters, g_settings.primary_.power_);
+                n int = math:round(pow);
+            }
         }
 
+        /* maybe increase it. */
+        n = math:max(n, g_settings.ncandidates_);
+
+        /* alert there is a primary. */
         if (n > g_settings.ncandidates_) {
             println(String + "Reducing the number of candidates from "
                 + n + " to " + g_settings.ncandidates_ + ".");
@@ -602,12 +635,18 @@ TestRunner() {
         }
     }
 
-    void single_transferable_vote_primary() {
+    void reduce_primary_candidates() {
         /*
         creating blocs is expensive.
         reducing blocks is cheaper.
         */
         create_blocs();
+
+        /* sanity check. */
+
+        /* per candidate support. */
+        n int = candidates_.size();
+        Vector<int> support;
 
         /*
         reduce the number of candidates.
@@ -619,22 +658,78 @@ TestRunner() {
             if (n <= g_settings.ncandidates_) {
                 break;
             }
-            vote();
-            int worst = 0;
-            int worst_support = 0x7FFFFFFF;
-            for (i : 0..n) {
-                candidate = ^candidates_[i];
-                if (candidate^.support_ < worst_support) {
-                    worst = i;
-                    worst_support = candidate^.support_;
+
+            /* clear support */
+            support.resize(n);
+            for (p^ : support) {
+                p^ = 0;
+            }
+
+            int loser = -1;
+            switch (g_settings.primary_.reduction_method_) {
+                kPrimaryReductionFewestFirsts: {
+                    loser = find_primary_loser_irv(support);
+                }
+                kPrimaryReductionMostLasts: {
+                    loser = find_primary_loser_coombs(support);
                 }
             }
-            candidates_.remove(worst);
-            reduce_blocs(worst);
+
+            /* remove the loser. */
+            candidates_.remove(loser);
+            reduce_blocs(loser);
         }
 
         /* repeat for correct approvals. sigh. */
         create_blocs();
+    }
+
+    int find_primary_loser_irv(
+        Vector<int>^ support
+    ) {
+        /* sum first place votes. */
+        for (it : bloc_map_) {
+            which = it^.rankings_[0];
+            support^[which] += it^.bloc_.size_;
+        }
+
+        /* find the loser. */
+        int loser = 0;
+        int loser_support = 0x7FFFFFFF;
+        n int = support^.size();
+        for (i : 0..n) {
+            s = support^[i];
+            if (s < loser_support) {
+                loser = i;
+                loser_support = s;
+            }
+        }
+
+        return loser;
+    }
+
+    int find_primary_loser_coombs(
+        Vector<int>^ support
+    ) {
+        /* sum first place votes. */
+        for (it : bloc_map_) {
+            which = it^.rankings_[0];
+            support^[which] += it^.bloc_.size_;
+        }
+
+        /* find the loser. */
+        int loser = 0;
+        int loser_support = -1;
+        n int = support^.size();
+        for (i : 0..n) {
+            s = support^[i];
+            if (s >= loser_support) {
+                loser = i;
+                loser_support = s;
+            }
+        }
+
+        return loser;
     }
 
     void name_candidates() {
@@ -874,15 +969,6 @@ TestRunner() {
                 }
             }
         }
-
-        /* save the total support for find winner. */
-        if (g_settings.use_approval_votes_ == false) {
-            /* voters vote for a single candidate. */
-            total_support_ = g_settings.nvoters_;
-        } else {
-            /* voters may approve multiple candidates. */
-            total_support_ = total_support;
-        }
     }
 
     /*
@@ -980,34 +1066,6 @@ TestRunner() {
                 ss += String + " " + it^.bloc_.approvals_[i];
             }
             println(ss);
-        }
-    }
-
-    void vote() {
-        /*
-        clear support.
-        we may vote multiple times.
-        */
-        for (candidate : candidates_) {
-            candidate^.support_ = 0;
-        }
-
-        /*
-        for each voter bloc...
-        give the support to that candidate.
-        */
-        for (it : bloc_map_) {
-            if (g_settings.use_approval_votes_ == false) {
-                /* voters vote for a single candidate. */
-                which = it^.rankings_[0];
-                candidates_[which].support_ += it^.bloc_.size_;
-            } else {
-                /* voters may approve multiple candidates. */
-                for (i : 0..g_settings.ncandidates_) {
-                    which = it^.rankings_[i];
-                    candidates_[which].support_ += it^.bloc_.approvals_[i];
-                }
-            }
         }
     }
 
@@ -1187,7 +1245,6 @@ TestRunner() {
                 /* re-vote. */
                 rank_candidates(g_settings.quiet_);
                 create_blocs();
-                vote();
                 guthrie_.ElectoralMethod:find_winner();
 
                 /* check by name, not index. */

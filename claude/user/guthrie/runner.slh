@@ -102,7 +102,6 @@ TestRunner(
     Electorate electorate_,
     Candidates candidates_,
     BlocMap bloc_map_,
-    int total_support_ = 0,
 
     /* results from the trial. */
     SatisfactionMetrics theoretical_,
