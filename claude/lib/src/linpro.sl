@@ -165,6 +165,14 @@ LP(
             x.denom_ = numer_;
             return x;
         }
+        Rational fractional_part() {
+            n = numer_ % denom_;
+            if (n < 0) {
+                n += denom_;
+            }
+            Rational x = n;
+            return x;
+        }
         void reduce(int64 n, int64 d) {
             if (d != 1) {
                 /* find gcd. */
@@ -278,6 +286,16 @@ LP(
         op-=(int rhs) {
             self += - rhs;
         }
+        op+=(Rational^ rhs) {
+            if (relation_ == kErr) {
+                constant_ += rhs^;
+            } else {
+                constant_ -= rhs^;
+            }
+        }
+        op-=(Rational^ rhs) {
+            self += - rhs^;
+        }
         op=(Var^ rhs) {
             reset();
             self += rhs;
@@ -367,6 +385,28 @@ LP(
             }
             for (term : terms_) {
                 term^.coeff_ /= rhs;
+            }
+        }
+        op*=(Rational^ rhs) {
+            if (relation_ != kErr) {
+                println("**Error** expression multiplication term contains a comparison.");
+            }
+            if (constant_.numer_ != 0) {
+                println("**Error** expression multiplication term contains a non-zero constant.");
+            }
+            for (term : terms_) {
+                term^.coeff_ *= rhs^;
+            }
+        }
+        op/=(Rational^ rhs) {
+            if (relation_ != kErr) {
+                println("**Error** expression division term contains a comparison.");
+            }
+            if (constant_.numer_ != 0) {
+                println("**Error** expression division term contains a non-zero constant.");
+            }
+            for (term : terms_) {
+                term^.coeff_ /= rhs^;
             }
         }
     }
@@ -806,7 +846,40 @@ LP(
         }
 
         /* try the two branches. */
-        solve_branches(stop_value, threshold);
+        solve_cut_and_branch(stop_value, threshold);
+    }
+
+    void solve_cut_and_branch(
+        int stop_value,
+        int prune_value
+    ) {
+        solve_cuts();
+        if (solved_) {
+            return;
+        }
+        solve_branches(stop_value, prune_value);
+    }
+
+    void solve_cuts() {
+        solved_ = false;
+
+        /* find a fractional user variable. */
+        frac_row_idx = find_most_fractional_row();
+        if (frac_row_idx < 0) {
+            solved_ = true;
+            return;
+        }
+
+        /* insert a single gomory cut and re-solve. */
+        frac_row = ^rows_[frac_row_idx];
+        Expr expr;
+        for (term : frac_row^.terms_) {
+            var = Expr + Var(term^.var_idx_);
+            expr += Expr + var * term^.coeff_.fractional_part();
+        }
+        row = expr + gte + frac_row^.constant_.fractional_part();
+        add_row(row);
+        solve();
     }
 
     void solve_branches(
@@ -936,7 +1009,7 @@ LP(
                 z = (int= math:ceil(z_ceil) );
                 if (prune_value < 0 || z < prune_value) {
 
-                    lp_ceil.solve_branches(stop_value, prune_value);
+                    lp_ceil.solve_cut_and_branch(stop_value, prune_value);
                     //println("ceil solve integral:");
                     //lp_ceil.print();
 
@@ -967,7 +1040,7 @@ LP(
                 z = (int= math:ceil(z_floor) );
                 if (prune_value < 0 || z < prune_value) {
 
-                    lp_floor.solve_branches(stop_value, prune_value);
+                    lp_floor.solve_cut_and_branch(stop_value, prune_value);
                     //println("floor solve integral:");
                     //lp_floor.print();
 
