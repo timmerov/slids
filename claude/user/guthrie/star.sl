@@ -7,6 +7,7 @@ star electoral method.
 */
 
 import slids.algorithm;
+import slids.dump;
 import slids.string;
 import slids.math;
 import slids.vector;
@@ -187,6 +188,7 @@ ElectoralMethod : StarMethod() {
             if (a == winner_) {
                 continue;
             }
+            dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -208,6 +210,12 @@ ElectoralMethod : StarMethod() {
                     continue;
                 }
 
+                bool be_verbose() {
+                    return (a == 1 && b == 2);
+                    //return false;
+                }
+                dump(#b);
+
                 /*
                 get raw votes for A and B.
                 we sometimes add votes to A.
@@ -225,6 +233,10 @@ ElectoralMethod : StarMethod() {
                     } else if (bscore > ascore) {
                         bvotes += it^.bloc_.size_;
                     }
+                }
+                if (be_verbose()) {
+                    dump(#avotes);
+                    dump(#bvotes);
                 }
 
                 /* reset things. */
@@ -344,12 +356,17 @@ ElectoralMethod : StarMethod() {
                 }
 
                 /* find a solution. */
+                if (be_verbose()) { println(##line); }
                 lp.solve();
+                if (be_verbose()) { println(##line); }
+                lp.verbose_ = (be_verbose());
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);
                 } else {
                     lp.solve_integral(min_minions);
                 }
+                if (be_verbose()) { println(##line); }
+                lp.verbose_ = false;
 
                 /* every solution is better. save it. */
                 if (lp.solved_) {

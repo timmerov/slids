@@ -74,6 +74,7 @@ R1 = S - X1 - X2 - X3 >= 0
 */
 
 import slids.algorithm;
+import slids.dump;
 import slids.linpro;
 import slids.math;
 import slids.string;
@@ -85,7 +86,8 @@ LP(
     int nuser_vars_,
     VarList vars_,
     Columns cols_,
-    Rows rows_
+    Rows rows_,
+    int depth_
 ) {
     _() {
         init();
@@ -179,8 +181,22 @@ LP(
                 n /= a;
                 d /= a;
             }
-            numer_ = (int=n);
-            denom_ = (int=d);
+
+            /*
+            ==tsc==
+            we don't seem to be overflowing rational math.
+            */
+            /*
+            const int64 max_int31 = (int64=1) << 31;
+            if (numer_ >= max_int31
+            ||  numer_ <= -max_int31
+            ||  denom_ >= max_int31) {
+                println("Error: Rational overflow.");
+            }
+            */
+
+            numer_ int = n;
+            denom_ int = d;
         }
     }
 
@@ -362,6 +378,7 @@ LP(
         vars_.clear();
         cols_.clear();
         rows_.clear();
+        depth_ = 0;
         init();
     }
 
@@ -579,8 +596,8 @@ LP(
     void add_row(
         Expr^ expr
     ) {
-        nrows int = rows_.size();
-        name = String + "R" + nrows;
+        nvars int = vars_.size();
+        name = String + "R" + nvars;
         row_var = add_var(name, false, false);
         add_row(row_var, expr);
     }
@@ -645,8 +662,12 @@ LP(
     /* find a solution. */
     void solve() {
 
+        simplify();
+
         solved_ = false;
         nrows int = rows_.size();
+
+        z0 = rows_[0].constant_;
 
         for (iter = 0) () {++iter;} {
             //println(String + "iteration " + iter);
@@ -749,6 +770,22 @@ LP(
             //print();
         } :iter_loop;
 
+        z1 = rows_[0].constant_;
+        if (z1.numer_ < 0) {
+            println(String + "Error: z1 = " + z1.numer_ + "/" + z1.denom_);
+            return;
+        }
+
+        n0 int64 = z0.numer_;
+        n1 int64 = z1.numer_;
+        n0 *= z1.denom_;
+        n1 *= z0.denom_;
+        if (n1 < n0) {
+            println(String + "Error: z1 = " + z1.numer_ + "/" + z1.denom_
+                + " is less than z0 = " + z0.numer_ + "/" + z0.denom_);
+            return;
+        }
+
         solved_ = true;
     }
 
@@ -797,6 +834,12 @@ LP(
         konst_floor int = math:floor(frac_konst);
         konst_ceil int = math:ceil(frac_konst);
 
+        if (verbose_) {
+            dump(#vars_[frac_row^.owner_].name_);
+            dump(#depth_);
+            print();
+        }
+
         /*
         add a row to a copy of the matrix.
         var >= ceil(value)
@@ -804,6 +847,7 @@ LP(
         with the constant being the remainder.
         */
         lp_ceil = self;
+        ++lp_ceil.depth_;
         lp_ceil.add_row(Expr + lte);
         added_row = ^lp_ceil.rows_[nrows];
         added_row^.constant_ = frac_row^.constant_ - konst_ceil;
@@ -819,6 +863,12 @@ LP(
         lp_ceil.solve();
         //println("ceil solve:");
         //lp_ceil.print();
+        if (verbose_ && lp_ceil.solved_) {
+            dump(#lp_ceil.depth_);
+            z = lp_ceil.rows_[0].constant_;
+            dump(#z.numer_);
+            dump(#z.denom_);
+        }
 
         /*
         add a row to a copy of the matrix.
@@ -841,8 +891,15 @@ LP(
         //lp_floor.print();
 
         lp_floor.solve();
+        ++lp_floor.depth_;
         //println("floor solve:");
         //lp_floor.print();
+        if (verbose_ && lp_ceil.solved_) {
+            dump(#lp_floor.depth_);
+            z = lp_floor.rows_[0].constant_;
+            dump(#z.numer_);
+            dump(#z.denom_);
+        }
 
         /* decide which to check first: ceil or floor. */
         check_ceil = false;
@@ -1063,6 +1120,40 @@ LP(
             }
         }
         return max_row;
+    }
+
+    void simplify() {
+        /*
+        remove non-user rows where the constant and all term coefficients are positive.
+        */
+        nrows int = rows_.size();
+
+        /* count backwards. skip z row. */
+        for (i : (nrows-1)..>=1 -1) {
+
+            /* owner must not be a user variable. */
+            row = ^rows_[i];
+            owner = row^.owner_;
+            var = ^vars_[owner];
+            if (var^.user_) {
+                continue;
+            }
+
+            /* constant must be positive. */
+            if (row^.constant_.numer_ < 0) {
+                continue;
+            }
+
+            /* all terms must be positive. */
+            for (term : row^.terms_) {
+                if (term^.coeff_.numer_ < 0) {
+                    continue row_loop;
+                }
+            }
+
+            /* remove it. */
+            rows_.remove(i);
+        } :row_loop;
     }
 
     int get_minimum() {
