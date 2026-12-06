@@ -6,27 +6,6 @@ what test coverage gaps remain ?
 update readme*.txt, plan*.txt, and memories.
 remove landed items from todo.txt. update stale entries.
 
-star strategy seems to hang.
-seeds: 7175
-
-seed 47847 is looking for a solution for 41.
-it takes 25s to exhaustively search the entire tree.
-there is no solution.
-a later AB solution is 3.
-
-claude says add gomory cuts.
-find the most fractional row.
-create new row by dropping the integer parts of the constant and coefficients.
-make the new constant negative.
-all the other constants are positive.
-gomory cuts with the first row owner will never cycle.
-but could run a long long time.
-might want to do more than one cut.
-there's no consensus about best practice.
-multiple cuts can be done at once.
-the idea is to force progress using a metric that changes.
-Z fails because values can be shifted around without changing it.
-
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.
   add template function type filtering to template classes.
