@@ -190,6 +190,13 @@ LP(
                 return;
             }
 
+            /*
+            verbose = (n > 16_000_000 || d > 16_000_000);
+            if (verbose) {
+                println(String + ##line + " n/d=" + n + "/" + d);
+            }
+            */
+
             /* save the sign. */
             s = n;
             if (n < 0) {
@@ -197,17 +204,16 @@ LP(
             }
 
             if (d > 1) {
-                /* find gcd. */
-                a = n;
-                b = d;
-                while (b) {
-                    r = a % b;
-                    a = b;
-                    b = r;
-                }
+                a = find_gcd(n, d);
                 n /= a;
                 d /= a;
             }
+
+            /*
+            if (verbose) {
+                println(String + ##line + " n/d=" + n + "/" + d);
+            }
+            */
 
             /* gomory cuts cause overflow. */
             const int64 kMax = (int64=1) << 24;
@@ -234,12 +240,20 @@ LP(
                     }
                 }
                 reduce(n, d);
+                n = numer_;
+                d = denom_;
             }
 
             /* restore the sign. */
             if (s < 0) {
                 n = - n;
             }
+
+            /*
+            if (verbose) {
+                println(String + ##line + " n/d=" + n + "/" + d);
+            }
+            */
 
             numer_ int = n;
             denom_ int = d;
@@ -891,6 +905,9 @@ LP(
         int stop_value,
         int prune_value
     ) {
+        if (solved_ == false) {
+            return;
+        }
         solve_cuts();
         if (solved_ == false) {
             return;
@@ -899,24 +916,119 @@ LP(
     }
 
     void solve_cuts() {
-        solved_ = false;
+        if (solved_ == false) {
+            return;
+        }
 
         /* find a fractional user variable. */
         frac_row_idx = find_most_fractional_row();
         if (frac_row_idx < 0) {
-            solved_ = true;
             return;
         }
+
+        println("gomory");
 
         /* insert a single gomory cut and re-solve. */
         frac_row = ^rows_[frac_row_idx];
         Expr expr;
         for (term : frac_row^.terms_) {
+            if (term^.coeff_.numer_ == 0) {
+                continue;
+            }
+
             var = Expr + Var(term^.var_idx_);
             coeff = - term^.coeff_;
-            expr += Expr + var * coeff.fractional_part();
+            frac = coeff.fractional_part();
+            if (frac.numer_ == 0) {
+                continue;
+            }
+
+            /*
+            gomory cuts make coefficients explode.
+            pick an arbitrary limit.
+            and don't cut if the denominator is too big.
+            */
+            const int kArbitraryLimit = 1 << 12;
+            if (frac.denom_ >= kArbitraryLimit) {
+                /* no cut. bail leaving lp as was. */
+                return;
+            }
+
+            println(String + "  n/d=" + frac.numer_ + "/" + frac.denom_);
+
+            expr += Expr + var * frac;
         }
-        row = expr + gte + frac_row^.constant_.fractional_part();
+        if (expr.terms_.size() == 0) {
+            return;
+        }
+
+        /* integer-ize the row. */
+        done = false;
+        while (done == false) {
+            done = true;
+            for (term : expr.terms_) {
+                d = term^.coeff_.denom_;
+                if (d == 1) {
+                    continue;
+                }
+                expr.constant_ *= d;
+                for (t : expr.terms_) {
+                    term^.coeff_ *= d;
+                }
+                done = false;
+            }
+        }
+
+        /* find the gcd of all terms. */
+        gcd = -1;
+        for (term : expr.terms_) {
+            n = term^.coeff_.numer_;
+            if (n < 0) {
+                n = - n;
+            }
+            if (gcd < 0) {
+                gcd int = n;
+            } else {
+                gcd int = find_gcd(gcd, n);
+            }
+            if (gcd == 1) {
+                break;
+            }
+        }
+
+        rhs = frac_row^.constant_.fractional_part();
+
+        /* divide out the gcd. */
+        if (gcd > 1) {
+            for (term : expr.terms_) {
+                term^.coeff_.numer_ /= gcd;
+                println(String + "  n/d=" + term^.coeff_.numer_ + "/" + term^.coeff_.denom_);
+            }
+
+            Rational x;
+            x.numer_ = 1;
+            x.denom_ = gcd;
+            rhs *= x;
+
+            /* round up the constant. */
+            d = rhs.denom_;
+            if (d > 1) {
+                n = rhs.numer_;
+                s = n;
+                if (n < 0) {
+                    n = - n;
+                }
+                n = (n + d-1) / d;
+                if (s < 0) {
+                    n = - n;
+                }
+                rhs = n;
+            }
+
+            println(String + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
+        }
+
+        row = expr + gte + rhs;
         add_row(row);
         solve();
     }
@@ -925,6 +1037,9 @@ LP(
         int stop_value,
         int prune_value
     ) {
+        if (solved_ == false) {
+            return;
+        }
         solved_ = false;
 
         /* locals. */
@@ -1298,6 +1413,21 @@ LP(
 }
 
 } /*slids*/
+
+/* find gcd. */
+int64 find_gcd(int64 n, int64 d) {
+    a = n;
+    b = d;
+    while (b) {
+        r = a % b;
+        a = b;
+        b = r;
+    }
+    if (a < 0) {
+        a = -a;
+    }
+    return a;
+}
 
 /*
 some development notes:
