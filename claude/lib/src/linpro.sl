@@ -161,8 +161,16 @@ LP(
         }
         Rational reciprocal() {
             Rational x;
-            x.numer_ = denom_;
-            x.denom_ = numer_;
+            if (numer_ == 0) {
+                x.numer_ = 0;
+                x.denom_ = 1;
+            } else if (numer_ > 0) {
+                x.numer_ = denom_;
+                x.denom_ = numer_;
+            } else {
+                x.numer_ = - denom_;
+                x.denom_ = - numer_;
+            }
             return x;
         }
         Rational fractional_part() {
@@ -170,11 +178,25 @@ LP(
             if (n < 0) {
                 n += denom_;
             }
-            Rational x = n;
+            Rational x;
+            x.numer_ = n;
+            x.denom_ = denom_;
             return x;
         }
         void reduce(int64 n, int64 d) {
-            if (d != 1) {
+            if (n == 0 || d == 1) {
+                numer_ int = n;
+                denom_ int = d;
+                return;
+            }
+
+            /* save the sign. */
+            s = n;
+            if (n < 0) {
+                n = - n;
+            }
+
+            if (d > 1) {
                 /* find gcd. */
                 a = n;
                 b = d;
@@ -183,25 +205,41 @@ LP(
                     a = b;
                     b = r;
                 }
-                if (a < 0) {
-                    a = - a;
-                }
                 n /= a;
                 d /= a;
             }
 
-            /*
-            ==tsc==
-            we don't seem to be overflowing rational math.
-            */
-            /*
-            const int64 max_int31 = (int64=1) << 31;
-            if (numer_ >= max_int31
-            ||  numer_ <= -max_int31
-            ||  denom_ >= max_int31) {
-                println("Error: Rational overflow.");
+            /* gomory cuts cause overflow. */
+            const int64 kMax = (int64=1) << 24;
+            if (n > kMax || d > kMax) {
+                r float64 = n;
+                r /= d;
+                if (r >= 1.0) {
+                    d int64 = math:floor(kMax / r);
+                    if (d == 0) {
+                        d = 1;
+                    }
+                    n int64 = math:round(d * r);
+                    if (n > kMax) {
+                        n = kMax;
+                    }
+                } else {
+                    n int64 = math:floor(kMax * r);
+                    if (n == 0) {
+                        n = 1;
+                    }
+                    d int64 = math:round(n / r);
+                    if (d > kMax) {
+                        d = kMax;
+                    }
+                }
+                reduce(n, d);
             }
-            */
+
+            /* restore the sign. */
+            if (s < 0) {
+                n = - n;
+            }
 
             numer_ int = n;
             denom_ int = d;
@@ -854,7 +892,7 @@ LP(
         int prune_value
     ) {
         solve_cuts();
-        if (solved_) {
+        if (solved_ == false) {
             return;
         }
         solve_branches(stop_value, prune_value);
@@ -875,7 +913,8 @@ LP(
         Expr expr;
         for (term : frac_row^.terms_) {
             var = Expr + Var(term^.var_idx_);
-            expr += Expr + var * term^.coeff_.fractional_part();
+            coeff = - term^.coeff_;
+            expr += Expr + var * coeff.fractional_part();
         }
         row = expr + gte + frac_row^.constant_.fractional_part();
         add_row(row);
@@ -951,6 +990,7 @@ LP(
         with the constant being the remainder.
         */
         lp_floor = self;
+        ++lp_floor.depth_;
         lp_floor.add_row(Expr + lte);
         added_row = ^lp_floor.rows_[nrows];
         added_row^.constant_ = - frac_row^.constant_ + konst_floor;
@@ -964,10 +1004,9 @@ LP(
         //lp_floor.print();
 
         lp_floor.solve();
-        ++lp_floor.depth_;
         //println("floor solve:");
         //lp_floor.print();
-        if (verbose_ && lp_ceil.solved_) {
+        if (verbose_ && lp_floor.solved_) {
             dump(#lp_floor.depth_);
             z = lp_floor.rows_[0].constant_;
             dump(#z.numer_);
