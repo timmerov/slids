@@ -936,7 +936,6 @@ LP(
                 continue;
             }
 
-            var = Expr + Var(term^.var_idx_);
             coeff = - term^.coeff_;
             frac = coeff.fractional_part();
             if (frac.numer_ == 0) {
@@ -954,15 +953,19 @@ LP(
                 return;
             }
 
-            println(String + "  n/d=" + frac.numer_ + "/" + frac.denom_);
+            println(String + ##line + "  n/d=" + frac.numer_ + "/" + frac.denom_);
 
-            expr += Expr + var * frac;
+            var = Expr + Var(term^.var_idx_);
+            expr += var * frac;
         }
         if (expr.terms_.size() == 0) {
             return;
         }
 
         /* integer-ize the row. */
+        rhs = frac_row^.constant_.fractional_part();
+        println(String + ##line + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
+
         done = false;
         while (done == false) {
             done = true;
@@ -971,9 +974,9 @@ LP(
                 if (d == 1) {
                     continue;
                 }
-                expr.constant_ *= d;
+                rhs *= d;
                 for (t : expr.terms_) {
-                    term^.coeff_ *= d;
+                    t^.coeff_ *= d;
                 }
                 done = false;
             }
@@ -987,7 +990,7 @@ LP(
                 n = - n;
             }
             if (gcd < 0) {
-                gcd int = n;
+                gcd = n;
             } else {
                 gcd int = find_gcd(gcd, n);
             }
@@ -996,37 +999,35 @@ LP(
             }
         }
 
-        rhs = frac_row^.constant_.fractional_part();
-
         /* divide out the gcd. */
         if (gcd > 1) {
             for (term : expr.terms_) {
                 term^.coeff_.numer_ /= gcd;
-                println(String + "  n/d=" + term^.coeff_.numer_ + "/" + term^.coeff_.denom_);
+                println(String + ##line + "  n/d=" + term^.coeff_.numer_ + "/" + term^.coeff_.denom_);
             }
 
             Rational x;
             x.numer_ = 1;
             x.denom_ = gcd;
             rhs *= x;
-
-            /* round up the constant. */
-            d = rhs.denom_;
-            if (d > 1) {
-                n = rhs.numer_;
-                s = n;
-                if (n < 0) {
-                    n = - n;
-                }
-                n = (n + d-1) / d;
-                if (s < 0) {
-                    n = - n;
-                }
-                rhs = n;
-            }
-
-            println(String + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
         }
+
+        /* round up the constant. */
+        d = rhs.denom_;
+        if (d > 1) {
+            n = rhs.numer_;
+            s = n;
+            if (n < 0) {
+                n = - n;
+            }
+            n = (n + d-1) / d;
+            if (s < 0) {
+                n = - n;
+            }
+            rhs = n;
+        }
+
+        println(String + ##line + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
 
         row = expr + gte + rhs;
         add_row(row);
