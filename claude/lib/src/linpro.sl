@@ -146,11 +146,19 @@ LP(
             self += - rhs^;
         }
         op*=(Rational^ rhs) {
-            n int64 = numer_;
-            d int64 = denom_;
-            n *= rhs^.numer_;
-            d *= rhs^.denom_;
-            reduce(n, d);
+            n1 int64 = numer_;
+            d1 int64 = denom_;
+            n2 int64 = rhs^.numer_;
+            d2 int64 = rhs^.denom_;
+            gcd = find_gcd(n1, d2);
+            n1 /= gcd;
+            d2 /= gcd;
+            gcd = find_gcd(n2, d1);
+            n2 /= gcd;
+            d1 /= gcd;
+            n1 *= n2;
+            d1 *= d2;
+            reduce(n1, d1);
         }
         op/=(Rational^ rhs) {
             self *= rhs^.reciprocal();
