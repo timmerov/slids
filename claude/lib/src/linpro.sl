@@ -186,7 +186,7 @@ LP(
         void reduce(int64 n, int64 d) {
             if (n == 0 || d == 1) {
                 numer_ int = n;
-                denom_ int = d;
+                denom_ = 1;
                 return;
             }
 
@@ -908,7 +908,8 @@ LP(
         if (solved_ == false) {
             return;
         }
-        solve_cuts();
+        /* ==tsc== disable cuts. */
+        //solve_cuts();
         if (solved_ == false) {
             return;
         }
@@ -1063,8 +1064,11 @@ LP(
         konst_ceil int = math:ceil(frac_konst);
 
         if (verbose_) {
-            dump(#vars_[frac_row^.owner_].name_);
+            println(##line);
+            dump(#stop_value);
+            dump(#prune_value);
             dump(#depth_);
+            dump(#vars_[frac_row^.owner_].name_);
             print();
         }
 
@@ -1092,6 +1096,7 @@ LP(
         //println("ceil solve:");
         //lp_ceil.print();
         if (verbose_ && lp_ceil.solved_) {
+            println(##line);
             dump(#lp_ceil.depth_);
             z = lp_ceil.rows_[0].constant_;
             dump(#z.numer_);
@@ -1123,6 +1128,7 @@ LP(
         //println("floor solve:");
         //lp_floor.print();
         if (verbose_ && lp_floor.solved_) {
+            println(##line);
             dump(#lp_floor.depth_);
             z = lp_floor.rows_[0].constant_;
             dump(#z.numer_);
@@ -1335,6 +1341,7 @@ LP(
                 if (pass == 0 && var^.is_costly_ == false) {
                     continue;
                 }
+                /* find the fraction closest to 0.5. */
                 konst = row^.constant_.fvalue();
                 fraction = konst - math:floor(konst);
                 fraction = math:min(fraction, 1.0 - fraction);
