@@ -85,7 +85,6 @@ slids {
 LP(
     int nuser_vars_,
     VarList vars_,
-    Columns cols_,
     Rows rows_,
     int depth_
 ) {
@@ -457,7 +456,6 @@ LP(
         solved_ = false;
         nuser_vars_ = 0;
         vars_.clear();
-        cols_.clear();
         rows_.clear();
         depth_ = 0;
         init();
@@ -583,9 +581,9 @@ LP(
         /* print the column headers. */
         s.clear();
         s = xfmt*"" + "  " + nfmt*"" + "   " + cfmt*"";
-        for (col : cols_) {
-            owner = col^.owner_;
-            name = ^vars_[owner].name_;
+        for (term : rows_[0].terms_) {
+            idx = term^.var_idx_;
+            name = ^vars_[idx].name_;
             s = s + "   " + cfmt*name^;
         }
         println(s);
@@ -664,10 +662,6 @@ LP(
                     term^.coeff_ = 0;
                 }
             }
-
-            /* add user var to columns. */
-            col = cols_.append();
-            col^.owner_ = idx;
         }
 
         return Var(idx);
@@ -696,7 +690,7 @@ LP(
         /* init the terms. */
         for (i : 0..nuser_vars_) {
             term = ^row^.terms_[i];
-            term^.var_idx_ = cols_[i].owner_;
+            term^.var_idx_ = rows_[0].terms_[i].var_idx_;
             term^.coeff_ = 0;
         }
 
@@ -749,6 +743,7 @@ LP(
         simplify();
 
         solved_ = false;
+        solved_integral_ = false;
         nrows int = rows_.size();
 
         z0 = rows_[0].constant_;
@@ -847,7 +842,7 @@ LP(
 
             //println(String + "swap row column owners.");
             col_owner = row^.owner_;
-            row^.owner_ <--> cols_[pivot_col_idx].owner_;
+            row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
             for (rowi : rows_) {
                 rowi^.terms_[pivot_col_idx].var_idx_ = col_owner;
             }
@@ -871,6 +866,15 @@ LP(
         }
 
         solved_ = true;
+        set_solved_integer();
+    }
+
+    void set_solved_integer() {
+        solved_integral_ = false;
+        if (solved_) {
+            row_idx = find_first_fractional_user_row();
+            solved_integral_ = (row_idx < 0);
+        }
     }
 
     void solve_integral(int threshold) {
@@ -892,6 +896,12 @@ LP(
         /* abort if the stop value is the threshold. */
         if (threshold >= 0 && stop_value >= threshold) {
             solved_ = false;
+            solved_integral_ = false;
+            return;
+        }
+
+        /* solution is integral. */
+        if (solved_integral_) {
             return;
         }
 
@@ -903,7 +913,7 @@ LP(
         int stop_value,
         int prune_value
     ) {
-        if (solved_ == false) {
+        if (solved_integral_) {
             return;
         }
 
@@ -919,8 +929,14 @@ LP(
             z_ceil int = math:ceil(z);
             if (z_ceil >= prune_value) {
                 solved_ = false;
+                solved_integral_ = false;
                 return;
             }
+        }
+
+        /* solution is integral. */
+        if (solved_integral_) {
+            return;
         }
 
         /* try the two branches. */
@@ -929,6 +945,9 @@ LP(
 
     void solve_cuts() {
         if (solved_ == false) {
+            return;
+        }
+        if (solved_integral_) {
             return;
         }
 
@@ -1089,18 +1108,23 @@ LP(
         if (solved_ == false) {
             return;
         }
+        if (solved_integral_) {
+            return;
+        }
         solved_ = false;
+        solved_integral_ = false;
 
         /* locals. */
         return_ceil = false;
         return_floor = false;
         nrows int = rows_.size();
-        ncols int = cols_.size();
+        ncols int = rows_[0].terms_.size();
 
-        /* find a fractional user variable. */
+        /* find the row with the most fractional user variable. */
         frac_row_idx = find_most_fractional_row();
         if (frac_row_idx < 0) {
             solved_ = true;
+            solved_integral_ = true;
             return;
         }
 
@@ -1211,14 +1235,14 @@ LP(
                 check_ceil = false;
 
                 /* the prune value may have changed. recheck it. */
-                z = (int= math:ceil(z_ceil) );
+                z int = math:ceil(z_ceil);
                 if (prune_value < 0 || z < prune_value) {
 
                     lp_ceil.solve_cut_and_branch(stop_value, prune_value);
                     //println("ceil solve integral:");
                     //lp_ceil.print();
 
-                    if (lp_ceil.solved_) {
+                    if (lp_ceil.solved_integral_) {
                         /* we're done if we hit the stop value. */
                         z = lp_ceil.rows_[0].constant_.numer_;
                         if (z == stop_value) {
@@ -1242,14 +1266,14 @@ LP(
                 check_floor_first = false;
 
                 /* the prune value may have changed. recheck it. */
-                z = (int= math:ceil(z_floor) );
+                z int = math:ceil(z_floor);
                 if (prune_value < 0 || z < prune_value) {
 
                     lp_floor.solve_cut_and_branch(stop_value, prune_value);
                     //println("floor solve integral:");
                     //lp_floor.print();
 
-                    if (lp_floor.solved_) {
+                    if (lp_floor.solved_integral_) {
                         /* we're done if we hit the stop value. */
                         z = lp_floor.rows_[0].constant_.numer_;
                         if (z == stop_value) {
@@ -1278,6 +1302,28 @@ LP(
             self <-- lp_floor;
             return;
         }
+    }
+
+    /*
+    return the first fractional user row.
+    or -1.
+    */
+    int find_first_fractional_user_row() {
+
+        /* skip the Z row. */
+        nrows int = rows_.size();
+        for (i : 1..nrows) {
+            row = ^rows_[i];
+            owner = row^.owner_;
+            var = ^vars_[owner];
+            if (var^.user_ == false) {
+                continue;
+            }
+            if (row^.constant_.denom_ != 1) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /*
@@ -1437,6 +1483,9 @@ LP(
 
     int get_minimum() {
         if (solved_ == false) {
+            return -1;
+        }
+        if (solved_integral_ == false) {
             return -1;
         }
         if (rows_[0].constant_.denom_ != 1) {

@@ -70,6 +70,7 @@ linear programming solver.
 */
 LP(
     bool solved_ = false,
+    bool solved_integral_ = false,
     bool verbose_ = false,
     ...
 ) {
