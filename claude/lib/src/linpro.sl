@@ -190,13 +190,6 @@ LP(
                 return;
             }
 
-            /*
-            verbose = (n > 16_000_000 || d > 16_000_000);
-            if (verbose) {
-                println(String + ##line + " n/d=" + n + "/" + d);
-            }
-            */
-
             /* save the sign. */
             s = n;
             if (n < 0) {
@@ -208,12 +201,6 @@ LP(
                 n /= a;
                 d /= a;
             }
-
-            /*
-            if (verbose) {
-                println(String + ##line + " n/d=" + n + "/" + d);
-            }
-            */
 
             /* gomory cuts cause overflow. */
             const int64 kMax = (int64=1) << 24;
@@ -248,12 +235,6 @@ LP(
             if (s < 0) {
                 n = - n;
             }
-
-            /*
-            if (verbose) {
-                println(String + ##line + " n/d=" + n + "/" + d);
-            }
-            */
 
             numer_ int = n;
             denom_ int = d;
@@ -702,26 +683,29 @@ LP(
         Row^ row = rows_.append();
         row^.owner_ = var^.idx_;
         row^.constant_ = expr^.constant_;
-        row^.terms_.reserve(nuser_vars_);
+        row^.terms_.resize(nuser_vars_);
 
         /* init the terms. */
-        for (var : vars_) {
-            if (var^.user_ == false) {
-                continue;
-            }
-            term = row^.terms_.append();
-            term^.var_idx_ = var^.idx_;
+        for (i : 0..nuser_vars_) {
+            term = ^row^.terms_[i];
+            term^.var_idx_ = cols_[i].owner_;
             term^.coeff_ = 0;
         }
 
         /* copy the terms from the expr to the row. */
         for (var_term : expr^.terms_) {
+            found = false;
             var_idx = var_term^.var_idx_;
             for (row_term : row^.terms_) {
                 if (row_term^.var_idx_ == var_idx) {
                     row_term^.coeff_ += var_term^.coeff_;
+                    found = true;
                     break;
                 }
+            }
+            if (found == false) {
+                println(String + "Error: Column not found for " + vars_[var_idx].name_
+                    + " (" + var_idx + ").");
             }
         }
 
@@ -891,13 +875,19 @@ LP(
         z = rows_[0].constant_.fvalue();
         stop_value int = math:ceil(z);
 
+        if (verbose_) {
+            dump(#z);
+            dump(#stop_value);
+            dump(#threshold);
+        }
+
         /* abort if the stop value is the threshold. */
         if (threshold >= 0 && stop_value >= threshold) {
             solved_ = false;
             return;
         }
 
-        /* try the two branches. */
+        /* try cuts and branches. */
         solve_cut_and_branch(stop_value, threshold);
     }
 
@@ -908,11 +898,24 @@ LP(
         if (solved_ == false) {
             return;
         }
-        /* ==tsc== disable cuts. */
-        //solve_cuts();
+
+        /* solve using gomory cuts. */
+        solve_cuts();
         if (solved_ == false) {
             return;
         }
+
+        /* check if z hit the threshold. */
+        if (prune_value >= 0) {
+            z = rows_[0].constant_.fvalue();
+            z_ceil int = math:ceil(z);
+            if (z_ceil >= prune_value) {
+                solved_ = false;
+                return;
+            }
+        }
+
+        /* try the two branches. */
         solve_branches(stop_value, prune_value);
     }
 
@@ -926,11 +929,17 @@ LP(
         if (frac_row_idx < 0) {
             return;
         }
-
-        println("gomory");
+        if (verbose_) {
+            println("solve_cuts:");
+            print();
+            dump(#frac_row_idx);
+        }
 
         /* insert a single gomory cut and re-solve. */
         frac_row = ^rows_[frac_row_idx];
+        if (verbose_) {
+            dump(#vars_[frac_row^.owner_].name_);
+        }
         Expr expr;
         for (term : frac_row^.terms_) {
             if (term^.coeff_.numer_ == 0) {
@@ -941,6 +950,11 @@ LP(
             frac = coeff.fractional_part();
             if (frac.numer_ == 0) {
                 continue;
+            }
+            if (verbose_) {
+                dump(#frac.numer_);
+                dump(#frac.denom_);
+                dump(#vars_[term^.var_idx_].name_);
             }
 
             /*
@@ -954,8 +968,6 @@ LP(
                 return;
             }
 
-            println(String + ##line + "  n/d=" + frac.numer_ + "/" + frac.denom_);
-
             var = Expr + Var(term^.var_idx_);
             expr += var * frac;
         }
@@ -965,7 +977,10 @@ LP(
 
         /* integer-ize the row. */
         rhs = frac_row^.constant_.fractional_part();
-        println(String + ##line + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
+        if (verbose_) {
+            dump(#rhs.numer_);
+            dump(#rhs.denom_);
+        }
 
         done = false;
         while (done == false) {
@@ -980,6 +995,15 @@ LP(
                     t^.coeff_ *= d;
                 }
                 done = false;
+            }
+        }
+        if (verbose_) {
+            dump(#rhs.numer_);
+            dump(#rhs.denom_);
+            for (term : expr.terms_) {
+                dump(#term^.coeff_.numer_);
+                dump(#term^.coeff_.denom_);
+                dump(#vars_[term^.var_idx_].name_);
             }
         }
 
@@ -999,12 +1023,14 @@ LP(
                 break;
             }
         }
+        if (verbose_) {
+            dump(#gcd);
+        }
 
         /* divide out the gcd. */
         if (gcd > 1) {
             for (term : expr.terms_) {
                 term^.coeff_.numer_ /= gcd;
-                println(String + ##line + "  n/d=" + term^.coeff_.numer_ + "/" + term^.coeff_.denom_);
             }
 
             Rational x;
@@ -1028,11 +1054,24 @@ LP(
             rhs = n;
         }
 
-        println(String + ##line + "  n/d=" + rhs.numer_ + "/" + rhs.denom_);
-
-        row = expr + gte + rhs;
+        Expr row = expr + gte + rhs;
+        if (verbose_) {
+            dump(#row.constant_.numer_);
+            dump(#row.constant_.denom_);
+            for (term : row.terms_) {
+                dump(#term^.coeff_.numer_);
+                dump(#term^.coeff_.denom_);
+                dump(#vars_[term^.var_idx_].name_);
+            }
+        }
         add_row(row);
+        if (verbose_) {
+            print();
+        }
         solve();
+        if (verbose_) {
+            dump(#solved_);
+        }
     }
 
     void solve_branches(
@@ -1064,7 +1103,6 @@ LP(
         konst_ceil int = math:ceil(frac_konst);
 
         if (verbose_) {
-            println(##line);
             dump(#stop_value);
             dump(#prune_value);
             dump(#depth_);
@@ -1096,7 +1134,6 @@ LP(
         //println("ceil solve:");
         //lp_ceil.print();
         if (verbose_ && lp_ceil.solved_) {
-            println(##line);
             dump(#lp_ceil.depth_);
             z = lp_ceil.rows_[0].constant_;
             dump(#z.numer_);
@@ -1128,7 +1165,6 @@ LP(
         //println("floor solve:");
         //lp_floor.print();
         if (verbose_ && lp_floor.solved_) {
-            println(##line);
             dump(#lp_floor.depth_);
             z = lp_floor.rows_[0].constant_;
             dump(#z.numer_);
