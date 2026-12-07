@@ -21,8 +21,8 @@ global Settings g_settings;
 Primary() {
     _() {
         /* options for choosing primary candidates. */
-        //field_method_ = kPrimaryFieldNone;
-        field_method_ = kPrimaryFieldFixedNumber;
+        field_method_ = kPrimaryFieldNone;
+        //field_method_ = kPrimaryFieldFixedNumber;
         //field_method_ = kPrimaryFieldMultiplier;
         //field_method_ = kPrimaryFieldPowerFunction;
 
@@ -135,8 +135,8 @@ Settings() {
         with dispersion around 0.7, plurality satisfaction is 0.0 or negative.
         interesting.
         */
-        //dispersion_ = 1.0;
-        dispersion_ = 0.7;
+        dispersion_ = 1.0;
+        //dispersion_ = 0.7;
         //dispersion_ = 0.3;
 
         /* option to use a fixed seed for testing. */

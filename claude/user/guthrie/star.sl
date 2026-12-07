@@ -7,8 +7,9 @@ star electoral method.
 */
 
 import slids.algorithm;
-import slids.string;
+import slids.dump;
 import slids.math;
+import slids.string;
 import slids.vector;
 import star;
 import method;
@@ -104,7 +105,7 @@ ElectoralMethod : StarMethod() {
         } else if (a < b) {
             winner_ = a;
         } else {
-            winner_ = b;
+           winner_ = b;
         }
 
         /* accumulate the utility. */
@@ -187,6 +188,7 @@ ElectoralMethod : StarMethod() {
             if (a == winner_) {
                 continue;
             }
+            //dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -207,6 +209,8 @@ ElectoralMethod : StarMethod() {
                 if (b == a) {
                     continue;
                 }
+                //dump(#b);
+                //lp.verbose_ = (a == 3 && b == 0);
 
                 /*
                 get raw votes for A and B.

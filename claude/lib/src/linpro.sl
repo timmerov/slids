@@ -1380,7 +1380,7 @@ LP(
                 /* find the fraction closest to 0.5. */
                 konst = row^.constant_.fvalue();
                 fraction = konst - math:floor(konst);
-                fraction = math:min(fraction, 1.0 - fraction);
+                fraction = math:max(fraction, 1.0 - fraction);
                 if (max_row < 0 || fraction > max_fraction) {
                     max_row = row_idx;
                     max_fraction = fraction;
