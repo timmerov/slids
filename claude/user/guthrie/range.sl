@@ -201,7 +201,7 @@ ElectoralMethod : RangeMethod() {
             }
 
             /* every solution is better. save it. */
-            if (lp.solved_) {
+            if (lp.solved_integral_) {
                 if (a_beats_w) {
                     hero = a;
                     min_angels = lp.get_minimum();

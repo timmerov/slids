@@ -280,7 +280,7 @@ ElectoralMethod : PluralityRunoffMethod() {
                 /* find a solution. */
                 lp.solve();
                 lp.solve_integral(best^.nminions_);
-                if (lp.solved_ == false) {
+                if (lp.solved_integral_ == false) {
                     continue;
                 }
 
