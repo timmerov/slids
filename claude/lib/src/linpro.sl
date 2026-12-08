@@ -865,7 +865,7 @@ LP(
             - row coefficient is positive.
             - minimizes Z/K ratio.
             */
-            pivot_col_idx = find_pivot_column(pivot_row_idx);
+            pivot_col_idx = find_positive_pivot_column(pivot_row_idx);
             if (pivot_col_idx < 0) {
                 //println("no positive coefficients found.");
                 /* failure. */
@@ -1156,6 +1156,9 @@ LP(
         lp_ceil = self;
         ++lp_ceil.depth_;
         pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
+        if (pivot_col_idx < 0) {
+            println("Error: solve branch ceiling has no column to pivot.");
+        }
         lp_ceil.pivot(frac_row_idx, pivot_col_idx);
         row = var_expr + gte + konst_ceil;
         lp_ceil.add_row(row);
@@ -1178,7 +1181,7 @@ LP(
         }
 
         /* short circuit an optimal solution. */
-        if (solved_integral_) {
+        if (lp_ceil.solved_integral_) {
             z = lp_ceil.get_minimum();
             if (z == stop_value) {
                 self <-- lp_ceil;
@@ -1198,6 +1201,9 @@ LP(
         lp_floor = self;
         ++lp_floor.depth_;
         pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
+        if (pivot_col_idx < 0) {
+            println("Error: solve branch floor has no column to pivot.");
+        }
         lp_floor.pivot(frac_row_idx, pivot_col_idx);
         row = var_expr + lte + konst_floor;
         lp_floor.add_row(row);
@@ -1420,15 +1426,12 @@ LP(
         /* skip the Z row. */
         for (i : 1..nrows) {
             row = ^rows_[i];
-            konst = row^.constant_.fvalue();
-            owner = row^.owner_;
-
             /* not negative. */
-            if (konst >= 0.0) {
+            if (row^.constant_.numer_ >= 0) {
                 continue;
             }
-
             /* bland's rule. */
+            owner = row^.owner_;
             if (pivot_row_idx < 0 || owner < min_owner) {
                 pivot_row_idx = i;
                 min_owner = owner;
@@ -1492,7 +1495,7 @@ LP(
     int find_most_fractional_row_with_terms() {
         nrows int = rows_.size();
         max_row = -1;
-        max_fraction float64 = 0.0;
+        Rational max_fraction;
         /* skip the Z row. */
         for (row_idx : 1..nrows) {
             row = ^rows_[row_idx];
@@ -1514,9 +1517,9 @@ LP(
                 continue;
             }
             /* find the fraction closest to 0.5. */
-            konst = row^.constant_.fvalue();
-            fraction = konst - math:floor(konst);
-            fraction = math:min(fraction, 1.0 - fraction);
+            fraction = row^.constant_.fractional_part();
+            other = Rational(1) - fraction;
+            fraction = math:min(fraction, other);
             if (max_row < 0 || fraction > max_fraction) {
                 max_row = row_idx;
                 max_fraction = fraction;
@@ -1525,7 +1528,7 @@ LP(
         return max_row;
     }
 
-    int find_pivot_column(int pivot_row_idx) {
+    int find_positive_pivot_column(int pivot_row_idx) {
         rowz = ^rows_[0];
         row = ^rows_[pivot_row_idx];
         nterms int = row^.terms_.size();
@@ -1537,6 +1540,52 @@ LP(
             konst = term^.coeff_.fvalue();
             if (konst <= 0.0) {
                 continue;
+            }
+            termz = ^rowz^.terms_[col_idx];
+            konstz = termz^.coeff_.fvalue();
+            ratio = konstz / konst;
+            owner = termz^.var_idx_;
+
+            /*
+            ==tsc==
+            it's unlikely but possible equal ratios might have not-equal floats.
+            */
+
+            /* apply bland's rule to avoid degenerate cycles. */
+            save_it = false;
+            if (pivot_col_idx < 0) {
+                save_it = true;
+            } else if (ratio < min_ratio) {
+                save_it = true;
+            } else if (ratio == min_ratio) {
+                if (owner < pivot_owner) {
+                    save_it = true;
+                }
+            }
+            if (save_it) {
+                pivot_col_idx = col_idx;
+                pivot_owner = owner;
+                min_ratio = ratio;
+            }
+        }
+        return pivot_col_idx;
+    }
+
+    int find_pivot_column(int pivot_row_idx) {
+        rowz = ^rows_[0];
+        row = ^rows_[pivot_row_idx];
+        nterms int = row^.terms_.size();
+        pivot_col_idx = -1;
+        pivot_owner = -1;
+        float64 min_ratio = 0.0;
+        for (col_idx : 0..nterms) {
+            term = ^row^.terms_[col_idx];
+            if (term^.coeff_.numer_ == 0) {
+                continue;
+            }
+            konst = term^.coeff_.fvalue();
+            if (konst < 0.0) {
+                konst = - konst;
             }
             termz = ^rowz^.terms_[col_idx];
             konstz = termz^.coeff_.fvalue();

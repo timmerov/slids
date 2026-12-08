@@ -105,7 +105,7 @@ ElectoralMethod : RangeMethod() {
             if (a == winner_) {
                 continue;
             }
-            dump(#a);
+            //dump(#a);
             //lp.verbose_ = (a == 2);
 
             /*
