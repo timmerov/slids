@@ -71,6 +71,10 @@ conceptually correct.
 implemtationally wrong.
 Z = S >= 0
 R1 = S - X1 - X2 - X3 >= 0
+
+todo:
+integerize user rows before adding them.
+maybe integerize all rows instead of just gomory cuts.
 */
 
 import slids.algorithm;
@@ -968,7 +972,7 @@ LP(
         }
 
         /* find a fractional user variable. */
-        frac_row_idx = find_most_fractional_row();
+        frac_row_idx = find_most_fractional_user_row();
         if (frac_row_idx < 0) {
             return;
         }
@@ -1126,8 +1130,9 @@ LP(
         if (solved_integral_) {
             return;
         }
-        solved_ = false;
-        solved_integral_ = false;
+        /* at this point we are: solved=true integral=false */
+        //solved_ = false;
+        //solved_integral_ = false;
 
         /* locals. */
         return_ceil = false;
@@ -1136,7 +1141,7 @@ LP(
         ncols int = rows_[0].terms_.size();
 
         /* find the row with the most fractional user variable. */
-        frac_row_idx = find_most_fractional_row();
+        frac_row_idx = find_most_fractional_user_row();
         if (frac_row_idx < 0) {
             solved_ = true;
             solved_integral_ = true;
@@ -1420,7 +1425,7 @@ LP(
     ie closest to 0.5.
     or -1.
     */
-    int find_most_fractional_row() {
+    int find_most_fractional_user_row() {
         nrows int = rows_.size();
         max_row = -1;
         max_fraction float64 = 0.0;

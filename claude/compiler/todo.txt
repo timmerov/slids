@@ -346,6 +346,9 @@ UNBLOCKED FEATURES
     - a .sl relying on the leak by accident breaks. candidate.slh is the only .slh under lib
       and test with a bare alias, but only a suite run shows the .sl side.
 
+  * writing x before its old value is ever read is a compile error. relax it: maybe
+    allow overwriting x when its initializer was a simple expression, like `x = 0;`.
+
 
 BLOCKED FEATURES
 
