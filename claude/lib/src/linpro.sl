@@ -1148,6 +1148,10 @@ LP(
 
         /* stop when we hit the parent's best possible result. */
         stop_value = rows_[0].constant_.ivalue();
+        if (verbose_) {
+            dump(#stop_value);
+            dump(#threshold);
+        }
 
         /*
         add a row to a copy of the matrix.

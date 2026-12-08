@@ -210,7 +210,7 @@ ElectoralMethod : StarMethod() {
                     continue;
                 }
                 //dump(#b);
-                //lp.verbose_ = (a == 1 && b == 0);
+                //lp.verbose_ = (a == 3 && b == 2);
 
                 /*
                 get raw votes for A and B.

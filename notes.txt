@@ -10,6 +10,8 @@ well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
 seed 1796765125841501260 fails
+seeds   137, 237, 418, 425, 432, 500, 501, 546, 633, 634, 650, 882, 899, 1081, 1097, 1431, 1515, 1530, 1545, 1663, 1680, 1742, 1754, 1812, 1839, 1982
+take a long time.
 
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.
