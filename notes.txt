@@ -9,7 +9,7 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-seed 1796623925242802808 hangs
+seed 1796689111954706110 hangs
 //gives Error: z1 is less than z0
 
 

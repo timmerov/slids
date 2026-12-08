@@ -83,7 +83,6 @@ import+ slids.vector;
 slids {
 
 LP(
-    int nuser_vars_,
     VarList vars_,
     Rows rows_,
     int depth_
@@ -191,7 +190,15 @@ LP(
             return x;
         }
         void reduce(int64 n, int64 d) {
+            /* arbitrarily chosen maximum to try to prevent overflow. */
+            const int64 kMax = (int64=1) << 24;
+
             if (n == 0 || d == 1) {
+                if (n > kMax) {
+                    n = kMax;
+                } else if (n < - kMax) {
+                    n = - kMax;
+                }
                 numer_ int = n;
                 denom_ = 1;
                 return;
@@ -210,7 +217,6 @@ LP(
             }
 
             /* gomory cuts cause overflow. */
-            const int64 kMax = (int64=1) << 24;
             if (n > kMax || d > kMax) {
                 r float64 = n;
                 r /= d;
@@ -454,7 +460,7 @@ LP(
     /* reset everything. */
     void reset() {
         solved_ = false;
-        nuser_vars_ = 0;
+        solved_integral_ = false;
         vars_.clear();
         rows_.clear();
         depth_ = 0;
@@ -598,8 +604,6 @@ LP(
             for (term : row^.terms_) {
                 if (term^.coeff_.numer_) {
                     coeff = term^.coeff_.fvalue();
-                    owner = term^.var_idx_;
-                    name = ^vars_[owner].name_;
                     sign = "+";
                     if (coeff < 0.0) {
                         coeff = - coeff;
@@ -641,8 +645,6 @@ LP(
                 println("**Error** add variables before adding rows.");
             }
 
-            ++nuser_vars_;
-
             /* add the user var to the Z row. */
             term = rows_[0].terms_.append();
             term^.var_idx_ = idx;
@@ -682,13 +684,18 @@ LP(
         Var^ var,
         Expr^ expr
     ) {
+        nuser_vars = 0;
+        if (rows_.size() > 0) {
+            nuser_vars int = rows_[0].terms_.size();
+        }
+
         Row^ row = rows_.append();
         row^.owner_ = var^.idx_;
         row^.constant_ = expr^.constant_;
-        row^.terms_.resize(nuser_vars_);
+        row^.terms_.resize(nuser_vars);
 
         /* init the terms. */
-        for (i : 0..nuser_vars_) {
+        for (i : 0..nuser_vars) {
             term = ^row^.terms_[i];
             term^.var_idx_ = rows_[0].terms_[i].var_idx_;
             term^.coeff_ = 0;
@@ -713,6 +720,10 @@ LP(
 
         /* convert less-than rows. */
         rel = expr^.relation_;
+        if (rel == kErr) {
+            println("Error: added row has no relation.");
+            rel = kGTE;
+        }
         if (rel == kLT || rel == kLTE) {
             row^.constant_ = - row^.constant_;
             for (row_term : row^.terms_) {
@@ -781,6 +792,11 @@ LP(
                 konstz = termz^.coeff_.fvalue();
                 ratio = konstz / konst;
                 owner = termz^.var_idx_;
+
+                /*
+                ==tsc==
+                it's unlikely but possible equal ratios might have not-equal floats.
+                */
 
                 /* apply bland's rule to avoid degenerate cycles. */
                 save_it = false;
@@ -1008,7 +1024,6 @@ LP(
             dump(#rhs.numer_);
             dump(#rhs.denom_);
         }
-
         done = false;
         while (done == false) {
             done = true;
@@ -1434,7 +1449,7 @@ LP(
                 /* find the fraction closest to 0.5. */
                 konst = row^.constant_.fvalue();
                 fraction = konst - math:floor(konst);
-                fraction = math:max(fraction, 1.0 - fraction);
+                fraction = math:min(fraction, 1.0 - fraction);
                 if (max_row < 0 || fraction > max_fraction) {
                     max_row = row_idx;
                     max_fraction = fraction;
