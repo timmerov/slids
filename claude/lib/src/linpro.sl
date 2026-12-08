@@ -127,7 +127,7 @@ when there's an integral solution
     set flags and return.
 */
 
-import slids.algorithm;
+import+ slids.algorithm;
 import slids.dump;
 import slids.linpro;
 import slids.math;
@@ -220,6 +220,29 @@ LP(
         op-(Rational^ rhs) {
             numer_ = - rhs^.numer_;
             denom_ = rhs^.denom_;
+        }
+        bool op<(Rational^ rhs) {
+            int64 n1d2 = numer_;
+            int64 n2d1 = denom_;
+            n1d2 *= rhs^.denom_;
+            n2d1 *= rhs^.numer_;
+            return (n1d2 < n2d1);
+        }
+        bool op>(Rational^ rhs) {
+            int64 n1d2 = numer_;
+            int64 n2d1 = denom_;
+            n1d2 *= rhs^.denom_;
+            n2d1 *= rhs^.numer_;
+            return (n1d2 > n2d1);
+        }
+        bool op==(Rational^ rhs) {
+            return (numer_ == rhs^.numer_ && denom_ == rhs^.denom_);
+        }
+        bool op<=(Rational^ rhs) {
+            return (self < rhs^ || self == rhs^);
+        }
+        bool op>=(Rational^ rhs) {
+            return (self > rhs^ || self == rhs^);
         }
         Rational reciprocal() {
             Rational x;
@@ -1347,16 +1370,15 @@ LP(
     int find_most_negative_row() {
         nrows int = rows_.size();
         pivot_row_idx = -1;
-        min_konst float64 = 0.0;
+        Rational min_konst;
         min_owner = -1;
         /* skip the Z row. */
         for (i : 1..nrows) {
             row = ^rows_[i];
-            konst = row^.constant_.fvalue();
-            owner = row^.owner_;
+            konst = row^.constant_;
 
             /* not negative. */
-            if (konst >= 0.0) {
+            if (konst.numer_ >= 0) {
                 continue;
             }
 
@@ -1370,6 +1392,7 @@ LP(
             not actually bland's rule but similar.
             */
             save_it = false;
+            owner = row^.owner_;
             if (pivot_row_idx < 0) {
                 save_it = true;
             } else if (min_konst == konst) {
@@ -1422,7 +1445,7 @@ LP(
     int find_most_fractional_user_row() {
         nrows int = rows_.size();
         max_row = -1;
-        max_fraction float64 = 0.0;
+        Rational max_fraction;
         for (pass : 0..<=1) {
             /* skip the Z row. */
             for (row_idx : 1..nrows) {
@@ -1446,9 +1469,9 @@ LP(
                     continue;
                 }
                 /* find the fraction closest to 0.5. */
-                konst = row^.constant_.fvalue();
-                fraction = konst - math:floor(konst);
-                fraction = math:min(fraction, 1.0 - fraction);
+                fraction = row^.constant_.fractional_part();
+                other = Rational(1) - fraction;
+                fraction = math:min(fraction, other);
                 if (max_row < 0 || fraction > max_fraction) {
                     max_row = row_idx;
                     max_fraction = fraction;

@@ -9,29 +9,7 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-seed 1796689111954706110 hangs
-//gives Error: z1 is less than z0
-
-solve non-integral:
-pick a row where the constant is negative.
-success when all row constants are non-negative.
-fail when there are no positive coefficients in the row.
-repeat.
-
-solve integral:
-apply 0 or more gomory cuts.
-fail if fail.
-success if integral solution.
-
-- find the most fractional user row.
-- transform the row into an equation.
-- add it.
-- solve non-integral.
-- fail if failed.
-- success if integral solution.
-- repeat.
-branch
-
+seed 1796765125841501260 fails
 
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.

@@ -6,10 +6,11 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 range (score) electoral method.
 */
 
+import slids.dump;
 import slids.string;
 import slids.vector;
-import range;
 import method;
+import range;
 import runner;
 import settings;
 alias slids;
@@ -104,6 +105,8 @@ ElectoralMethod : RangeMethod() {
             if (a == winner_) {
                 continue;
             }
+            dump(#a);
+            //lp.verbose_ = (a == 2);
 
             /*
             if A beats W (the winner) then strategically voting
