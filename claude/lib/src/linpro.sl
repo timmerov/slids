@@ -170,7 +170,9 @@ LP(
         int denom_ = 1
     ) {
         int ivalue() {
-            return (int=fvalue());
+            /* round up. */
+            x = (numer_ + denom_ -1) / denom_;
+            return x;
         }
         float64 fvalue() {
             n float64 = numer_;
@@ -819,7 +821,6 @@ LP(
 
         solved_ = false;
         solved_integral_ = false;
-        nrows int = rows_.size();
 
         z0 = rows_[0].constant_;
 
@@ -831,6 +832,7 @@ LP(
             pivot_row_idx = find_blands_row();
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
+                /* success */
                 break;
             }
             //println(String + "row " + pivot_row_idx + " has the most negative constant " + min_konst);
@@ -843,57 +845,13 @@ LP(
             pivot_col_idx = find_pivot_column(pivot_row_idx);
             if (pivot_col_idx < 0) {
                 //println("no positive coefficients found.");
+                /* failure. */
                 return;
             }
             //println(String + "pivot is column " + pivot_col_idx + " minimum ratio " + min_ratio);
 
-            pivot_row = ^rows_[pivot_row_idx];
-            factor = - pivot_row^.terms_[pivot_col_idx].coeff_.reciprocal();
-            //println(String + "multiply row " + pivot_row_idx + " by factor " + factor.fvalue());
-            pivot_row^.constant_ *= factor;
-            for (term : pivot_row^.terms_) {
-                term^.coeff_ *= factor;
-            }
-            //print();
-
-            nterms int = rows_[0].terms_.size();
-            for (row_idx : 0..nrows) {
-                if (row_idx == pivot_row_idx) {
-                    continue;
-                }
-
-                row = ^rows_[row_idx];
-                scale = row^.terms_[pivot_col_idx].coeff_;
-                //println(String + "multiply row " + pivot_row_idx + " by " + scale.fvalue() + " add to row " + row_idx);
-
-                row^.constant_ = pivot_row^.constant_ * scale + row^.constant_;
-                for (col_idx : 0..nterms) {
-                    if (col_idx == pivot_col_idx) {
-                        continue;
-                    }
-                    pivot_term = ^pivot_row^.terms_[col_idx];
-                    term = ^row^.terms_[col_idx];
-                    term^.coeff_ = pivot_term^.coeff_ * scale + term^.coeff_;
-                }
-                //print();
-
-                //println(String + "replace row " + row_idx + " column " + pivot_col_idx + " coefficient");
-                term = ^row^.terms_[pivot_col_idx];
-                term^.coeff_ = - factor * scale;
-                //print();
-            }
-
-            //println(String + "replace pivot row " + pivot_row_idx + " column " + pivot_col_idx + " coefficient");
-            pivot_row^.terms_[pivot_col_idx].coeff_ = - factor;
-            //print();
-
-            //println(String + "swap row column owners.");
-            col_owner = pivot_row^.owner_;
-            pivot_row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
-            for (row : rows_) {
-                row^.terms_[pivot_col_idx].var_idx_ = col_owner;
-            }
-            //print();
+            /* solve column variable for row variable. replace the row. */
+            pivot(pivot_row_idx, pivot_col_idx);
         }
 
         z1 = rows_[0].constant_;
@@ -913,38 +871,23 @@ LP(
         }
 
         solved_ = true;
-        set_solved_integer();
-    }
-
-    void set_solved_integer() {
-        solved_integral_ = false;
-        if (solved_) {
-            row_idx = find_first_fractional_user_row();
-            solved_integral_ = (row_idx < 0);
-        }
+        set_solved_integral();
     }
 
     void solve_integral(int threshold) {
-        /* solve failed. */
+        /* solve fractional failed. */
         if (solved_ == false) {
             return;
         }
 
-        /* get the stop value. */
-        z = rows_[0].constant_.fvalue();
-        stop_value int = math:ceil(z);
-
-        if (verbose_) {
-            dump(#z);
-            dump(#stop_value);
-            dump(#threshold);
-        }
-
-        /* abort if the stop value is the threshold. */
-        if (threshold >= 0 && stop_value >= threshold) {
-            solved_ = false;
-            solved_integral_ = false;
-            return;
+        /* check if z hit the threshold. */
+        if (threshold >= 0) {
+            z = rows_[0].constant_.ivalue();
+            if (z >= threshold) {
+                solved_ = false;
+                solved_integral_ = false;
+                return;
+            }
         }
 
         /* solution is integral. */
@@ -953,13 +896,10 @@ LP(
         }
 
         /* try cuts and branches. */
-        solve_cut_and_branch(stop_value, threshold);
+        solve_cut_and_branch(threshold);
     }
 
-    void solve_cut_and_branch(
-        int stop_value,
-        int prune_value
-    ) {
+    void solve_cut_and_branch(int threshold) {
         if (solved_integral_) {
             return;
         }
@@ -971,10 +911,9 @@ LP(
         }
 
         /* check if z hit the threshold. */
-        if (prune_value >= 0) {
-            z = rows_[0].constant_.fvalue();
-            z_ceil int = math:ceil(z);
-            if (z_ceil >= prune_value) {
+        if (threshold >= 0) {
+            z = rows_[0].constant_.ivalue();
+            if (z >= threshold) {
                 solved_ = false;
                 solved_integral_ = false;
                 return;
@@ -987,7 +926,7 @@ LP(
         }
 
         /* try the two branches. */
-        solve_branches(stop_value, prune_value);
+        solve_branches(threshold);
     }
 
     void solve_cuts() {
@@ -1001,6 +940,7 @@ LP(
         /* find a fractional user variable. */
         frac_row_idx = find_most_fractional_user_row();
         if (frac_row_idx < 0) {
+            set_solved_integral();
             return;
         }
         if (verbose_) {
@@ -1147,10 +1087,7 @@ LP(
         }
     }
 
-    void solve_branches(
-        int stop_value,
-        int prune_value
-    ) {
+    void solve_branches(int threshold) {
         if (solved_ == false) {
             return;
         }
@@ -1182,8 +1119,7 @@ LP(
         konst_ceil int = math:ceil(frac_konst);
 
         if (verbose_) {
-            dump(#stop_value);
-            dump(#prune_value);
+            dump(#threshold);
             dump(#depth_);
             dump(#vars_[frac_row^.owner_].name_);
             print();
@@ -1260,7 +1196,7 @@ LP(
             /* check if we can prune the search down this branch. */
             z_ceil = lp_ceil.rows_[0].constant_.fvalue();
             z = (int= math:ceil(z_ceil) );
-            if (prune_value < 0 || z < prune_value) {
+            if (threshold < 0 || z < threshold) {
                 check_ceil = true;
             }
         }
@@ -1268,13 +1204,16 @@ LP(
             /* check if we can prune the search down this branch. */
             z_floor = lp_floor.rows_[0].constant_.fvalue();
             z = (int= math:ceil(z_floor) );
-            if (prune_value < 0 || z < prune_value) {
+            if (threshold < 0 || z < threshold) {
                 check_floor = true;
             }
         }
         if (check_floor && check_ceil) {
             check_floor_first = (z_floor < z_ceil);
         }
+
+        /* stop when we hit the parent's best possible result. */
+        stop_value = rows_[0].constant_.ivalue();
 
         /* check the chosen one. then the other. */
         while (check_ceil || check_floor) {
@@ -1283,9 +1222,9 @@ LP(
 
                 /* the prune value may have changed. recheck it. */
                 z int = math:ceil(z_ceil);
-                if (prune_value < 0 || z < prune_value) {
+                if (threshold < 0 || z < threshold) {
 
-                    lp_ceil.solve_cut_and_branch(stop_value, prune_value);
+                    lp_ceil.solve_cut_and_branch(threshold);
                     //println("ceil solve integral:");
                     //lp_ceil.print();
 
@@ -1300,8 +1239,8 @@ LP(
 
                         /* update the prune value. */
                         z = lp_ceil.rows_[0].constant_.numer_;
-                        if (prune_value < 0 || z < prune_value) {
-                            prune_value = z;
+                        if (threshold < 0 || z < threshold) {
+                            threshold = z;
                             return_ceil = true;
                             return_floor = false;
                         }
@@ -1314,9 +1253,9 @@ LP(
 
                 /* the prune value may have changed. recheck it. */
                 z int = math:ceil(z_floor);
-                if (prune_value < 0 || z < prune_value) {
+                if (threshold < 0 || z < threshold) {
 
-                    lp_floor.solve_cut_and_branch(stop_value, prune_value);
+                    lp_floor.solve_cut_and_branch(threshold);
                     //println("floor solve integral:");
                     //lp_floor.print();
 
@@ -1331,8 +1270,8 @@ LP(
 
                         /* update the prune value. */
                         z = lp_floor.rows_[0].constant_.numer_;
-                        if (prune_value < 0 || z < prune_value) {
-                            prune_value = z;
+                        if (threshold < 0 || z < threshold) {
+                            threshold = z;
                             return_ceil = false;
                             return_floor = true;
                         }
@@ -1537,6 +1476,57 @@ LP(
         return pivot_col_idx;
     }
 
+    void pivot(int pivot_row_idx, int pivot_col_idx) {
+        pivot_row = ^rows_[pivot_row_idx];
+        factor = - pivot_row^.terms_[pivot_col_idx].coeff_.reciprocal();
+        //println(String + "multiply row " + pivot_row_idx + " by factor " + factor.fvalue());
+        pivot_row^.constant_ *= factor;
+        for (term : pivot_row^.terms_) {
+            term^.coeff_ *= factor;
+        }
+        //print();
+
+        nrows int = rows_.size();
+        nterms int = rows_[0].terms_.size();
+        for (row_idx : 0..nrows) {
+            if (row_idx == pivot_row_idx) {
+                continue;
+            }
+
+            row = ^rows_[row_idx];
+            scale = row^.terms_[pivot_col_idx].coeff_;
+            //println(String + "multiply row " + pivot_row_idx + " by " + scale.fvalue() + " add to row " + row_idx);
+
+            row^.constant_ = pivot_row^.constant_ * scale + row^.constant_;
+            for (col_idx : 0..nterms) {
+                if (col_idx == pivot_col_idx) {
+                    continue;
+                }
+                pivot_term = ^pivot_row^.terms_[col_idx];
+                term = ^row^.terms_[col_idx];
+                term^.coeff_ = pivot_term^.coeff_ * scale + term^.coeff_;
+            }
+            //print();
+
+            //println(String + "replace row " + row_idx + " column " + pivot_col_idx + " coefficient");
+            term = ^row^.terms_[pivot_col_idx];
+            term^.coeff_ = - factor * scale;
+            //print();
+        }
+
+        //println(String + "replace pivot row " + pivot_row_idx + " column " + pivot_col_idx + " coefficient");
+        pivot_row^.terms_[pivot_col_idx].coeff_ = - factor;
+        //print();
+
+        //println(String + "swap row column owners.");
+        col_owner = pivot_row^.owner_;
+        pivot_row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
+        for (row : rows_) {
+            row^.terms_[pivot_col_idx].var_idx_ = col_owner;
+        }
+        //print();
+    }
+
     void simplify() {
         /*
         remove non-user rows where the constant and all term coefficients are positive.
@@ -1600,6 +1590,39 @@ LP(
             return row^.constant_.numer_;
         }
         return 0;
+    }
+
+    void set_solved_integral() {
+        solved_integral_ = false;
+        if (solved_ == false) {
+            return;
+        }
+        /* find a fractional row. */
+        row_idx = find_first_fractional_user_row();
+        if (row_idx >= 0) {
+            return;
+        }
+        if (verbose_) {
+            dump(#row_idx);
+        }
+        /*
+        remove non-user rows.
+        remove terms from user rows.
+        X = constant >= 0
+        */
+        nrows int = rows_.size();
+        for (i : (nrows-1)..>=1 -1) {
+            row = ^rows_[i];
+            owner = row^.owner_;
+            var = ^vars_[owner];
+            if (var^.user_ == false) {
+                rows_.remove(i);
+                continue;
+            }
+            for (term : row^.terms_) {
+                term^.coeff_ = 0;
+            }
+        }
     }
 }
 
