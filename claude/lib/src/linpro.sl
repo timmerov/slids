@@ -938,7 +938,7 @@ LP(
         }
 
         /* find a fractional user variable. */
-        frac_row_idx = find_most_fractional_user_row();
+        frac_row_idx = find_most_fractional_row_with_terms();
         if (frac_row_idx < 0) {
             set_solved_integral();
             return;
@@ -1101,8 +1101,6 @@ LP(
         /* locals. */
         return_ceil = false;
         return_floor = false;
-        nrows int = rows_.size();
-        ncols int = rows_[0].terms_.size();
 
         /* find the row with the most fractional user variable. */
         frac_row_idx = find_most_fractional_user_row();
@@ -1117,7 +1115,7 @@ LP(
         frac_konst = frac_row^.constant_.fvalue();
         konst_floor int = math:floor(frac_konst);
         konst_ceil int = math:ceil(frac_konst);
-
+        var_expr = Expr + Var(frac_row^.owner_);
         if (verbose_) {
             dump(#threshold);
             dump(#depth_);
@@ -1125,29 +1123,30 @@ LP(
             print();
         }
 
+        /* stop when we hit the parent's best possible result. */
+        stop_value = rows_[0].constant_.ivalue();
+
         /*
         add a row to a copy of the matrix.
         var >= ceil(value)
-        it's a copy of the branch row.
-        with the constant being the remainder.
         */
         lp_ceil = self;
         ++lp_ceil.depth_;
-        lp_ceil.add_row(Expr + lte);
-        added_row = ^lp_ceil.rows_[nrows];
-        added_row^.constant_ = frac_row^.constant_ - konst_ceil;
-        for (col_idx : 0..ncols) {
-            frac_term = ^frac_row^.terms_[col_idx];
-            added_term = ^added_row^.terms_[col_idx];
-            added_term^.var_idx_ = frac_term^.var_idx_;
-            added_term^.coeff_ = frac_term^.coeff_;
+        pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
+        lp_ceil.pivot(frac_row_idx, pivot_col_idx);
+        row = var_expr + gte + konst_ceil;
+        lp_ceil.add_row(row);
+        if (verbose_) {
+            println("ceil branch:");
+            lp_ceil.print();
         }
-        //println("ceil branch:");
-        //lp_ceil.print();
 
+        /* solve it. */
         lp_ceil.solve();
-        //println("ceil solve:");
-        //lp_ceil.print();
+        if (verbose_) {
+            println("ceil solve:");
+            lp_ceil.print();
+        }
         if (verbose_ && lp_ceil.solved_) {
             dump(#lp_ceil.depth_);
             z = lp_ceil.rows_[0].constant_;
@@ -1155,30 +1154,41 @@ LP(
             dump(#z.denom_);
         }
 
+        /* short circuit an optimal solution. */
+        if (solved_integral_) {
+            z = lp_ceil.get_minimum();
+            if (z == stop_value) {
+                self <-- lp_ceil;
+                return;
+            }
+            /* update the threshold. */
+            if (threshold < 0 || z < threshold) {
+                /* include this solution but exclude worse solutions. */
+                threshold = z + 1;
+            }
+        }
+
         /*
         add a row to a copy of the matrix.
         var <= floor(value)
-        must add it by hand. sigh.
-        it's the negative of the branch row.
-        with the constant being the remainder.
         */
         lp_floor = self;
         ++lp_floor.depth_;
-        lp_floor.add_row(Expr + lte);
-        added_row = ^lp_floor.rows_[nrows];
-        added_row^.constant_ = - frac_row^.constant_ + konst_floor;
-        for (col_idx : 0..ncols) {
-            frac_term = ^frac_row^.terms_[col_idx];
-            added_term = ^added_row^.terms_[col_idx];
-            added_term^.var_idx_ = frac_term^.var_idx_;
-            added_term^.coeff_ = - frac_term^.coeff_;
+        pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
+        lp_floor.pivot(frac_row_idx, pivot_col_idx);
+        row = var_expr + lte + konst_floor;
+        lp_floor.add_row(row);
+        if (verbose_) {
+            println("floor branch:");
+            lp_floor.print();
         }
-        //println("floor branch:");
-        //lp_floor.print();
 
+        /* solve it. */
         lp_floor.solve();
-        //println("floor solve:");
-        //lp_floor.print();
+        if (verbose_) {
+            println("floor solve:");
+            lp_floor.print();
+        }
         if (verbose_ && lp_floor.solved_) {
             dump(#lp_floor.depth_);
             z = lp_floor.rows_[0].constant_;
@@ -1186,59 +1196,69 @@ LP(
             dump(#z.denom_);
         }
 
+        /* short circuit an optimal solution. */
+        if (lp_floor.solved_integral_) {
+            z = lp_floor.get_minimum();
+            if (z == stop_value) {
+                self <-- lp_floor;
+                return;
+            }
+            /* update the threshold. */
+            if (threshold < 0 || z < threshold) {
+                /* include this solution but exclude worse solutions. */
+                threshold = z + 1;
+            }
+        }
+
         /* decide which to check first: ceil or floor. */
         check_ceil = false;
         check_floor = false;
         check_floor_first = false;
-        z_ceil float64 = 0.0;
-        z_floor float64 = 0.0;
         if (lp_ceil.solved_) {
             /* check if we can prune the search down this branch. */
-            z_ceil = lp_ceil.rows_[0].constant_.fvalue();
-            z = (int= math:ceil(z_ceil) );
+            z = lp_ceil.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
                 check_ceil = true;
             }
         }
         if (lp_floor.solved_) {
             /* check if we can prune the search down this branch. */
-            z_floor = lp_floor.rows_[0].constant_.fvalue();
-            z = (int= math:ceil(z_floor) );
+            z = lp_floor.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
                 check_floor = true;
             }
         }
         if (check_floor && check_ceil) {
+            z_ceil = lp_ceil.rows_[0].constant_.fvalue();
+            z_floor = lp_floor.rows_[0].constant_.fvalue();
             check_floor_first = (z_floor < z_ceil);
         }
-
-        /* stop when we hit the parent's best possible result. */
-        stop_value = rows_[0].constant_.ivalue();
 
         /* check the chosen one. then the other. */
         while (check_ceil || check_floor) {
             if (check_ceil && check_floor_first == false) {
                 check_ceil = false;
 
-                /* the prune value may have changed. recheck it. */
-                z int = math:ceil(z_ceil);
+                /* the threshold may have changed. recheck it. */
+                z = lp_ceil.rows_[0].constant_.ivalue();
                 if (threshold < 0 || z < threshold) {
 
                     lp_ceil.solve_cut_and_branch(threshold);
-                    //println("ceil solve integral:");
-                    //lp_ceil.print();
+                    if (verbose_) {
+                        println("ceil solve integral:");
+                        lp_ceil.print();
+                    }
 
                     if (lp_ceil.solved_integral_) {
-                        /* we're done if we hit the stop value. */
-                        z = lp_ceil.rows_[0].constant_.numer_;
+                        /* short circuit an optimal solution. */
+                        z = lp_ceil.rows_[0].constant_.ivalue();
                         if (z == stop_value) {
                             //println(String + "ceil hit stop value " + stop_value);
                             self <-- lp_ceil;
                             return;
                         }
 
-                        /* update the prune value. */
-                        z = lp_ceil.rows_[0].constant_.numer_;
+                        /* update the threshold. check the other branch. */
                         if (threshold < 0 || z < threshold) {
                             threshold = z;
                             return_ceil = true;
@@ -1251,25 +1271,26 @@ LP(
                 check_floor = false;
                 check_floor_first = false;
 
-                /* the prune value may have changed. recheck it. */
-                z int = math:ceil(z_floor);
+                /* the threshold may have changed. recheck it. */
+                z = lp_floor.rows_[0].constant_.ivalue();
                 if (threshold < 0 || z < threshold) {
 
                     lp_floor.solve_cut_and_branch(threshold);
-                    //println("floor solve integral:");
-                    //lp_floor.print();
+                    if (verbose_) {
+                        println("floor solve integral:");
+                        lp_floor.print();
+                    }
 
                     if (lp_floor.solved_integral_) {
-                        /* we're done if we hit the stop value. */
-                        z = lp_floor.rows_[0].constant_.numer_;
+                        /* short circuit an optimal solution. */
+                        z = lp_floor.rows_[0].constant_.ivalue();
                         if (z == stop_value) {
                             //println(String + "floor hit stop value " + stop_value);
                             self <-- lp_floor;
                             return;
                         }
 
-                        /* update the prune value. */
-                        z = lp_floor.rows_[0].constant_.numer_;
+                        /* update the threshold. check the other branch. */
                         if (threshold < 0 || z < threshold) {
                             threshold = z;
                             return_ceil = false;
@@ -1280,6 +1301,10 @@ LP(
             }
         }
 
+        /*
+        floor or ceiling found an integral solution under the threshold.
+        return that answer.
+        */
         if (return_ceil) {
             self <-- lp_ceil;
             return;
@@ -1288,6 +1313,9 @@ LP(
             self <-- lp_floor;
             return;
         }
+        /* both failed. we failed. */
+        solved_ = false;
+        solved_integral_ = false;
     }
 
     /*
@@ -1428,6 +1456,47 @@ LP(
             }
             if (max_row >= 0) {
                 break;
+            }
+        }
+        return max_row;
+    }
+
+    /*
+    return the row index of the most fractional row with at least two non-zero coefficients.
+    ie closest to 0.5.
+    or -1.
+    */
+    int find_most_fractional_row_with_terms() {
+        nrows int = rows_.size();
+        max_row = -1;
+        max_fraction float64 = 0.0;
+        /* skip the Z row. */
+        for (row_idx : 1..nrows) {
+            row = ^rows_[row_idx];
+            /* not fractional */
+            if (row^.constant_.denom_ == 1) {
+                continue;
+            }
+            /* count terms. */
+            nterms = 0;
+            for (term : row^.terms_) {
+                if (term^.coeff_.numer_) {
+                    ++nterms;
+                    if (nterms >= 2) {
+                        break;
+                    }
+                }
+            }
+            if (nterms < 2) {
+                continue;
+            }
+            /* find the fraction closest to 0.5. */
+            konst = row^.constant_.fvalue();
+            fraction = konst - math:floor(konst);
+            fraction = math:min(fraction, 1.0 - fraction);
+            if (max_row < 0 || fraction > max_fraction) {
+                max_row = row_idx;
+                max_fraction = fraction;
             }
         }
         return max_row;
