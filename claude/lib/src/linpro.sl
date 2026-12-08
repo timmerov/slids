@@ -75,6 +75,56 @@ R1 = S - X1 - X2 - X3 >= 0
 todo:
 integerize user rows before adding them.
 maybe integerize all rows instead of just gomory cuts.
+
+solve_fractional():
+pick the most negative row.
+if none then success - check if solution is integral.
+pick a column with a positive coefficient.
+if none then failure.
+pivot the row and column.
+repeat.
+
+solve_integral(threshold=-1):
+try solving with gomory cuts.
+if no solution then failure.
+if integral solution and Z>=threshold then failure.
+if integral solution and Z<threshold then success.
+try solving with branches.
+if no solution then failure.
+if integral solution and Z>=threshold then failure.
+if integral solution and Z<threshold then success.
+now what?
+we have a fractional solution.
+it contains gomory cuts that we need to remove.
+it contains branch constraints we want to keep.
+it looks like we want to keep upper and lower integer bounds for all user variables.
+
+solve_cuts(threshold):
+insert a cut.
+solve.
+if no solution then failure.
+if integral solution and Z>=threshold then failure.
+if integral solution and Z<threshold then success.
+maybe repeat.
+
+solve_branches(threshold):
+pick a user variable to constrain.
+copy lp twice.
+add the floor and ceil constraints.
+solve fractional both.
+solve integral both.
+if both fail then fail.
+if both are integral return the better.
+if one is integral return it.
+now what?
+both are fractional.
+return the worst? fail?
+
+failure means set flag and return.
+when there's an integral solution
+    strip non-user rows.
+    zero coefficients.
+    set flags and return.
 */
 
 import slids.algorithm;
@@ -755,7 +805,17 @@ LP(
     /* find a solution. */
     void solve() {
 
+        /* remove rows that do not contribute to a solution. */
         simplify();
+
+        /*
+        pick the most negative row.
+        if none then success - check if solution is integral.
+        pick a column with a positive coefficient.
+        if none then failure.
+        pivot the row and column.
+        repeat.
+        */
 
         solved_ = false;
         solved_integral_ = false;
@@ -766,108 +826,75 @@ LP(
         for (iter = 0) () {++iter;} {
             //println(String + "iteration " + iter);
 
-            /* find the row with the most negative constant. */
+            /* find a pivot row with a negative constant. */
             //pivot_row_idx = find_most_negative_row();
             pivot_row_idx = find_blands_row();
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
-                break iter_loop;
+                break;
             }
             //println(String + "row " + pivot_row_idx + " has the most negative constant " + min_konst);
 
             /*
-            find the pivot:
+            find the pivot column:
             - row coefficient is positive.
             - minimizes Z/K ratio.
             */
-            rowz = ^rows_[0];
-            row = ^rows_[pivot_row_idx];
-            nterms int = row^.terms_.size();
-            pivot_col_idx = -1;
-            pivot_owner = -1;
-            float64 min_ratio = 0.0;
-            for (col_idx : 0..nterms) {
-                term = ^row^.terms_[col_idx];
-                konst = term^.coeff_.fvalue();
-                if (konst <= 0.0) {
-                    continue;
-                }
-                termz = ^rowz^.terms_[col_idx];
-                konstz = termz^.coeff_.fvalue();
-                ratio = konstz / konst;
-                owner = termz^.var_idx_;
-
-                /*
-                ==tsc==
-                it's unlikely but possible equal ratios might have not-equal floats.
-                */
-
-                /* apply bland's rule to avoid degenerate cycles. */
-                save_it = false;
-                if (pivot_col_idx < 0) {
-                    save_it = true;
-                } else if (ratio < min_ratio) {
-                    save_it = true;
-                } else if (ratio == min_ratio) {
-                    if (owner < pivot_owner) {
-                        save_it = true;
-                    }
-                }
-                if (save_it) {
-                    pivot_col_idx = col_idx;
-                    pivot_owner = owner;
-                    min_ratio = ratio;
-                }
-            }
+            pivot_col_idx = find_pivot_column(pivot_row_idx);
             if (pivot_col_idx < 0) {
                 //println("no positive coefficients found.");
                 return;
             }
             //println(String + "pivot is column " + pivot_col_idx + " minimum ratio " + min_ratio);
 
-            factor = - row^.terms_[pivot_col_idx].coeff_.reciprocal();
+            pivot_row = ^rows_[pivot_row_idx];
+            factor = - pivot_row^.terms_[pivot_col_idx].coeff_.reciprocal();
             //println(String + "multiply row " + pivot_row_idx + " by factor " + factor.fvalue());
-            row^.constant_ *= factor;
-            for (term : row^.terms_) {
+            pivot_row^.constant_ *= factor;
+            for (term : pivot_row^.terms_) {
                 term^.coeff_ *= factor;
             }
             //print();
 
+            nterms int = rows_[0].terms_.size();
             for (row_idx : 0..nrows) {
                 if (row_idx == pivot_row_idx) {
                     continue;
                 }
 
-                rowi = ^rows_[row_idx];
-                scale = rowi^.terms_[pivot_col_idx].coeff_;
+                row = ^rows_[row_idx];
+                scale = row^.terms_[pivot_col_idx].coeff_;
                 //println(String + "multiply row " + pivot_row_idx + " by " + scale.fvalue() + " add to row " + row_idx);
 
-                rowi^.constant_ = row^.constant_ * scale + rowi^.constant_;
+                row^.constant_ = pivot_row^.constant_ * scale + row^.constant_;
                 for (col_idx : 0..nterms) {
+                    if (col_idx == pivot_col_idx) {
+                        continue;
+                    }
+                    pivot_term = ^pivot_row^.terms_[col_idx];
                     term = ^row^.terms_[col_idx];
-                    termi = ^rowi^.terms_[col_idx];
-                    termi^.coeff_ = term^.coeff_ * scale + termi^.coeff_;
+                    term^.coeff_ = pivot_term^.coeff_ * scale + term^.coeff_;
                 }
                 //print();
 
                 //println(String + "replace row " + row_idx + " column " + pivot_col_idx + " coefficient");
-                termi = ^rowi^.terms_[pivot_col_idx];
-                termi^.coeff_ = - factor * scale;
+                term = ^row^.terms_[pivot_col_idx];
+                term^.coeff_ = - factor * scale;
                 //print();
             }
 
             //println(String + "replace pivot row " + pivot_row_idx + " column " + pivot_col_idx + " coefficient");
-            row^.terms_[pivot_col_idx].coeff_ = - factor;
+            pivot_row^.terms_[pivot_col_idx].coeff_ = - factor;
             //print();
 
             //println(String + "swap row column owners.");
-            col_owner = row^.owner_;
-            row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
-            for (rowi : rows_) {
-                rowi^.terms_[pivot_col_idx].var_idx_ = col_owner;
+            col_owner = pivot_row^.owner_;
+            pivot_row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
+            for (row : rows_) {
+                row^.terms_[pivot_col_idx].var_idx_ = col_owner;
             }
             //print();
-        } :iter_loop;
+        }
 
         z1 = rows_[0].constant_;
         if (z1.numer_ < 0) {
@@ -1465,6 +1492,49 @@ LP(
             }
         }
         return max_row;
+    }
+
+    int find_pivot_column(int pivot_row_idx) {
+        rowz = ^rows_[0];
+        row = ^rows_[pivot_row_idx];
+        nterms int = row^.terms_.size();
+        pivot_col_idx = -1;
+        pivot_owner = -1;
+        float64 min_ratio = 0.0;
+        for (col_idx : 0..nterms) {
+            term = ^row^.terms_[col_idx];
+            konst = term^.coeff_.fvalue();
+            if (konst <= 0.0) {
+                continue;
+            }
+            termz = ^rowz^.terms_[col_idx];
+            konstz = termz^.coeff_.fvalue();
+            ratio = konstz / konst;
+            owner = termz^.var_idx_;
+
+            /*
+            ==tsc==
+            it's unlikely but possible equal ratios might have not-equal floats.
+            */
+
+            /* apply bland's rule to avoid degenerate cycles. */
+            save_it = false;
+            if (pivot_col_idx < 0) {
+                save_it = true;
+            } else if (ratio < min_ratio) {
+                save_it = true;
+            } else if (ratio == min_ratio) {
+                if (owner < pivot_owner) {
+                    save_it = true;
+                }
+            }
+            if (save_it) {
+                pivot_col_idx = col_idx;
+                pivot_owner = owner;
+                min_ratio = ratio;
+            }
+        }
+        return pivot_col_idx;
     }
 
     void simplify() {
