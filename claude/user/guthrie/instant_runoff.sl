@@ -212,7 +212,6 @@ ElectoralMethod : InstantRunoffMethod() {
                     continue;
                 }
                 dump(#b);
-                lp.verbose_ = (a == 2 && b == 3);
 
                 /* establish an elimination order. */
                 elimination_order.clear();
@@ -225,7 +224,10 @@ ElectoralMethod : InstantRunoffMethod() {
                 elimination_order.append(b);
                 elimination_order.append(a);
 
-                while () {
+                for (iter = 0) () {iter++;} {
+                    dump(#iter);
+                    lp.verbose_ = (a == 2 && b == 3 && iter=0);
+
                     /* convert the bloc map to a schedule map. */
                     void bloc_map_to_schedule(
                         BlocMapIters^ bloc_map,
@@ -356,6 +358,7 @@ ElectoralMethod : InstantRunoffMethod() {
                     }
 
                     /* find a solution. */
+                    lp.check();
                     lp.solve();
                     if (a_beats_w) {
                         lp.solve_integral(min_angels);

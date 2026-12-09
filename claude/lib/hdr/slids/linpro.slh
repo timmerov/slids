@@ -126,6 +126,9 @@ LP(
     /* return the cost variable. */
     Var get_cost_var();
 
+    /* check for possible performance issues. */
+    void check();
+
     /* find a solution - possibly fractional. */
     void solve();
 

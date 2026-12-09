@@ -238,6 +238,9 @@ LP(
         bool op==(Rational^ rhs) {
             return (numer_ == rhs^.numer_ && denom_ == rhs^.denom_);
         }
+        bool op!=(Rational^ rhs) {
+            return !(self == rhs^);
+        }
         bool op<=(Rational^ rhs) {
             return (self < rhs^ || self == rhs^);
         }
@@ -828,6 +831,31 @@ LP(
     Var get_cost_var() {
         /* the S variable is always index 1. */
         return Var(1);
+    }
+
+    /* check for possible performance issues. */
+    void check() {
+        /* check for duplicate columnns. */
+        ncols int = rows_[0].terms_.size();
+        for (i : 0..ncols) {
+            for (k : (i+1)..ncols) {
+                same = true;
+                for (row : rows_) {
+                    if (row^.terms_[i].coeff_ != row^.terms_[k].coeff_) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same == false) {
+                    continue;
+                }
+                vari = rows_[0].terms_[i].var_idx_;
+                vark = rows_[0].terms_[k].var_idx_;
+                namei = ^vars_[vari].name_;
+                namek = ^vars_[vark].name_;
+                println(String + "Warning: Columns " + namei + " and " + namek + " are identical.");
+            }
+        }
     }
 
     /* find a solution. */
