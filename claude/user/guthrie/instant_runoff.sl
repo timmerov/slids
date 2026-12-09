@@ -6,6 +6,7 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 instant runoff electoral method.
 */
 
+import slids.dump;
 import slids.string;
 import slids.vector;
 import instant_runoff;
@@ -176,6 +177,7 @@ ElectoralMethod : InstantRunoffMethod() {
             if (a == winner_) {
                 continue;
             }
+            dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -209,6 +211,8 @@ ElectoralMethod : InstantRunoffMethod() {
                 if (a_beats_w == false && b == winner_) {
                     continue;
                 }
+                dump(#b);
+                lp.verbose_ = (a == 2 && b == 3);
 
                 /* establish an elimination order. */
                 elimination_order.clear();
@@ -379,6 +383,7 @@ ElectoralMethod : InstantRunoffMethod() {
                 }
             }
         }
+        dump(#villain);
 
         /* save stats for villains. */
         if (villain >= 0) {

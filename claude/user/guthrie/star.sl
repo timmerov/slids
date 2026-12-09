@@ -390,6 +390,7 @@ ElectoralMethod : StarMethod() {
                 }
 
                 /* find a solution. */
+                //lp.print();
                 lp.solve();
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);

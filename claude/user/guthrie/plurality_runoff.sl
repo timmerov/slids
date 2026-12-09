@@ -6,10 +6,11 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 plurality runoff electoral method.
 */
 
+import slids.dump;
 import slids.string;
 import+ slids.vector;
-import plurality_runoff;
 import method;
+import plurality_runoff;
 import runner;
 import settings;
 alias slids;
@@ -124,6 +125,7 @@ ElectoralMethod : PluralityRunoffMethod() {
             if (a == winner_) {
                 continue;
             }
+            dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
