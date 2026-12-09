@@ -133,7 +133,7 @@ ElectoralMethod : StarMethod() {
     W rank > A rank always honest.
     A rank > W rank minions. honest or strategic.
 
-    minion pool = sum honest + a5b5 + a5b4.
+    minion pool = sum honest + a5.
     leaving an honest ballot removes its runoff vote:
     honest A>B scores lose an A vote.
     honest B>A scores lose a B vote.

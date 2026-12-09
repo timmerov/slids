@@ -1457,6 +1457,14 @@ LP(
     or -1.
     */
     int find_blands_row() {
+        pivot_row_index = find_blands_row(true);
+        if (pivot_row_index < 0) {
+            pivot_row_index = find_blands_row(false);
+        }
+        return pivot_row_index;
+    }
+
+    int find_blands_row(bool is_user) {
         nrows int = rows_.size();
         pivot_row_idx = -1;
         min_owner = -1;
@@ -1467,8 +1475,12 @@ LP(
             if (row^.constant_.numer_ >= 0) {
                 continue;
             }
-            /* bland's rule. */
             owner = row^.owner_;
+            var = ^vars_[owner];
+            if (var^.user_ != is_user) {
+                continue;
+            }
+            /* bland's rule. */
             if (pivot_row_idx < 0 || owner < min_owner) {
                 pivot_row_idx = i;
                 min_owner = owner;
@@ -1571,6 +1583,7 @@ LP(
         nterms int = row^.terms_.size();
         pivot_col_idx = -1;
         pivot_owner = -1;
+        pivot_user = false;
         float64 min_ratio = 0.0;
         for (col_idx : 0..nterms) {
             term = ^row^.terms_[col_idx];
@@ -1582,6 +1595,8 @@ LP(
             konstz = termz^.coeff_.fvalue();
             ratio = konstz / konst;
             owner = termz^.var_idx_;
+            var = ^vars_[owner];
+            user = var^.user_;
 
             /*
             ==tsc==
@@ -1595,13 +1610,19 @@ LP(
             } else if (ratio < min_ratio) {
                 save_it = true;
             } else if (ratio == min_ratio) {
-                if (owner < pivot_owner) {
+                /* modified bland's rule. user vars first. then others. */
+                if (user && pivot_user == false) {
                     save_it = true;
+                } else if (user == pivot_user) {
+                    if (owner < pivot_owner) {
+                        save_it = true;
+                    }
                 }
             }
             if (save_it) {
                 pivot_col_idx = col_idx;
                 pivot_owner = owner;
+                pivot_user = user;
                 min_ratio = ratio;
             }
         }
