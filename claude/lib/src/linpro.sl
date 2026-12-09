@@ -1262,6 +1262,36 @@ LP(
             }
         }
         if (check_floor && check_ceil) {
+            /*
+            ==tsc==
+            good theory here.
+            it doesn't work in practice.
+            1m solution -> 3m.
+            */
+            /* lower ceil(z) first. */
+            z_ceil_i = lp_ceil.rows_[0].constant_.ivalue();
+            z_floor_i = lp_floor.rows_[0].constant_.ivalue();
+            if (z_floor_i != z_ceil_i) {
+                check_floor_first = (z_floor_i < z_ceil_i);
+            } else {
+                /* lower fractional user variables first. */
+                nceil_vars = lp_ceil.count_fractional_user_rows();
+                nfloor_vars = lp_floor.count_fractional_user_rows();
+                if (nfloor_vars != nceil_vars) {
+                    check_floor_first = (nfloor_vars < nceil_vars);
+                } else {
+                    /* lowest z first. */
+                    z_ceil = lp_ceil.rows_[0].constant_.fvalue();
+                    z_floor = lp_floor.rows_[0].constant_.fvalue();
+                    check_floor_first = (z_floor < z_ceil);
+                }
+            }
+
+            /*
+            ==tsc==
+            use the original code.
+            */
+            /* lowest z first. */
             z_ceil = lp_ceil.rows_[0].constant_.fvalue();
             z_floor = lp_floor.rows_[0].constant_.fvalue();
             check_floor_first = (z_floor < z_ceil);
@@ -1670,6 +1700,28 @@ LP(
             row^.terms_[pivot_col_idx].var_idx_ = col_owner;
         }
         //print();
+    }
+
+    int count_fractional_user_rows() {
+        int count = 0;
+        for (row : rows_) {
+            /* skip Z,S */
+            owner = row^.owner_;
+            if (owner <= 1) {
+                continue;
+            }
+            /* must be user var. */
+            var = ^vars_[owner];
+            if (var^.user_ == false) {
+                continue;
+            }
+            /* must be fractional. */
+            if (row^.constant_.denom_ == 1) {
+                continue;
+            }
+            ++count;
+        }
+        return count;
     }
 
     void simplify() {
