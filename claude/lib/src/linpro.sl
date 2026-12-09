@@ -1704,6 +1704,26 @@ LP(
             /* remove it. */
             rows_.remove(i);
         } :row_loop;
+
+        /*
+        check for infeasibility: fractional constant integer coefficients.
+        such a row would mean there is no solution.
+        spot checks found no cases - disabled.
+        */
+        /*
+        for (row : rows_) {
+            frac = row^.constant_.fractional_part();
+            if (frac.numer_ == 0) {
+                continue;
+            }
+            for (term : row^.terms_) {
+                if (term^.coeff_.numer_ != 1) {
+                    continue row_loop;
+                }
+            }
+            println("==tsc== found infeasible row with fractional constant and integer coefficients.");
+        } :row_loop;
+        */
     }
 
     int get_minimum() {
