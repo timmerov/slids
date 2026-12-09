@@ -350,7 +350,8 @@ LP(
     Row(
         int owner_,
         Rational constant_,
-        Terms terms_
+        Terms terms_,
+        bool is_equals_
     ) {
     }
     alias Rows = Vector<Row>;
@@ -380,6 +381,13 @@ LP(
     Comparison : gte() {
         _() {
             relation_ = kGTE;
+        }
+        ~() {
+        }
+    }
+    Comparison : eq() {
+        _() {
+            relation_ = kEQ;
         }
         ~() {
         }
@@ -812,6 +820,7 @@ LP(
         row^.owner_ = var^.idx_;
         row^.constant_ = expr^.constant_;
         row^.terms_.resize(nuser_vars);
+        row^.is_equals_ = false;
 
         /* init the terms. */
         for (i : 0..nuser_vars) {
@@ -841,6 +850,11 @@ LP(
         rel = expr^.relation_;
         if (rel == kErr) {
             println("Error: added row has no relation.");
+            rel = kGTE;
+        }
+        /* special handling for equals rows. */
+        if (rel == kEQ) {
+            row^.is_equals_ = true;
             rel = kGTE;
         }
         if (rel == kLT || rel == kLTE) {
@@ -1223,43 +1237,46 @@ LP(
         var >= ceil(value)
         */
         lp_ceil = self;
+        lp_ceil.solved_ = false;
+        lp_ceil.solved_integral_ = false;
         ++lp_ceil.depth_;
         pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
         if (pivot_col_idx < 0) {
-            println("Error: solve branch ceiling has no column to pivot.");
-        }
-        lp_ceil.pivot(frac_row_idx, pivot_col_idx);
-        row = var_expr + gte + konst_ceil;
-        lp_ceil.add_row(row);
-        if (verbose_) {
-            println("ceil branch:");
-            lp_ceil.print();
-        }
-
-        /* solve it. */
-        lp_ceil.solve();
-        if (verbose_) {
-            println("ceil solve:");
-            lp_ceil.print();
-        }
-        if (verbose_ && lp_ceil.solved_) {
-            dump(#lp_ceil.depth_);
-            z = lp_ceil.rows_[0].constant_;
-            dump(#z.numer_);
-            dump(#z.denom_);
-        }
-
-        /* short circuit an optimal solution. */
-        if (lp_ceil.solved_integral_) {
-            z = lp_ceil.get_minimum();
-            if (z == stop_value) {
-                self <-- lp_ceil;
-                return;
+            //println("Error: solve branch ceiling has no column to pivot.");
+        } else {
+            lp_ceil.pivot(frac_row_idx, pivot_col_idx);
+            row = var_expr + gte + konst_ceil;
+            lp_ceil.add_row(row);
+            if (verbose_) {
+                println("ceil branch:");
+                lp_ceil.print();
             }
-            /* update the threshold. */
-            if (threshold < 0 || z < threshold) {
-                /* include this solution but exclude worse solutions. */
-                threshold = z + 1;
+
+            /* solve it. */
+            lp_ceil.solve();
+            if (verbose_) {
+                println("ceil solve:");
+                lp_ceil.print();
+            }
+            if (verbose_ && lp_ceil.solved_) {
+                dump(#lp_ceil.depth_);
+                z = lp_ceil.rows_[0].constant_;
+                dump(#z.numer_);
+                dump(#z.denom_);
+            }
+
+            /* short circuit an optimal solution. */
+            if (lp_ceil.solved_integral_) {
+                z = lp_ceil.get_minimum();
+                if (z == stop_value) {
+                    self <-- lp_ceil;
+                    return;
+                }
+                /* update the threshold. */
+                if (threshold < 0 || z < threshold) {
+                    /* include this solution but exclude worse solutions. */
+                    threshold = z + 1;
+                }
             }
         }
 
@@ -1268,43 +1285,46 @@ LP(
         var <= floor(value)
         */
         lp_floor = self;
+        lp_floor.solved_ = false;
+        lp_floor.solved_integral_ = false;
         ++lp_floor.depth_;
         pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
         if (pivot_col_idx < 0) {
-            println("Error: solve branch floor has no column to pivot.");
-        }
-        lp_floor.pivot(frac_row_idx, pivot_col_idx);
-        row = var_expr + lte + konst_floor;
-        lp_floor.add_row(row);
-        if (verbose_) {
-            println("floor branch:");
-            lp_floor.print();
-        }
-
-        /* solve it. */
-        lp_floor.solve();
-        if (verbose_) {
-            println("floor solve:");
-            lp_floor.print();
-        }
-        if (verbose_ && lp_floor.solved_) {
-            dump(#lp_floor.depth_);
-            z = lp_floor.rows_[0].constant_;
-            dump(#z.numer_);
-            dump(#z.denom_);
-        }
-
-        /* short circuit an optimal solution. */
-        if (lp_floor.solved_integral_) {
-            z = lp_floor.get_minimum();
-            if (z == stop_value) {
-                self <-- lp_floor;
-                return;
+            //println("Error: solve branch floor has no column to pivot.");
+        } else {
+            lp_floor.pivot(frac_row_idx, pivot_col_idx);
+            row = var_expr + lte + konst_floor;
+            lp_floor.add_row(row);
+            if (verbose_) {
+                println("floor branch:");
+                lp_floor.print();
             }
-            /* update the threshold. */
-            if (threshold < 0 || z < threshold) {
-                /* include this solution but exclude worse solutions. */
-                threshold = z + 1;
+
+            /* solve it. */
+            lp_floor.solve();
+            if (verbose_) {
+                println("floor solve:");
+                lp_floor.print();
+            }
+            if (verbose_ && lp_floor.solved_) {
+                dump(#lp_floor.depth_);
+                z = lp_floor.rows_[0].constant_;
+                dump(#z.numer_);
+                dump(#z.denom_);
+            }
+
+            /* short circuit an optimal solution. */
+            if (lp_floor.solved_integral_) {
+                z = lp_floor.get_minimum();
+                if (z == stop_value) {
+                    self <-- lp_floor;
+                    return;
+                }
+                /* update the threshold. */
+                if (threshold < 0 || z < threshold) {
+                    /* include this solution but exclude worse solutions. */
+                    threshold = z + 1;
+                }
             }
         }
 
@@ -1790,6 +1810,49 @@ LP(
     }
 
     void simplify() {
+        simplify_equals_rows();
+        simplify_irrelevant_rows();
+    }
+
+    void simplify_equals_rows() {
+        /*
+        update equals rows.
+        the row variable is always zero.
+        pivot it to a column.
+        delete the column.
+        */
+        nrows int = rows_.size();
+        for (row_idx : 0..nrows) {
+            row = ^rows_[row_idx];
+            if (row^.is_equals_ == false) {
+                continue;
+            }
+            row^.is_equals_ = false;
+
+            /* find a pivot column. */
+            ncols int = row^.terms_.size();
+            col_idx = -1;
+            for (col_idx : 0..ncols) {
+                term = ^row^.terms_[col_idx];
+                if (term^.coeff_.numer_ == 0) {
+                    continue;
+                }
+                /* pivot the row and colunn. */
+                pivot(row_idx, col_idx);
+                /* remove the column from every row. */
+                for (r : rows_) {
+                    r^.terms_.remove(col_idx);
+                }
+                break;
+            }
+            if (col_idx == ncols) {
+                namer = ^vars_[row^.owner_].name_;
+                println(String + "Error: Equals row " + namer^ + " has no column to pivot to.");
+            }
+        }
+    }
+
+    void simplify_irrelevant_rows() {
         /*
         remove non-user rows where the constant and all term coefficients are positive.
         */

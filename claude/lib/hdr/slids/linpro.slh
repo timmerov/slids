@@ -80,12 +80,13 @@ LP(
     Var(int idx_) { }
 
     /* inequality relation classes and enum. */
-    enum Relation (kErr, kLT, kGT, kLTE, kGTE);
+    enum Relation (kErr, kLT, kGT, kLTE, kGTE, kEQ);
     Comparison(Relation relation_ = kErr) { }
     Comparison : lt() { _(); ~(); }
     Comparison : gt() { _(); ~(); }
     Comparison : lte() { _(); ~(); }
     Comparison : gte() { _(); ~(); }
+    Comparison : eq() { _(); ~(); }
 
     /* an expression is how we build a row. */
     Expr(...) {

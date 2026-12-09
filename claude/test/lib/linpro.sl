@@ -39,6 +39,15 @@ and get_value() of each variable. the expected values were worked by hand:
     relaxation is already integral, so only the root check can reject it.
 - reset: one LP reused for parity (z 4), then infeasible, then integral
   (z 5). each matches its fresh-LP result above.
+- equals: == rows. the row variable is identically zero.
+  - exact: x == 3, y >= 2. z 5, x 3, y 2.
+  - both sides: x + 1 == y + 4, y >= 1. x = y + 3. z 5, x 4, y 1.
+  - two rows: x + y == 5, x - y == 1. z 5, x 3, y 2.
+  - sum: x + y == 4, x >= 1, y >= 1. z 4; the split is not unique.
+  - parity: x == y, x + y >= 3. relaxes to 1.5 each, integral z 4,
+    x 2, y 2. branches, so solve() and simplify() run again on the copies.
+  - fractional: 2x == 3 has no integer x. solved false.
+  - infeasible: x == 2, x >= 5. solved false.
 */
 
 import slids.linpro;
@@ -104,7 +113,7 @@ void test_one_branch() {
     LP lp;
     x = lp.add_var("X");
     y = lp.add_var("Y");
-    lp.add_row(LP:Expr + x + x + y + y + LP:gte + 3);
+    lp.add_row((LP:Expr = x)*2 + (LP:Expr = y)*2 + LP:gte + 3);
     lp.solve();
     lp.solve_integral();
     report(lp);
@@ -132,8 +141,8 @@ void test_two_fractions() {
     LP lp;
     x = lp.add_var("X");
     y = lp.add_var("Y");
-    lp.add_row(LP:Expr + x + x + LP:gte + 3);
-    lp.add_row(LP:Expr + y + y + LP:gte + 5);
+    lp.add_row((LP:Expr = x)*2 + LP:gte + 3);
+    lp.add_row((LP:Expr = y)*2 + LP:gte + 5);
     lp.solve();
     lp.solve_integral();
     report(lp);
@@ -245,7 +254,7 @@ void test_free_integral() {
     LP lp;
     x = lp.add_var("X");
     s = lp.add_var("S", false);
-    lp.add_row(LP:Expr + s + s + LP:gte + 3);
+    lp.add_row((LP:Expr = s)*2 + LP:gte + 3);
     lp.add_row(LP:Expr + x - s + LP:gte + 0);
     lp.solve();
     lp.solve_integral();
@@ -292,6 +301,96 @@ void test_reset() {
     report_var(lp, "y", y);
 }
 
+void test_equals() {
+    {
+        println("---equals exact: x == 3, y >= 2---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:eq + 3);
+        lp.add_row(LP:Expr + y + LP:gte + 2);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---equals both sides: x + 1 == y + 4, y >= 1---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + 1 + LP:eq + y + 4);
+        lp.add_row(LP:Expr + y + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---equals two rows: x + y == 5, x - y == 1---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + y + LP:eq + 5);
+        lp.add_row(LP:Expr + x - y + LP:eq + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---equals sum: x + y == 4, x >= 1, y >= 1---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + y + LP:eq + 4);
+        lp.add_row(LP:Expr + x + LP:gte + 1);
+        lp.add_row(LP:Expr + y + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        sum = lp.get_value(x) + lp.get_value(y);
+        println(String + " x + y = " + sum);
+    }
+    {
+        println("---equals parity: x == y, x + y >= 3---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:eq + y);
+        lp.add_row(LP:Expr + x + y + LP:gte + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---equals fractional: 2x == 3---");
+        LP lp;
+        x = lp.add_var("X");
+        lp.add_row((LP:Expr = x)*2 + LP:eq + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+    }
+    {
+        println("---equals infeasible: x == 2, x >= 5---");
+        LP lp;
+        x = lp.add_var("X");
+        lp.add_row(LP:Expr + x + LP:eq + 2);
+        lp.add_row(LP:Expr + x + LP:gte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+    }
+}
+
 void threshold_one_branch(
     int threshold
 ) {
@@ -299,7 +398,7 @@ void threshold_one_branch(
     LP lp;
     x = lp.add_var("X");
     y = lp.add_var("Y");
-    lp.add_row(LP:Expr + x + x + y + y + LP:gte + 3);
+    lp.add_row((LP:Expr = x)*2 + (LP:Expr = y)*2 + LP:gte + 3);
     lp.solve();
     lp.solve_integral(threshold);
     report(lp);
@@ -398,5 +497,6 @@ int32 main() {
     test_free_integral();
     test_threshold();
     test_reset();
+    test_equals();
     return 0;
 }

@@ -81,3 +81,28 @@ solved: false z: -1
 solved: true z: 5
  x = 3
  y = 2
+---equals exact: x == 3, y >= 2---
+solved: true z: 5
+ x = 3
+ y = 2
+---equals both sides: x + 1 == y + 4, y >= 1---
+solved: true z: 5
+ x = 4
+ y = 1
+---equals two rows: x + y == 5, x - y == 1---
+solved: true z: 5
+ x = 3
+ y = 2
+---equals sum: x + y == 4, x >= 1, y >= 1---
+solved: true z: 4
+ x + y = 4
+---equals parity: x == y, x + y >= 3---
+solved: true z: 4
+ x = 2
+ y = 2
+---equals fractional: 2x == 3---
+solved: false z: -1
+ x = -1
+---equals infeasible: x == 2, x >= 5---
+solved: false z: -1
+ x = -1
