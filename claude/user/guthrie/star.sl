@@ -340,16 +340,20 @@ ElectoralMethod : StarMethod() {
 
                 /* strategic minions are the only costly variable. */
                 a5_var = lp.get_cost_var();
+                a5_expr LP:Expr = a5_var;
 
                 /* some of the strategic minions vote A over B. */
                 a5b4_var = lp.add_var("A5B4", false);
+                a5b4_expr LP:Expr = a5b4_var;
 
                 /* remove strategic minions from the pool. */
                 pool -= a5_var;
 
+                /* a5b4 voters must be less than strategic voters. */
+                row = a5_expr + LP:gte + a5b4_expr;
+                lp.add_row(row);
+
                 /* count ratings for strategic minions. */
-                a5_expr LP:Expr = a5_var;
-                a5b4_expr LP:Expr = a5b4_var;
                 rating_exprs[a] += a5_expr * 5;
                 rating_exprs[b] += a5_expr * 5 - a5b4_expr;
 
