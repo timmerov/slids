@@ -9,6 +9,7 @@ star electoral method.
 import slids.algorithm;
 import slids.dump;
 import slids.math;
+import slids.map;
 import slids.string;
 import slids.vector;
 import star;
@@ -16,6 +17,14 @@ import method;
 import runner;
 import settings;
 alias slids;
+
+/* blocs by scores instead of rankings. */
+alias ScoreMap = Map<Scores, int>;
+MapNode<Key=Scores, Value=int>(
+    alias scores_ = key_,
+    alias size_ = value_
+) {
+}
 
 /*
 find the star winner.
@@ -157,6 +166,7 @@ ElectoralMethod : StarMethod() {
         BlocMapIters aw_blocs;
         Scores scores;
         scores.resize(ncandidates);
+        ScoreMap aw_score_map;
 
         /* convert utilities to scores. */
         set_scores(5);
@@ -213,6 +223,13 @@ ElectoralMethod : StarMethod() {
                 //lp.verbose_ = (a == 3 && b == 2);
 
                 /*
+                ==tsc==
+                claude also insists that the cost is pool - honest minions.
+                instead of strategic minions.
+                not sure how to implement that.
+                */
+
+                /*
                 get raw votes for A and B.
                 we sometimes add votes to A.
                 we never remove votes from B.
@@ -252,6 +269,18 @@ ElectoralMethod : StarMethod() {
                     }
                 }
 
+                /* combine aw_blocs. */
+                aw_score_map.clear();
+                for (it : aw_blocs) {
+                    sort_scores_by_candidate(it);
+                    found_it = aw_score_map.find(scores);
+                    if (found_it == aw_score_map.end()) {
+                        aw_score_map.insert(scores, it^.bloc_.size_);
+                    } else {
+                        found_it^.value_ += it^.bloc_.size_;
+                    }
+                }
+
                 /* begin linear programming. */
                 lp.reset();
 
@@ -270,50 +299,59 @@ ElectoralMethod : StarMethod() {
 
                 /* honest minions. */
                 LP:Expr pool;
-                for (it : aw_blocs) {
+                for (it : aw_score_map) {
                     /* honest minions are not-costly. */
-                    name = String + "h" + it^.rankings_.to_string();
+                    name = String + "h";
+                    for (score : it^.scores_) {
+                        name += score;
+                    }
                     var = lp.add_var(name, false);
+                    var_expr LP:Expr = var;
 
                     /* count ratings from honest minions. */
-                    sort_scores_by_candidate(it);
                     for (i : 0..ncandidates) {
-                        rating_exprs[i] += (LP:Expr=var) * scores[i];
+                        score = it^.scores_[i];
+                        if (score != 0) {
+                            rating_exprs[i] += var_expr * score;
+                        }
                     }
 
                     /* honest minions are limited. */
                     row = constraints.append();
-                    row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
+                    row^ = LP:Expr + var + LP:lte + it^.size_;
 
                     /* replace the fixed runoff count with the honest minions. */
-                    if (scores[a] > scores[b]) {
-                        avotes_expr -= it^.bloc_.size_;
-                        avotes_expr += (LP:Expr=var);
-                    } else if (scores[b] > scores[a]) {
-                        bvotes_expr -= it^.bloc_.size_;
-                        bvotes_expr += (LP:Expr=var);
+                    ascore = it^.scores_[a];
+                    bscore = it^.scores_[b];
+                    if (ascore > bscore) {
+                        avotes_expr -= it^.size_;
+                        avotes_expr += var_expr;
+                    } else if (bscore > ascore) {
+                        bvotes_expr -= it^.size_;
+                        bvotes_expr += var_expr;
                     }
 
                     /* add the bloc size to the pool. */
-                    pool += it^.bloc_.size_;
+                    pool += it^.size_;
 
                     /* remove honest minions from the pool. */
                     pool -= var;
                 }
 
-                /* strategic minions are costly. */
-                a5b5_var = lp.add_var("A5B5", true);
-                a5b4_var = lp.add_var("A5B4", true);
+                /* strategic minions are the only costly variable. */
+                a5_var = lp.get_cost_var();
+
+                /* some of the strategic minions vote A over B. */
+                a5b4_var = lp.add_var("A5B4", false);
 
                 /* remove strategic minions from the pool. */
-                pool -= a5b5_var;
-                pool -= a5b4_var;
+                pool -= a5_var;
 
                 /* count ratings for strategic minions. */
-                a5b5_expr = LP:Expr + a5b5_var;
-                a5b4_expr = LP:Expr + a5b4_var;
-                rating_exprs[a] += a5b5_expr * 5 + a5b4_expr * 5;
-                rating_exprs[b] += a5b5_expr * 5 + a5b4_expr * 4;
+                a5_expr LP:Expr = a5_var;
+                a5b4_expr LP:Expr = a5b4_var;
+                rating_exprs[a] += a5_expr * 5;
+                rating_exprs[b] += a5_expr * 5 - a5b4_expr;
 
                 /* add strategic votes to A's count. */
                 avotes_expr += a5b4_expr;

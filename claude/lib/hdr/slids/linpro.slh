@@ -103,6 +103,7 @@ LP(
         op-=(Var^ rhs);
         op+=(Comparison^ rhs);
         op+=(Expr^ rhs);
+        op-=(Expr^ rhs);
         op*=(int rhs);
         op/=(int rhs);
     }

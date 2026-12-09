@@ -490,6 +490,9 @@ LP(
                 }
             }
         }
+        op-=(Expr^ rhs) {
+            self += rhs^ * -1;
+        }
         op*=(int rhs) {
             if (relation_ != kErr) {
                 println("**Error** expression multiplication term contains a comparison.");
