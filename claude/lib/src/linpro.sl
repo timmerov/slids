@@ -1830,6 +1830,7 @@ LP(
     void simplify() {
         simplify_equals_rows();
         simplify_irrelevant_rows();
+        simplify_forced_integer_rows();
     }
 
     void simplify_equals_rows() {
@@ -1922,6 +1923,25 @@ LP(
             println("==tsc== found infeasible row with fractional constant and integer coefficients.");
         } :row_loop;
         */
+    }
+
+    void simplify_forced_integer_rows() {
+        /*
+        find a fractional row with all integer coefficients.
+        round up the constant to make it integer.
+        */
+        for (row : rows_) {
+            if (row^.constant_.denom_ == 1) {
+                continue;
+            }
+            for (term : row^.terms_) {
+                if (term^.coeff_.denom_ != 1) {
+                    continue next_row;
+                }
+            }
+            //println("==tsc== forcing row to integer constant.");
+            row^.constant_ = row^.constant_.ivalue();
+        } :next_row;
     }
 
     int get_minimum() {
