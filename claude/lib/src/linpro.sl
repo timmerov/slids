@@ -909,6 +909,9 @@ LP(
     /* find a solution. */
     void solve() {
 
+        /* grab z0 before simplify. */
+        z0 = rows_[0].constant_;
+
         /* remove rows that do not contribute to a solution. */
         simplify();
 
@@ -924,14 +927,21 @@ LP(
         solved_ = false;
         solved_integral_ = false;
 
-        z0 = rows_[0].constant_;
+        if (verbose_) {
+            print();
+        }
 
         for (iter = 0) () {++iter;} {
-            //println(String + "iteration " + iter);
+            if (verbose_) {
+                dump(#iter);
+            }
 
             /* find a pivot row with a negative constant. */
             //pivot_row_idx = find_most_negative_row();
             pivot_row_idx = find_blands_row();
+            if (verbose_) {
+                dump(#pivot_row_idx);
+            }
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
                 /* success */

@@ -380,7 +380,7 @@ ElectoralMethod : InstantRunoffMethod() {
                 }
             }
         }
-        dump(#villain);
+        //dump(#villain);
 
         /* save stats for villains. */
         if (villain >= 0) {

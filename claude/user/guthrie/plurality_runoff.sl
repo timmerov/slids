@@ -125,7 +125,7 @@ ElectoralMethod : PluralityRunoffMethod() {
             if (a == winner_) {
                 continue;
             }
-            dump(#a);
+            //dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting

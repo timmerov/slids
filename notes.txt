@@ -9,7 +9,6 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-seed 1796765125841501260 fails
 seeds   418, 425, 432, 633, 882, 899, 1097, 1515, 1530, 1663, 1680, 1812, 1982 264, 570, 1254, 1399, 1778
 take a long time.
 seed 418 takes a long time in irv.

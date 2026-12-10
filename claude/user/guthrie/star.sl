@@ -220,7 +220,7 @@ ElectoralMethod : StarMethod() {
                     continue;
                 }
                 //dump(#b);
-                //lp.verbose_ = (a == 3 && b == 2);
+                //lp.verbose_ = (a == 1 && b == 4);
 
                 /*
                 ==tsc==
@@ -388,13 +388,15 @@ ElectoralMethod : StarMethod() {
                 }
 
                 /* find a solution. */
-                //lp.print();
+                if (lp.verbose_) { println(##line); lp.print(); }
                 lp.solve();
+                if (lp.verbose_) { println(##line); lp.print(); }
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);
                 } else {
                     lp.solve_integral(min_minions);
                 }
+                if (lp.verbose_) { println(##line); lp.print(); }
 
                 /* every solution is better. save it. */
                 if (lp.solved_integral_) {

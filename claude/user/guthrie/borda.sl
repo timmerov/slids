@@ -257,7 +257,7 @@ ElectoralMethod : BordaMethod() {
 
             /*
             constraint: all rows and cols = strategic minions.
-            the first row is S.
+            the first row is S by construction. skip it.
             */
             cost_var = lp.get_cost_var();
             for (i : 1..nrow_exprs) {
