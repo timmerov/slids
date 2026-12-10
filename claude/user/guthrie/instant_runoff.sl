@@ -298,7 +298,6 @@ ElectoralMethod : InstantRunoffMethod() {
                     constraint: aw are limited by the bloc size.
                     constraint: total minions defecting from all honest blocks
                     equals total minions landing on all strategic blocks.
-                    since that's an equality, we need to add it twice with >= and <=.
                     */
                     pool = 0;
                     LP:Expr expr;
@@ -313,13 +312,8 @@ ElectoralMethod : InstantRunoffMethod() {
                         expr += it^.sv_.var_;
                     }
 
-                    /*
-                    constraint: honest minions + strategic minions = pool size.
-                    since this is an equality, it must be added twice.
-                    */
-                    row = expr + LP:lte + pool;
-                    lp.add_row(row);
-                    row = expr + LP:gte + pool;
+                    /* constraint: honest minions + strategic minions = pool size. */
+                    row = expr + LP:eq + pool;
                     lp.add_row(row);
 
                     /* for each round */

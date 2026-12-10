@@ -180,10 +180,8 @@ ElectoralMethod : RangeMethod() {
                 lp.add_row(row^);
             }
 
-            /* add the pool size constraint. twice cause equality. */
-            row = pool_expr + LP:gte + 0;
-            lp.add_row(row);
-            row = pool_expr + LP:lte + 0;
+            /* add the pool size constraint. */
+            row = pool_expr + LP:eq + 0;
             lp.add_row(row);
 
             /* A must have a higher total rating than all other candidates. */

@@ -242,24 +242,18 @@ ElectoralMethod : BucklinMethod() {
 
                 /*
                 constraint: all strategic minions vote every round.
-                make a >= cycle.
-                S >= col0 >= col1 >= S
                 */
                 if (round_a_wins > 0) {
-                    prev_expr = LP:Expr + strategic_minions_var;
                     idx = 0;
                     for (i : 0..round_a_wins) {
-                        LP:Expr this_expr;
+                        LP:Expr expr;
                         for (k : 0..(ncandidates-1)) {
-                            this_expr += strategic_minions[idx];
+                            expr += strategic_minions[idx];
                             ++idx;
                         }
-                        row = prev_expr + LP:gte + this_expr;
+                        row = expr + LP:eq + strategic_minions_var;
                         lp.add_row(row);
-                        prev_expr <-- this_expr;
                     }
-                    row = prev_expr + LP:gte + strategic_minions_var;
-                    lp.add_row(row);
                 }
 
                 /*
@@ -288,10 +282,7 @@ ElectoralMethod : BucklinMethod() {
                     pool_size += it^.bloc_.size_;
                     expr += minion^.var_;
                 }
-                /* add twice cause equality. */
-                row = expr + LP:lte + pool_size;
-                lp.add_row(row);
-                row = expr + LP:gte + pool_size;
+                row = expr + LP:eq + pool_size;
                 lp.add_row(row);
 
                 /*

@@ -258,18 +258,12 @@ ElectoralMethod : BordaMethod() {
             /*
             constraint: all rows and cols = strategic minions.
             the first row is S.
-            and we make a >= cycle.
-            S >= row1 >= row2 >= col0 >= col1 >= col2 >= S
             */
             cost_var = lp.get_cost_var();
-            row = LP:Expr + cost_var + LP:gte + row_exprs[1];
-            lp.add_row(row);
-            for (i : 2..nrow_exprs) {
-                row = LP:Expr + row_exprs[i-1] + LP:gte + row_exprs[i];
+            for (i : 1..nrow_exprs) {
+                row = row_exprs[i] + LP:eq + cost_var;
                 lp.add_row(row);
             }
-            row = LP:Expr + row_exprs[nrow_exprs-1] + LP:gte + cost_var;
-            lp.add_row(row);
 
             /* constraint: honest minions + strategic minions = pool size. */
             expr = LP:Expr + cost_var;
@@ -278,10 +272,7 @@ ElectoralMethod : BordaMethod() {
                 expr += minion^.var_;
                 pool_size += minion^.bmit_^.bloc_.size_;
             }
-            /* add twice cause equality. */
-            row = expr + LP:lte + pool_size;
-            lp.add_row(row);
-            row = expr + LP:gte + pool_size;
+            row = expr + LP:eq + pool_size;
             lp.add_row(row);
 
             /* compute the borda counts. */
