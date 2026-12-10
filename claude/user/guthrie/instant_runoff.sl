@@ -328,7 +328,7 @@ ElectoralMethod : InstantRunoffMethod() {
                         }
                         for (it : aw_schedules) {
                             which = it^.schedule_[round];
-                            votes[which] += LP:Expr + it^.sv_.var_;
+                            votes[which] += it^.sv_.var_;
                         }
                         for (it : schedules) {
                             which = it^.schedule_[round];
@@ -353,6 +353,7 @@ ElectoralMethod : InstantRunoffMethod() {
 
                     /* find a solution. */
                     lp.check();
+                    if (lp.verbose_) { lp.print(); }
                     lp.solve();
                     if (a_beats_w) {
                         lp.solve_integral(min_angels);

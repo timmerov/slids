@@ -927,21 +927,15 @@ LP(
         solved_ = false;
         solved_integral_ = false;
 
-        if (verbose_) {
-            print();
-        }
+        //if (verbose_) { print(); }
 
         for (iter = 0) () {++iter;} {
-            if (verbose_) {
-                dump(#iter);
-            }
+            //if (verbose_) { dump(#iter); }
 
             /* find a pivot row with a negative constant. */
             //pivot_row_idx = find_most_negative_row();
             pivot_row_idx = find_blands_row();
-            if (verbose_) {
-                dump(#pivot_row_idx);
-            }
+            //if (verbose_) { dump(#pivot_row_idx); }
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
                 /* success */
@@ -1573,6 +1567,8 @@ LP(
     return the row index of the most fractional user variable.
     ie closest to 0.5.
     or -1.
+    there must be at least one fractional coefficient.
+    otherwise the row variable is integral.
     */
     int find_most_fractional_user_row() {
         nrows int = rows_.size();
@@ -1586,15 +1582,27 @@ LP(
                 if (row^.constant_.denom_ == 1) {
                     continue;
                 }
-                /* S is always the most fractional. */
-                owner = row^.owner_;
-                if (owner == 1) {
-                    return row_idx;
-                }
                 /* not user variable. */
+                owner = row^.owner_;
                 var = ^vars_[owner];
                 if (var^.user_ == false) {
                     continue;
+                }
+                /* ensure there's at least one fractional coefficient. */
+                has_fractional_coeff = false;
+                for (term : row^.terms_) {
+                    if (term^.coeff_.denom_ != 1) {
+                        has_fractional_coeff = true;
+                        break;
+                    }
+                }
+                if (has_fractional_coeff == false) {
+                    continue;
+                }
+
+                /* S is always the most fractional. */
+                if (owner == 1) {
+                    return row_idx;
                 }
                 /* skip not-costly variables on the first pass. */
                 if (pass == 0 && var^.is_costly_ == false) {
