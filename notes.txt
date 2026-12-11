@@ -14,6 +14,11 @@ take a long time.
 seed 418 takes a long time in irv.
 possibly because many of honest minions vote the same way.
 
+looks like we're going to need to bound variables.
+check for lo=hi and remove the variable.
+check for lo>hi and fail.
+check single term rows and adjust bounds.
+
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.
   add template function type filtering to template classes.

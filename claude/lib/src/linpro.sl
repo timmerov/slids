@@ -152,7 +152,18 @@ LP(
         int idx_,
         bool user_,
         bool is_costly_,
-        String name_
+        String name_,
+        /*
+        we want bounds lo and hi.
+        but when we find a new lo for x
+        we are going to replace x with x'=x-lo.
+        so the bounds of x' are 0 and hi-lo.
+        so we're going to keep lo and cap.
+        the bounds for x in the equations is 0..cap.
+        but the bounds for x returned to the author is lo..cap+lo.
+        */
+        int lo_,
+        int cap_ = -1
     ) {
     }
     alias VarList = Vector<VarInfo>;
@@ -709,6 +720,40 @@ LP(
             }
             println(s);
         }
+
+        /* print the variables and bounds. */
+        min_width = nfmt.min_width_;
+        if (min_width < 3) {
+            min_width = 3;
+        }
+        Format vfmt;
+        vfmt.justify_ = kRightJustify;
+        vfmt.min_width_ = min_width;
+        s = "   ";
+        for (var : vars_) {
+            s += " ";
+            s += vfmt*var^.name_;
+        }
+        println(s);
+        s = "hi:";
+        for (var : vars_) {
+            s += " ";
+            hi = var^.cap_;
+            if (hi < 0) {
+                s += vfmt*"inf";
+            } else {
+                hi += var^.lo_;
+                s += vfmt*hi;
+            }
+        }
+        println(s);
+        s = "lo:";
+        for (var : vars_) {
+            lo = var^.lo_;
+            s += " ";
+            s += vfmt*lo;
+        }
+        println(s);
     }
 
     /* add a user variable. */
@@ -731,6 +776,8 @@ LP(
         vi^.user_ = user;
         vi^.is_costly_ = is_costly;
         vi^.name_ = name^;
+        vi^.lo_ = 0;
+        vi^.cap_ = -1;
 
         if (user == false) {
             return Var(idx);
@@ -872,6 +919,30 @@ LP(
         /* convert greater-than rows. */
         if (rel == kGT) {
             row^.constant_ -= 1;
+        }
+    }
+
+    /* adjust the bounds for the variable. */
+    void adjust_var_bounds(
+        mutable VarInfo^ var,
+        int new_lo,
+        int new_cap
+    ) {
+        /* the variable is infeasible. */
+        if (var^.lo_ < 0 && var^.cap_ < 0) {
+            return;
+        }
+        /* set the new cap. */
+        if (new_cap >= 0) {
+            if (var^.cap_ > new_cap) {
+                var^.cap_ = new_cap;
+            }
+        }
+        /* set the new lo. */
+        if (new_lo >= 0) {
+            if (var^.lo_ < new_lo) {
+                var^.lo_ = new_lo;
+            }
         }
     }
 
@@ -1567,6 +1638,9 @@ LP(
     return the row index of the most fractional user variable.
     ie closest to 0.5.
     or -1.
+
+    ==tsc== no. see comment.
+
     there must be at least one fractional coefficient.
     otherwise the row variable is integral.
     */
@@ -1588,6 +1662,15 @@ LP(
                 if (var^.user_ == false) {
                     continue;
                 }
+                /*
+                ==tsc==
+                this doesn't work. at least not yet.
+                if we have 2x=3 then all rows have fractional coefficients.
+                we return -1.
+                which means solved.
+                which is wrong.
+                */
+                /*
                 /* ensure there's at least one fractional coefficient. */
                 has_fractional_coeff = false;
                 for (term : row^.terms_) {
@@ -1599,6 +1682,7 @@ LP(
                 if (has_fractional_coeff == false) {
                     continue;
                 }
+                */
 
                 /* S is always the most fractional. */
                 if (owner == 1) {
@@ -1828,9 +1912,92 @@ LP(
     }
 
     void simplify() {
+        //simplify_bounding_rows();
         simplify_equals_rows();
         simplify_irrelevant_rows();
         simplify_forced_integer_rows();
+    }
+
+    void simplify_bounding_rows() {
+        done = false;
+        while (done == false) {
+            done = true;
+            for (row : rows_) {
+                if (row^.owner_ <= 1) {
+                    continue;
+                }
+
+                /* a bounding row has a single non-zero term. */
+                int col_idx = -1;
+                ncols int = row^.terms_.size();
+                for (i : 0..ncols) {
+                    term = ^row^.terms_[i];
+                    if (term^.coeff_.numer_ == 0) {
+                        continue;
+                    }
+                    if (col_idx >= 0) {
+                        col_idx = -1;
+                        break;
+                    }
+                    col_idx = i;
+                }
+                if (col_idx < 0) {
+                    continue;
+                }
+                term = ^row^.terms_[col_idx];
+                if (term^.var_idx_ <= 1) {
+                    continue;
+                }
+
+                var = ^vars_[term^.var_idx_];
+                konst = row^.constant_ / term^.coeff_;
+
+                /*
+                we can have:
+                +k + cx >= 0  -->  x >= -k/c  --> ignore x >= 0
+                +k - cx >= 0  -->  x <= +k/c  --> new upper bound
+                -k + cx >= 0  -->  x >= +k/c  --> new lower bound
+                -k - cx >= 0  -->  x <= -k/c  --> infeasible
+                */
+
+                if (row^.is_equals_) {
+                    if (konst.numer_ < 0) {
+                        /* infeasible: x=-k. */
+                        println("==tsc== infeasible.");
+                    } else {
+                        /* new value for x=k. */
+                        println("==tsc== new value.");
+                    }
+                } else if (row^.constant_.numer_ < 0) {
+                    if (term^.coeff_.numer_ < 0) {
+                        /* infeasible: -k-x>=0 --> x<=-k. */
+                        println("==tsc== infeasible.");
+                    } else {
+                        /* new lower bound: -k+x>=0 --> x>=k. */
+                        println("==tsc== new lower bound.");
+                    }
+                } else {
+                    if (term^.coeff_.numer_ < 0) {
+                        /* new upper bound: +k-x>=0 --> x<=k. */
+                        println("==tsc== upper bound.");
+                    } else {
+                        /* ignore: +k+x>=0 --> x>=-k. */
+                        println("==tsc== ignore.");
+                    }
+                }
+
+                rel_str = ">=";
+                if (row^.is_equals_) {
+                    rel_str = "==";
+                } else if (term^.coeff_.numer_ < 0) {
+                    rel_str = "<=";
+                }
+                println(String + "==tsc== simplify_bounding_rows: "
+                    + " " + konst.numer_ + "/" + konst.denom_
+                    + " + " + var^.name_
+                    + " " + rel_str + " 0");
+            }
+        }
     }
 
     void simplify_equals_rows() {
@@ -1929,15 +2096,27 @@ LP(
         /*
         find a fractional row with all integer coefficients.
         round up the constant to make it integer.
+
+        the row must have at least one non-zer coefficient.
+        otherwise we're looking at a row x: 3/2
+        which is infeasible.
+        we can't re-write it to x: 2
         */
         for (row : rows_) {
             if (row^.constant_.denom_ == 1) {
                 continue;
             }
+            has_terms = false;
             for (term : row^.terms_) {
+                if (term^.coeff_.numer_ != 0) {
+                    has_terms = true;
+                }
                 if (term^.coeff_.denom_ != 1) {
                     continue next_row;
                 }
+            }
+            if (has_terms == false) {
+                continue;
             }
             //println("==tsc== forcing row to integer constant.");
             row^.constant_ = row^.constant_.ivalue();
@@ -1975,6 +2154,22 @@ LP(
         return 0;
     }
 
+    /* ==tsc== the new function. */
+    /*
+    int get_value(Var^ var) {
+        if (solved_ == false) {
+            return -1;
+        }
+        idx = var^.idx_;
+        nvars int = vars_.size();
+        if (idx < 0 || idx >= nvars) {
+            return -1;
+        }
+        vi = ^vars_[idx];
+        return vi^.lo_;
+    }
+    */
+
     void set_solved_integral() {
         solved_integral_ = false;
         if (solved_ == false) {
@@ -2009,6 +2204,48 @@ LP(
     }
 }
 
+void LP_run_test() {
+    println("creation:");
+    LP lp;
+    lp.print();
+
+    println("add costly X var:");
+    x = lp.add_var("X", true);
+    x_expr LP:Expr = x;
+    lp.print();
+
+    println("add x == 2");
+    lp.add_row(x_expr + LP:eq + 2);
+    lp.print();
+
+    println("add x == -3");
+    lp.add_row(x_expr + LP:eq - 3);
+    lp.print();
+
+    println("add x >= 4");
+    lp.add_row(x_expr + LP:gte + 4);
+    lp.print();
+
+    println("add x >= -5");
+    lp.add_row(x_expr + LP:gte - 5);
+    lp.print();
+
+    println("add x <= 6");
+    lp.add_row(x_expr + LP:lte + 6);
+    lp.print();
+
+    println("add x <= -7");
+    lp.add_row(x_expr + LP:lte - 7);
+    lp.print();
+
+    println("solved:");
+    lp.solve();
+    lp.print();
+
+    xval = lp.get_value(x);
+    println(String + "X=" + xval);
+}
+
 } /*slids*/
 
 /* find gcd. */
@@ -2025,91 +2262,3 @@ int64 find_gcd(int64 n, int64 d) {
     }
     return a;
 }
-
-/*
-some development notes:
-
-example plurality runoff voting.
-there's also a closed form solution for any given number of candidates.
-the general solution is less than obvious.
-it's complex enough to use tools.
-specifically the dual simplex method of linear programming.
-claude says read gnu's glpk source:
-https://github.com/firedrakeproject/glpk/tree/master/src/simplex
-i did not.
-
-4 candidates: winner W, thief A, stooge B, other X.
-human readable equations:
-
-R1:   XA        − AB + BA > W - A = -K1
-R2: 2 XA +   XB − AB + BA > X - A = -K2
-R3:          XB + AB − BA > W - B = -K3
-R4:   XA + 2 XB + AB − BA > X - B = -K4
-C5:   XA +   XB           < XAW   =  K5
-C6:               AB      < A     =  K6
-C7:                    BA < BAW   =  K7
-Z:    XA +   XB + AB + BA > 0     =  KZ
-
-note: i'm being sloppy about > or >= or < or <=.
-
-R1: A votes > W votes
-R2: A votes > X votes
-R3: B votes > W votes
-R4: B votes > X votes
-C5: X votes shifted to A,B limited by X voters who prefer A>W.
-C6: A votes shifted to B limited by A votes.
-C7: B votes shifted to A limited by B voters who prefer A>W.
-Z: quantity to minimize.
-
-transform equations to normal form:
-
-R1: K1 +   XA        − AB + BA > 0
-R2: K2 + 2 XA +   XB − AB + BA > 0
-R3: K3        +   XB + AB − BA > 0
-R4: K4 +   XA + 2 XB + AB − BA > 0
-C5: K5 -   XA -   XB           > 0
-C6: K6               - AB      > 0
-C7: K7                    - BA > 0
-Z:  KZ +   XA +   XB + AB + BA > 0
-
-every row names a variable.
-every column names a variable.
-initially the rows are slack variables that balance the inequality.
-initially the columns are user variables.
-
-find most negative Kn in row R.
-- KZ is never negative so may be excluded from the search.
-pick one of the columns with a positive coefficient C.
-literature says minimum ratio: ZC/RC
-- or max RC/ZC - caution ZC can be 0.
-if there is no such C then fail - there is no solution.
-solve the row for C producing equation E.
-replace row R with E.
-swap the names of the row and column.
-substitute C into all other rows (including Z).
-
-repeat with next negative Kn.
-when there are no negative Kn left, we're almost done.
-KZ is the optimal solution.
-for rows owned by a user value Un, its value is Kn.
-otherwise Un = 0
-
-some of the Un may be fractional.
-in which case we need to add one of two branches.
-branch 1: Un <= floor Kn
-branch 2: Un >= ceil Kn
-substitute Rn for Un in these equations.
-get a solution for branch 1.
-the newly added row is the first pivot - no need to search.
-recurse if there are more fractional Un.
-eventually you land on a solution or fail.
-backtrack trying the other branches.
-Z only increases as you descend.
-the lower bound is actually ceil Z, not Z.
-prune paths that are infeasible or worse than the current best.
-- Z can be fractional. so prune when ceil Z >= best.
-
-some nits:
-all of the Z coefficients can't be negative.
-the implementation might want to put Z in row 0.
-*/
