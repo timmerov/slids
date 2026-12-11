@@ -751,7 +751,11 @@ LP(
         for (var : vars_) {
             lo = var^.lo_;
             s += " ";
-            s += vfmt*lo;
+            if (lo < 0) {
+                s += vfmt*"inf";
+            } else {
+                s += vfmt*lo;
+            }
         }
         println(s);
     }
@@ -948,20 +952,49 @@ LP(
         int new_lo,
         int new_cap
     ) {
+        if (verbose_) {
+            dump(#var^.name_);
+            dump(#var^.lo_);
+            dump(#var^.cap_);
+            dump(#new_lo);
+            dump(#new_cap);
+        }
         /* the variable is infeasible. */
         if (var^.lo_ < 0 && var^.cap_ < 0) {
             return;
         }
-        /* set the new cap. */
-        if (new_cap >= 0) {
-            if (var^.cap_ > new_cap) {
-                var^.cap_ = new_cap;
-            }
+        /* check if setting to infeasible. */
+        if (new_lo < 0 && new_cap < 0) {
+            var^.lo_ = -1;
+            var^.cap_ = -1;
+            return;
         }
         /* set the new lo. */
-        if (new_lo >= 0) {
-            if (var^.lo_ < new_lo) {
-                var^.lo_ = new_lo;
+        if (new_lo > 0) {
+            /*
+            internally X is 0..cap.
+            externally X is lo..(lo+cap).
+            so when internal lo changes.
+            so the external lo goes up.
+            and the cap goes down.
+            */
+            var^.lo_ += new_lo;
+            if (var^.cap_ > 0) {
+                /* check infeasible. */
+                if (var^.cap_ < new_lo) {
+                    var^.lo_ = -1;
+                    var^.cap_ = -1;
+                    return;
+                }
+                var^.cap_ -= new_lo;
+            }
+        }
+        /* set the new cap. */
+        if (new_cap >= 0) {
+            /* set or shrink the cap. */
+            old_cap = var^.cap_;
+            if (old_cap < 0 || old_cap > new_cap) {
+                var^.cap_ = new_cap;
             }
         }
     }
@@ -1934,7 +1967,7 @@ LP(
     }
 
     void simplify() {
-        //simplify_bounding_rows();
+        simplify_bounding_rows();
         simplify_equals_rows();
         simplify_irrelevant_rows();
         simplify_forced_integer_rows();
@@ -1973,6 +2006,7 @@ LP(
 
                 var = ^vars_[term^.var_idx_];
                 konst = row^.constant_ / term^.coeff_;
+                k = (- konst).ivalue();
 
                 /*
                 we can have:
@@ -1983,31 +2017,46 @@ LP(
                 */
 
                 if (row^.is_equals_) {
-                    if (konst.numer_ < 0) {
+                    if (konst.numer_ > 0) {
                         /* infeasible: x=-k. */
-                        println("==tsc== infeasible.");
+                        //println("==tsc== infeasible: x=-k");
+                        adjust_var_bounds(var, -1, -1);
+                        /* set state_=kInfeasible */
+                    } else if (konst.denom_ != 1) {
+                        /* infeasible fractional value: x=kn/kd. */
+                        //println("==tsc== infeasible: x=kn/kd");
+                        adjust_var_bounds(var, -1, -1);
+                        /* set state_=kInfeasible */
                     } else {
                         /* new value for x=k. */
-                        println("==tsc== new value.");
+                        //println("==tsc== new value.");
+                        adjust_var_bounds(var, k, 0);
+                        /* replace x with x'=x-k. remove x column. */
                     }
                 } else if (row^.constant_.numer_ < 0) {
                     if (term^.coeff_.numer_ < 0) {
                         /* infeasible: -k-x>=0 --> x<=-k. */
-                        println("==tsc== infeasible.");
+                        //println("==tsc== infeasible: x<=-k");
+                        adjust_var_bounds(var, -1, -1);
+                        /* set state_=kInfeasible */
                     } else {
                         /* new lower bound: -k+x>=0 --> x>=k. */
-                        println("==tsc== new lower bound.");
+                        //println("==tsc== new lower bound: x>=k");
+                        adjust_var_bounds(var, k, -1);
                     }
                 } else {
                     if (term^.coeff_.numer_ < 0) {
                         /* new upper bound: +k-x>=0 --> x<=k. */
-                        println("==tsc== upper bound.");
+                        //println("==tsc== upper bound: x<=k");
+                        adjust_var_bounds(var, -1, k);
                     } else {
                         /* ignore: +k+x>=0 --> x>=-k. */
-                        println("==tsc== ignore.");
+                        //println("==tsc== ignore: x>=-k");
+                        /* remove row. */
                     }
                 }
 
+                /*
                 rel_str = ">=";
                 if (row^.is_equals_) {
                     rel_str = "==";
@@ -2018,6 +2067,7 @@ LP(
                     + " " + konst.numer_ + "/" + konst.denom_
                     + " + " + var^.name_
                     + " " + rel_str + " 0");
+                */
             }
         }
     }
@@ -2234,41 +2284,35 @@ void LP_run_test() {
     LP lp;
     lp.print();
 
-    println("add costly X var:");
-    x = lp.add_var("X", true);
-    x_expr LP:Expr = x;
+    println("add costly vars Q,T,U,V,W,X,Y:");
+    q_expr LP:Expr = lp.add_var("Q", true);
+    t_expr LP:Expr = lp.add_var("T", true);
+    u_expr LP:Expr = lp.add_var("U", true);
+    v_expr LP:Expr = lp.add_var("V", true);
+    w_expr LP:Expr = lp.add_var("W", true);
+    x_expr LP:Expr = lp.add_var("X", true);
+    y_expr LP:Expr = lp.add_var("Y", true);
     lp.print();
 
-    println("add x == 2");
-    lp.add_row(x_expr + LP:eq + 2);
-    lp.print();
-
-    println("add x == -3");
-    lp.add_row(x_expr + LP:eq - 3);
-    lp.print();
-
-    println("add x >= 4");
-    lp.add_row(x_expr + LP:gte + 4);
-    lp.print();
-
-    println("add x >= -5");
-    lp.add_row(x_expr + LP:gte - 5);
-    lp.print();
-
+    println("add q == 2");
+    lp.add_row(q_expr + LP:eq + 2);
+    println("add t == -3");
+    lp.add_row(t_expr + LP:eq - 3);
+    println("add 3u == 8");
+    lp.add_row(u_expr * 3 + LP:eq + 8);
+    println("add v >= 4");
+    lp.add_row(v_expr + LP:gte + 4);
+    println("add w >= -5");
+    lp.add_row(w_expr + LP:gte - 5);
     println("add x <= 6");
     lp.add_row(x_expr + LP:lte + 6);
-    lp.print();
-
-    println("add x <= -7");
-    lp.add_row(x_expr + LP:lte - 7);
+    println("add y <= -7");
+    lp.add_row(y_expr + LP:lte - 7);
     lp.print();
 
     println("solved:");
     lp.solve();
     lp.print();
-
-    xval = lp.get_value(x);
-    println(String + "X=" + xval);
 }
 
 } /*slids*/
