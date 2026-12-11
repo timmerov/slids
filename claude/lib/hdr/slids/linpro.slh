@@ -142,6 +142,7 @@ LP(
     /* return the state of the solution. */
     enum State (kUnsolved, kSolvedFractional, kSolvedIntegral, kInfeasible);
     State const get_state();
+    String const get_state_string();
 
     /* return the minimized sum of the user variables. */
     int get_minimum();

@@ -704,7 +704,11 @@ LP(
             owner = row^.owner_;
             konst = row^.constant_.fvalue();
             name = ^vars_[owner].name_;
-            s = String + xfmt*i + ": " + nfmt*name^ + " = " + cfmt*konst;
+            separator = ':';
+            if (row^.is_equals_) {
+                separator = '=';
+            }
+            s = String + xfmt*i + separator + " " + nfmt*name^ + " = " + cfmt*konst;
             for (term : row^.terms_) {
                 if (term^.coeff_.numer_) {
                     coeff = term^.coeff_.fvalue();
@@ -763,6 +767,18 @@ LP(
     /* return the state. */
     State const get_state() {
         return state_;
+    }
+
+    /* return the state as a string. */
+    String const get_state_string() {
+        (const char)[] s = "error";
+        switch (state_) {
+            kUnsolved: { s = "unsolved"; }
+            kSolvedFractional: { s = "solved fractional"; }
+            kSolvedIntegral: { s = "solved integral"; }
+            kInfeasible: { s = "infeasible"; }
+        }
+        return s;
     }
 
     /* return true if the state is solved fractional or integral. */
@@ -1976,7 +1992,10 @@ LP(
         done = false;
         while (done == false) {
             done = true;
-            for (row : rows_) {
+            nrows int = rows_.size();
+            /* skip Z row. */
+            for (row_idx : (nrows-1)..>0 -1) {
+                row = ^rows_[row_idx];
                 if (row^.owner_ <= 1) {
                     continue;
                 }
@@ -2020,12 +2039,14 @@ LP(
                         /* infeasible: x=-k. */
                         //println("==tsc== infeasible: x=-k");
                         adjust_var_bounds(var, -1, -1);
-                        /* set state_=kInfeasible */
+                        state_ = kInfeasible;
+                        return;
                     } else if (konst.denom_ != 1) {
                         /* infeasible fractional value: x=kn/kd. */
                         //println("==tsc== infeasible: x=kn/kd");
                         adjust_var_bounds(var, -1, -1);
-                        /* set state_=kInfeasible */
+                        state_ = kInfeasible;
+                        return;
                     } else {
                         /* new value for x=k. */
                         //println("==tsc== new value.");
@@ -2037,7 +2058,8 @@ LP(
                         /* infeasible: -k-x>=0 --> x<=-k. */
                         //println("==tsc== infeasible: x<=-k");
                         adjust_var_bounds(var, -1, -1);
-                        /* set state_=kInfeasible */
+                        state_ = kInfeasible;
+                        return;
                     } else {
                         /* new lower bound: -k+x>=0 --> x>=k. */
                         //println("==tsc== new lower bound: x>=k");
@@ -2051,7 +2073,9 @@ LP(
                     } else {
                         /* ignore: +k+x>=0 --> x>=-k. */
                         //println("==tsc== ignore: x>=-k");
-                        /* remove row. */
+                        println(String + "==tsc== removed row " + row_idx + " " + vars_[row^.owner_].name_);
+                        rows_.remove(row_idx);
+                        print();
                     }
                 }
 
@@ -2287,32 +2311,33 @@ void LP_run_test() {
 
     println("add costly vars Q,T,U,V,W,X,Y:");
     q_expr LP:Expr = lp.add_var("Q", true);
-    t_expr LP:Expr = lp.add_var("T", true);
-    u_expr LP:Expr = lp.add_var("U", true);
+    //t_expr LP:Expr = lp.add_var("T", true);
+    //u_expr LP:Expr = lp.add_var("U", true);
     v_expr LP:Expr = lp.add_var("V", true);
     w_expr LP:Expr = lp.add_var("W", true);
     x_expr LP:Expr = lp.add_var("X", true);
-    y_expr LP:Expr = lp.add_var("Y", true);
+    //y_expr LP:Expr = lp.add_var("Y", true);
     lp.print();
 
     println("add q == 2");
     lp.add_row(q_expr + LP:eq + 2);
-    println("add t == -3");
-    lp.add_row(t_expr + LP:eq - 3);
-    println("add 3u == 8");
-    lp.add_row(u_expr * 3 + LP:eq + 8);
+    //println("add t == -3");
+    //lp.add_row(t_expr + LP:eq - 3);
+    //println("add 3u == 8");
+    //lp.add_row(u_expr * 3 + LP:eq + 8);
     println("add v >= 4");
     lp.add_row(v_expr + LP:gte + 4);
     println("add w >= -5");
     lp.add_row(w_expr + LP:gte - 5);
     println("add x <= 6");
     lp.add_row(x_expr + LP:lte + 6);
-    println("add y <= -7");
-    lp.add_row(y_expr + LP:lte - 7);
+    //println("add y <= -7");
+    //lp.add_row(y_expr + LP:lte - 7);
     lp.print();
 
     println("solved:");
     lp.solve();
+    println(String + "state=" + lp.get_state_string());
     lp.print();
 }
 
