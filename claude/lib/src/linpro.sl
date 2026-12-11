@@ -1101,7 +1101,6 @@ LP(
         if (n1 < n0) {
             println(String + "Error: z1 = " + z1.numer_ + "/" + z1.denom_
                 + " is less than z0 = " + z0.numer_ + "/" + z0.denom_);
-            return;
         }
 
         set_solved_integral();
@@ -1337,7 +1336,7 @@ LP(
         frac_row_idx = find_most_fractional_user_row();
         if (frac_row_idx < 0) {
             /* shouldn't really be able to get here. */
-            state_ = kSolvedIntegral;
+            set_solved_integral();
             return;
         }
 
@@ -2196,6 +2195,7 @@ LP(
     }
 
     int get_minimum() {
+        /* ==tsc== should we require solved integral? */
         if (is_solved() == false) {
             return -1;
         }
@@ -2203,7 +2203,8 @@ LP(
     }
 
     int get_value(Var^ var) {
-        if (is_solved() == false) {
+        /* ==tsc== should we allow solved fractional? */
+        if (state_ == kSolvedIntegral) {
             return -1;
         }
         idx = var^.idx_;
