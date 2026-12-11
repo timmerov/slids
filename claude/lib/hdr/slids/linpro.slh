@@ -69,8 +69,6 @@ slids {
 linear programming solver.
 */
 LP(
-    bool solved_ = false,
-    bool solved_integral_ = false,
     bool verbose_ = false,
     ...
 ) {
@@ -140,6 +138,10 @@ LP(
     the search is stopped when the threshold is reached.
     */
     void solve_integral(int threshold = -1);
+
+    /* return the state of the solution. */
+    enum State (kUnsolved, kSolvedFractional, kSolvedIntegral, kInfeasible);
+    State const get_state();
 
     /* return the minimized sum of the user variables. */
     int get_minimum();

@@ -399,7 +399,7 @@ ElectoralMethod : StarMethod() {
                 if (lp.verbose_) { println(##line); lp.print(); }
 
                 /* every solution is better. save it. */
-                if (lp.solved_integral_) {
+                if (lp.get_state() == kSolvedIntegral) {
                     if (a_beats_w) {
                         hero = a;
                         herob = b;

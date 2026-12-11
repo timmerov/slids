@@ -137,6 +137,7 @@ import+ slids.vector;
 slids {
 
 LP(
+    State state_,
     VarList vars_,
     Rows rows_,
     int depth_
@@ -563,8 +564,7 @@ LP(
 
     /* reset everything. */
     void reset() {
-        solved_ = false;
-        solved_integral_ = false;
+        state_ = kUnsolved;
         vars_.clear();
         rows_.clear();
         depth_ = 0;
@@ -756,6 +756,22 @@ LP(
         println(s);
     }
 
+    /* return the state. */
+    State const get_state() {
+        return state_;
+    }
+
+    /* return true if the state is solved fractional or integral. */
+    bool const is_solved() {
+        if (state_ == kSolvedFractional) {
+            return true;
+        }
+        if (state_ == kSolvedIntegral) {
+            return true;
+        }
+        return false;
+    }
+
     /* add a user variable. */
     Var add_var(
         String^ name,
@@ -770,6 +786,8 @@ LP(
         bool user,
         bool is_costly
     ) {
+        state_ = kUnsolved;
+
         idx int = vars_.size();
         vi = vars_.append();
         vi^.idx_ = idx;
@@ -858,6 +876,8 @@ LP(
         Var^ var,
         Expr^ expr
     ) {
+        state_ = kUnsolved;
+
         nuser_vars = 0;
         if (rows_.size() > 0) {
             nuser_vars int = rows_[0].terms_.size();
@@ -980,6 +1000,10 @@ LP(
     /* find a solution. */
     void solve() {
 
+        if (state_ != kUnsolved) {
+            return;
+        }
+
         /* grab z0 before simplify. */
         z0 = rows_[0].constant_;
 
@@ -995,9 +1019,6 @@ LP(
         repeat.
         */
 
-        solved_ = false;
-        solved_integral_ = false;
-
         //if (verbose_) { print(); }
 
         for (iter = 0) () {++iter;} {
@@ -1010,6 +1031,7 @@ LP(
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
                 /* success */
+                state_ = kSolvedFractional;
                 break;
             }
             //println(String + "row " + pivot_row_idx + " has the most negative constant " + min_konst);
@@ -1023,6 +1045,7 @@ LP(
             if (pivot_col_idx < 0) {
                 //println("no positive coefficients found.");
                 /* failure. */
+                state_ = kInfeasible;
                 return;
             }
             //println(String + "pivot is column " + pivot_col_idx + " minimum ratio " + min_ratio);
@@ -1034,6 +1057,7 @@ LP(
         z1 = rows_[0].constant_;
         if (z1.numer_ < 0) {
             println(String + "Error: z1 = " + z1.numer_ + "/" + z1.denom_);
+            state_ = kInfeasible;
             return;
         }
 
@@ -1047,13 +1071,17 @@ LP(
             return;
         }
 
-        solved_ = true;
         set_solved_integral();
     }
 
     void solve_integral(int threshold) {
+        /* must solve fractional first. */
+        if (state_ == kUnsolved) {
+            return;
+        }
+
         /* solve fractional failed. */
-        if (solved_ == false) {
+        if (state_ == kInfeasible) {
             return;
         }
 
@@ -1061,14 +1089,13 @@ LP(
         if (threshold >= 0) {
             z = rows_[0].constant_.ivalue();
             if (z >= threshold) {
-                solved_ = false;
-                solved_integral_ = false;
+                state_ = kInfeasible;
                 return;
             }
         }
 
-        /* solution is integral. */
-        if (solved_integral_) {
+        /* already solved integral. */
+        if (state_ == kSolvedIntegral) {
             return;
         }
 
@@ -1077,13 +1104,15 @@ LP(
     }
 
     void solve_cut_and_branch(int threshold) {
-        if (solved_integral_) {
+
+        /* must have a fractional solution. */
+        if (state_ != kSolvedFractional) {
             return;
         }
 
         /* solve using gomory cuts. */
         solve_cuts();
-        if (solved_ == false) {
+        if (state_ == kInfeasible) {
             return;
         }
 
@@ -1091,14 +1120,13 @@ LP(
         if (threshold >= 0) {
             z = rows_[0].constant_.ivalue();
             if (z >= threshold) {
-                solved_ = false;
-                solved_integral_ = false;
+                state_ = kInfeasible;
                 return;
             }
         }
 
         /* solution is integral. */
-        if (solved_integral_) {
+        if (state_ == kSolvedIntegral) {
             return;
         }
 
@@ -1107,10 +1135,8 @@ LP(
     }
 
     void solve_cuts() {
-        if (solved_ == false) {
-            return;
-        }
-        if (solved_integral_) {
+        /* must have a fractional solution. */
+        if (state_ != kSolvedFractional) {
             return;
         }
 
@@ -1260,20 +1286,15 @@ LP(
         }
         solve();
         if (verbose_) {
-            dump(#solved_);
+            dump(#state_);
         }
     }
 
     void solve_branches(int threshold) {
-        if (solved_ == false) {
+        /* must have a fractional solution. */
+        if (state_ != kSolvedFractional) {
             return;
         }
-        if (solved_integral_) {
-            return;
-        }
-        /* at this point we are: solved=true integral=false */
-        //solved_ = false;
-        //solved_integral_ = false;
 
         /* locals. */
         return_ceil = false;
@@ -1282,8 +1303,8 @@ LP(
         /* find the row with the most fractional user variable. */
         frac_row_idx = find_most_fractional_user_row();
         if (frac_row_idx < 0) {
-            solved_ = true;
-            solved_integral_ = true;
+            /* shouldn't really be able to get here. */
+            state_ = kSolvedIntegral;
             return;
         }
 
@@ -1312,12 +1333,11 @@ LP(
         var >= ceil(value)
         */
         lp_ceil = self;
-        lp_ceil.solved_ = false;
-        lp_ceil.solved_integral_ = false;
         ++lp_ceil.depth_;
         pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
         if (pivot_col_idx < 0) {
             //println("Error: solve branch ceiling has no column to pivot.");
+            lp_ceil.state_ = kInfeasible;
         } else {
             lp_ceil.pivot(frac_row_idx, pivot_col_idx);
             row = var_expr + gte + konst_ceil;
@@ -1333,15 +1353,17 @@ LP(
                 println("ceil solve:");
                 lp_ceil.print();
             }
-            if (verbose_ && lp_ceil.solved_) {
-                dump(#lp_ceil.depth_);
-                z = lp_ceil.rows_[0].constant_;
-                dump(#z.numer_);
-                dump(#z.denom_);
+            if (verbose_) {
+                if (lp_ceil.is_solved()) {
+                    dump(#lp_ceil.depth_);
+                    z = lp_ceil.rows_[0].constant_;
+                    dump(#z.numer_);
+                    dump(#z.denom_);
+                }
             }
 
             /* short circuit an optimal solution. */
-            if (lp_ceil.solved_integral_) {
+            if (lp_ceil.state_ == kSolvedIntegral) {
                 z = lp_ceil.get_minimum();
                 if (z == stop_value) {
                     self <-- lp_ceil;
@@ -1360,12 +1382,11 @@ LP(
         var <= floor(value)
         */
         lp_floor = self;
-        lp_floor.solved_ = false;
-        lp_floor.solved_integral_ = false;
         ++lp_floor.depth_;
         pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
         if (pivot_col_idx < 0) {
             //println("Error: solve branch floor has no column to pivot.");
+            lp_floor.state_ = kInfeasible;
         } else {
             lp_floor.pivot(frac_row_idx, pivot_col_idx);
             row = var_expr + lte + konst_floor;
@@ -1381,15 +1402,17 @@ LP(
                 println("floor solve:");
                 lp_floor.print();
             }
-            if (verbose_ && lp_floor.solved_) {
-                dump(#lp_floor.depth_);
-                z = lp_floor.rows_[0].constant_;
-                dump(#z.numer_);
-                dump(#z.denom_);
+            if (verbose_) {
+                if (lp_floor.is_solved()) {
+                    dump(#lp_floor.depth_);
+                    z = lp_floor.rows_[0].constant_;
+                    dump(#z.numer_);
+                    dump(#z.denom_);
+                }
             }
 
             /* short circuit an optimal solution. */
-            if (lp_floor.solved_integral_) {
+            if (lp_floor.state_ == kSolvedIntegral) {
                 z = lp_floor.get_minimum();
                 if (z == stop_value) {
                     self <-- lp_floor;
@@ -1407,14 +1430,14 @@ LP(
         check_ceil = false;
         check_floor = false;
         check_floor_first = false;
-        if (lp_ceil.solved_) {
+        if (lp_ceil.is_solved()) {
             /* check if we can prune the search down this branch. */
             z = lp_ceil.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
                 check_ceil = true;
             }
         }
-        if (lp_floor.solved_) {
+        if (lp_floor.is_solved()) {
             /* check if we can prune the search down this branch. */
             z = lp_floor.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
@@ -1472,7 +1495,7 @@ LP(
                         lp_ceil.print();
                     }
 
-                    if (lp_ceil.solved_integral_) {
+                    if (lp_ceil.state_ == kSolvedIntegral) {
                         /* short circuit an optimal solution. */
                         z = lp_ceil.rows_[0].constant_.ivalue();
                         if (z == stop_value) {
@@ -1504,7 +1527,7 @@ LP(
                         lp_floor.print();
                     }
 
-                    if (lp_floor.solved_integral_) {
+                    if (lp_floor.state_ == kSolvedIntegral) {
                         /* short circuit an optimal solution. */
                         z = lp_floor.rows_[0].constant_.ivalue();
                         if (z == stop_value) {
@@ -1537,8 +1560,7 @@ LP(
             return;
         }
         /* both failed. we failed. */
-        solved_ = false;
-        solved_integral_ = false;
+        state_ = kInfeasible;
     }
 
     /*
@@ -2124,20 +2146,14 @@ LP(
     }
 
     int get_minimum() {
-        if (solved_ == false) {
+        if (is_solved() == false) {
             return -1;
         }
-        if (solved_integral_ == false) {
-            return -1;
-        }
-        if (rows_[0].constant_.denom_ != 1) {
-            return -1;
-        }
-        return rows_[0].constant_.numer_;
+        return rows_[0].constant_.ivalue();
     }
 
     int get_value(Var^ var) {
-        if (solved_ == false) {
+        if (is_solved() == false) {
             return -1;
         }
         idx = var^.idx_;
@@ -2171,10 +2187,10 @@ LP(
     */
 
     void set_solved_integral() {
-        solved_integral_ = false;
-        if (solved_ == false) {
+        if (state_ != kSolvedFractional) {
             return;
         }
+
         /* find a fractional row. */
         row_idx = find_first_fractional_user_row();
         if (row_idx >= 0) {
@@ -2183,6 +2199,15 @@ LP(
         if (verbose_) {
             dump(#row_idx);
         }
+
+        state_ = kSolvedIntegral;
+
+        /*
+        ==tsc==
+        this should probably set the bounds for all variables.
+        and delete all rows.
+        */
+
         /*
         remove non-user rows.
         remove terms from user rows.

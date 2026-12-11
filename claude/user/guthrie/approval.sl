@@ -241,7 +241,7 @@ ElectoralMethod : ApprovalMethod() {
             }
 
             /* every solution is better. save it. */
-            if (lp.solved_integral_) {
+            if (lp.get_state() == kSolvedIntegral) {
                 if (a_beats_w) {
                     hero = a;
                     min_angels = lp.get_minimum();

@@ -57,7 +57,7 @@ alias slids;
 void report(
     LP^ lp
 ) {
-    println(String + "solved: " + lp^.solved_integral_ + " z: " + lp^.get_minimum());
+    println(String + "solved: " + (lp^.get_state() == LP:State:kSolvedIntegral) + " z: " + lp^.get_minimum());
 }
 
 void report_var(
