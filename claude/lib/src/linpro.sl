@@ -2052,6 +2052,12 @@ LP(
                         //println("==tsc== new value.");
                         adjust_var_bounds(var, k, 0);
                         /* replace x with x'=x-k. remove x column. */
+                        println(String + "==tsc== replace column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
+                            + " with " + k);
+                        rows_.remove(row_idx);
+                        add_value_to_column(col_idx, k);
+                        remove_column(col_idx);
+                        print();
                     }
                 } else if (row^.constant_.numer_ < 0) {
                     if (term^.coeff_.numer_ < 0) {
@@ -2064,6 +2070,12 @@ LP(
                         /* new lower bound: -k+x>=0 --> x>=k. */
                         //println("==tsc== new lower bound: x>=k");
                         adjust_var_bounds(var, k, -1);
+                        /* replace x with x'=x-k. keep x column. */
+                        println(String + "==tsc== adjust column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
+                            + " by " + k);
+                        rows_.remove(row_idx);
+                        add_value_to_column(col_idx, k);
+                        print();
                     }
                 } else {
                     if (term^.coeff_.numer_ < 0) {
@@ -2092,6 +2104,26 @@ LP(
                     + " " + rel_str + " 0");
                 */
             }
+        }
+    }
+
+    /* add the value to all terms in the column. */
+    void add_value_to_column(
+        int col_idx,
+        int value
+    ) {
+        for (row : rows_) {
+            term = ^row^.terms_[col_idx];
+            row^.constant_ += term^.coeff_ * value;
+        }
+    }
+
+    /* remove the column. */
+    void remove_column(
+        int col_idx
+    ) {
+        for (row : rows_) {
+            row^.terms_.remove(col_idx);
         }
     }
 
@@ -2277,29 +2309,17 @@ LP(
 
         state_ = kSolvedIntegral;
 
-        /*
-        ==tsc==
-        this should probably set the bounds for all variables.
-        and delete all rows.
-        */
-
-        /*
-        remove non-user rows.
-        remove terms from user rows.
-        X = constant >= 0
-        */
-        nrows int = rows_.size();
-        for (i : (nrows-1)..>=1 -1) {
-            row = ^rows_[i];
+        /* set the values for row variables. */
+        for (row : rows_) {
             owner = row^.owner_;
             var = ^vars_[owner];
-            if (var^.user_ == false) {
-                rows_.remove(i);
-                continue;
-            }
-            for (term : row^.terms_) {
-                term^.coeff_ = 0;
-            }
+            value = row^.constant_.numer_;
+            adjust_var_bounds(var, value, 0);
+        }
+
+        /* zero cap for non-row variables. */
+        for (var : vars_) {
+            var^.cap_ = 0;
         }
     }
 }
