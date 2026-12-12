@@ -964,6 +964,16 @@ LP(
 
     /* adjust the bounds for the variable. */
     void adjust_var_bounds(
+        int var_idx,
+        int new_lo,
+        int new_cap
+    ) {
+        var = ^vars_[var_idx];
+        adjust_var_bounds(var, new_lo, new_cap);
+    }
+
+    /* adjust the bounds for the variable. */
+    void adjust_var_bounds(
         mutable VarInfo^ var,
         int new_lo,
         int new_cap
@@ -1996,7 +2006,15 @@ LP(
             /* skip Z row. */
             for (row_idx : (nrows-1)..>0 -1) {
                 row = ^rows_[row_idx];
+
+                /* skip Z and S rows. */
                 if (row^.owner_ <= 1) {
+                    continue;
+                }
+
+                /* skip user rows. */
+                var = ^vars_[row^.owner_];
+                if (var^.user_) {
                     continue;
                 }
 
@@ -2052,12 +2070,12 @@ LP(
                         //println("==tsc== new value.");
                         adjust_var_bounds(var, k, 0);
                         /* replace x with x'=x-k. remove x column. */
-                        println(String + "==tsc== replace column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
-                            + " with " + k);
+                        //println(String + "==tsc== replace column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
+                        //    + " with " + k);
                         rows_.remove(row_idx);
                         add_value_to_column(col_idx, k);
                         remove_column(col_idx);
-                        print();
+                        //print();
                     }
                 } else if (row^.constant_.numer_ < 0) {
                     if (term^.coeff_.numer_ < 0) {
@@ -2071,11 +2089,11 @@ LP(
                         //println("==tsc== new lower bound: x>=k");
                         adjust_var_bounds(var, k, -1);
                         /* replace x with x'=x-k. keep x column. */
-                        println(String + "==tsc== adjust column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
-                            + " by " + k);
+                        //println(String + "==tsc== adjust column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
+                        //    + " by " + k);
                         rows_.remove(row_idx);
                         add_value_to_column(col_idx, k);
-                        print();
+                        //print();
                     }
                 } else {
                     if (term^.coeff_.numer_ < 0) {
@@ -2085,9 +2103,9 @@ LP(
                     } else {
                         /* ignore: +k+x>=0 --> x>=-k. */
                         //println("==tsc== ignore: x>=-k");
-                        println(String + "==tsc== removed row " + row_idx + " " + vars_[row^.owner_].name_);
+                        //println(String + "==tsc== removed row " + row_idx + " " + vars_[row^.owner_].name_);
                         rows_.remove(row_idx);
-                        print();
+                        //print();
                     }
                 }
 
@@ -2135,7 +2153,7 @@ LP(
         delete the column.
         */
         nrows int = rows_.size();
-        for (row_idx : 0..nrows) {
+        for (row_idx : 1..nrows) {
             row = ^rows_[row_idx];
             if (row^.is_equals_ == false) {
                 continue;
@@ -2151,11 +2169,10 @@ LP(
                     continue;
                 }
                 /* pivot the row and colunn. */
+                var_idx = row^.owner_;
                 pivot(row_idx, col_idx);
-                /* remove the column from every row. */
-                for (r : rows_) {
-                    r^.terms_.remove(col_idx);
-                }
+                adjust_var_bounds(var_idx, -1, 0);
+                remove_column(col_idx);
                 break;
             }
             if (col_idx == ncols) {
@@ -2260,27 +2277,7 @@ LP(
 
     int get_value(Var^ var) {
         /* ==tsc== should we allow solved fractional? */
-        if (state_ == kSolvedIntegral) {
-            return -1;
-        }
-        idx = var^.idx_;
-        for (row : rows_) {
-            owner = row^.owner_;
-            if (owner != idx) {
-                continue;
-            }
-            if (row^.constant_.denom_ != 1) {
-                return -1;
-            }
-            return row^.constant_.numer_;
-        }
-        return 0;
-    }
-
-    /* ==tsc== the new function. */
-    /*
-    int get_value(Var^ var) {
-        if (solved_ == false) {
+        if (state_ != kSolvedIntegral) {
             return -1;
         }
         idx = var^.idx_;
@@ -2291,7 +2288,6 @@ LP(
         vi = ^vars_[idx];
         return vi^.lo_;
     }
-    */
 
     void set_solved_integral() {
         if (state_ != kSolvedFractional) {
