@@ -9,15 +9,16 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-seeds   418, 425, 432, 633, 882, 899, 1097, 1515, 1530, 1663, 1680, 1812, 1982 264, 570, 1254, 1399, 1778
-take a long time.
-seed 418 takes a long time in irv.
-possibly because many of honest minions vote the same way.
-
-looks like we're going to need to bound variables.
-check for lo=hi and remove the variable.
-check for lo>hi and fail.
-check single term rows and adjust bounds.
+  │ 1028  │ finishes in 19s               │
+  │ 11174 │ finishes in 31s               │
+  │ 4306  │ finishes in 163s              │
+  │ 2497  │ finishes in 260s              │
+  │ 2126  │ segfault (exit 139) after 76s │
+  │ 9624  │ segfault (exit 139) after 77s │
+  │ 4141  │ still running at 300s         │
+  │ 8301  │ still running at 300s         │
+  │ 8310  │ still running at 300s         │
+  │ 9118  │ still running at 300s         │
 
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.
