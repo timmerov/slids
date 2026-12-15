@@ -251,3 +251,50 @@ GUTHRIE MEASUREMENTS (100 trials, counters in memory.sl, 2026-12-15)
   PROPOSAL (Claude's lean, not ruled): shared heap by default, TAGGED new for a per-thread
   heap, delete finds the owner from the block, cross-thread frees through the atomic
   remote-free stack.
+
+9. LEAK TRACKING — REQUESTED, DESIGN PROPOSED (not ruled)
+
+  GOAL (user): find memory leaks easily. Each allocation saves debugging information: a
+  pointer to a statically constructed string naming the site — file, line, function, type:
+      "vector.sl:164 Vector<int>:reserve int8[]"
+
+  PROPOSAL — THE SITE STRING (compiler)
+    - each allocation site gets a private constant (`@.site.N = private unnamed_addr
+      constant [..] c"...\00"`), its address passed to alloc:
+          void^ alloc(intptr size, (const char)[] site);
+      Cost without tracking: one pointer argument per new. Nothing is built at run time.
+      (desugar's memoryAllocSymbol and memory.slh change together.)
+    - deduped by content through the string pool: one pointer per site, so the report
+      groups by POINTER, never by string compare.
+    - every part is known at the site: file + line (the node's file_id / token), the
+      function qualified with its template FLAVOR (codegen emits per-instance bodies, so
+      `Vector<int>:reserve`), the allocated type (`int8[]` for new T[n], `Vector<int>` for
+      new T).
+    - a runtime-sized global's construct thunk allocates too: its site is the global's
+      declaration ("runner.sl:12 global g_runner TestRunner").
+    - OPEN: bare file name or project-relative path (two vector.sl's would collide).
+
+  PROPOSAL — STORING THE SITE PER BLOCK (memory manager)
+    - middle: an in-use block's boundary pointers are unused. One holds the site; the in-use
+      test becomes "second pointer null" (the trick section 8 proposes for the owner heap —
+      with both, one slot each).
+    - small: no room in a slot. Each bank gets a parallel array of 255 site pointers (2 KB),
+      indexed by k - 1. O(1), no hash table; only when tracking is on.
+    - huge: the leading boundary has unused fields.
+
+  PROPOSAL — THE REPORT at exit() (which runs after every global dtor: anything still live
+  is a leak)
+    - small: walk every bank on both lists; allocated slots are the clear bitmap bits.
+    - middle: walk every arena block by block (sizes chain forward); needs a list of arenas
+      — trivial, since arenas are never freed. In-use = null pointers.
+    - huge: tracking needs a list of huge blocks, linked through their boundaries.
+    - group by site pointer; print count + bytes per site.
+    - print WITHOUT allocating: C's write / printf through stdc import, never String /
+      println.
+
+  THE LIMIT: most allocations happen in the library, so a static site mostly says
+  "string.sl:297 String:reserve char[]" — true, rarely useful; the question is who made the
+  leaked String. Past it (debug builds): capture a short CALL STACK at alloc (glibc
+  backtrace(); a few words per block), symbolize at exit, and report the nearest site
+  outside lib/. The site string is the cheap first step; the stack makes a library-heavy
+  leak (the 7,184 in GUTHRIE MEASUREMENTS) actionable.

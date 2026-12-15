@@ -32,8 +32,9 @@ MemoryManager(
     intptr count1k_,
     intptr count4k_,
     intptr count16k_,
-    intptr count_bigger_,
-    intptr count_frees_*/
+    intptr count_bigger_,*/
+    intptr count_news_,
+    intptr count_frees_
 ) {
     _() {
     }
@@ -59,6 +60,7 @@ MemoryManager(
         } else {
             ++count_bigger_;
         }*/
+        ++count_news_;
         return stdc:malloc(size);
     }
 
@@ -70,6 +72,7 @@ MemoryManager(
     }
 
     void print() {
+        /*
         dump(#count31_);
         dump(#count63_);
         dump(#count128_);
@@ -78,7 +81,11 @@ MemoryManager(
         dump(#count4k_);
         dump(#count16k_);
         dump(#count_bigger_);
+        */
+        dump(#count_news_);
         dump(#count_frees_);
+        leaked = count_news_ - count_frees_;
+        dump(#leaked);
     }
 }
 
