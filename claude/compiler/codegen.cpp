@@ -4227,7 +4227,9 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
         std::vector<ast::Node const*> foreign;
         for (auto const& n : tree.nodes)
             if (n->kind == ast::Kind::kProgram) collectForeignDecls(*n, foreign);
-        std::set<std::string> seen;
+        // The prologue always declares malloc / free (new / delete call them); a foreign
+        // import of either must not declare it a second time.
+        std::set<std::string> seen = {"malloc", "free"};
         for (ast::Node const* fn : foreign)
             if (seen.insert(emitSymbol(*fn)).second) emitDeclare(*fn, body);
     }

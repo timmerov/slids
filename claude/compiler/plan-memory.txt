@@ -1,0 +1,171 @@
+MEMORY MANAGER — between new/delete and C's malloc/free
+======================================================
+
+status:  DESIGN, negotiated 2026-12-15. Nothing implemented. Sections 1-7 are DECIDED by the
+         user; section 8 (threads) is THEORY — open questions plus a proposal, nothing ruled.
+today:   codegen emits @malloc / @free directly (new / delete / new T[n]); a class-array new
+         puts an 8-byte COUNT word in front of the elements and hands out start + 8.
+where:   this file keeps the DECISIONS and their RATIONALE until the code lands.
+
+TUNABLES (all tbd)
+  SMALL  the small-block slot size. 64 is the working number.
+  BIG    blocks larger than BIG all live in the last bucket (the big bucket).
+  HUGE   requests larger than HUGE bypass the manager: straight malloc / free.
+  the number of buckets and their minimum sizes.
+  BIG < HUGE.
+
+1. API (library, not language)
+
+  intptr slids:memory:byte_size(void^ raw_ptr);
+    - raw_ptr is a pointer returned by new. Anything else (an advanced iterator, ^arr[3], a
+      stack or global array) is garbage in, garbage out.
+    - returns the USABLE bytes of the block (ask for 100, the block may hold more), EXCLUDING
+      the count word if there is one.
+    - THE COUNT RULE: every block's data is 16-aligned and the count word is exactly 8 bytes,
+      so a raw_ptr that is 8 mod 16 has a count (data starts at raw_ptr - 8); 0 mod 16 has
+      none. A run-time test — no compile-time "has a destructor" predicate is needed, and
+      ONE plain function covers raw and class arrays (no template, so plain-beats-template
+      never bites).
+    - load-bearing: the count word stays exactly 8 bytes, and no type needs 16-byte alignment
+      (none does today; an int128 would break the rule).
+    - byte_size(nullptr): tbd.
+
+  GROWING
+    - slids has NO byte-copying realloc: a class is never moved by a blit (ctor/dtor, THE
+      TRANSFER INVARIANT). Growing is IN PLACE or not at all: it succeeds if the new size fits
+      the block, or the NEXT block is free and big enough to absorb; else it fails and the
+      caller allocates, moves elements through their operators, and deletes (what
+      Vector::reserve does today).
+    - spelling of the grow-in-place call: tbd.
+
+2. NORMAL BLOCKS — layout
+
+  ... A data | size(A) | size(B) | ptr | ptr ... (32 bytes) | B data (16-aligned) | ...
+
+  - THE INTER-BLOCK (boundary) between A and B is 32 bytes: both neighbours' sizes and the
+    two free-list pointers. Every block's size is stored twice, once in each boundary around
+    it, so either neighbour is reachable from any block.
+  - BLOCK SIZES ROUND TO THE INTER-BLOCK SIZE (32). "cause art." 132 bytes -> 160.
+  - size(B) is the LAST word of the boundary, immediately before B's data (byte_size reads
+    it at data - 8; the small-block marker byte relies on it — section 5).
+  - NO FREE BIT. A block is IN USE iff both its list pointers are null.
+  - the pointers belong to B, the block after the boundary.
+
+3. BUCKETS
+
+  - a number (tbd) of buckets. Each is a list of free blocks of at least N bytes (tbd); the
+    last bucket holds every block larger than BIG.
+  - lists are CIRCULAR AND INCLUDE THE BUCKET: the bucket is a node in its own list. So a
+    free block's pointers are never null (a lone one points at its bucket both ways), an
+    empty bucket points at itself, and unlink / insert are O(1) without knowing the bucket.
+    The bucket node keeps its two pointers at the same offsets as a boundary's.
+
+  ALLOCATE (n bytes)
+    1. n > HUGE: malloc (section 6).
+    2. n <= BIG: take the FIRST block of the smallest non-empty bucket whose minimum covers n.
+       No search. SPEED WINS: allocation holds a lock; we do not walk a possibly huge list
+       for a better fit.
+    3. no larger bucket has a block: LAST RESORT, search the request's own bucket, first fit.
+       A request larger than BIG always lands here: it searches the big bucket, first fit.
+    4. nothing: malloc a new ARENA (section 4) and split it.
+    SPLIT: e.g. new int8[132] from a 512 block = 160 user + 32 inter-block + 320 new free
+    block, which goes to its bucket (say 256+). NO SPLIT if the new free block would be
+    smaller than the minimum size — the user gets the whole block (byte_size reports it).
+
+  DELETE
+    - check the previous and next blocks; each one that is free is unlinked from its bucket
+      (O(1), no iteration). Contiguous free blocks MERGE — each merge reclaims the boundary
+      between them — and the merged block goes to the correct bucket.
+
+  A BETTER BIG BUCKET (maybe, never an issue in practice): a tree instead of a list. Tree
+  links need more than the boundary's two pointers; a free big block has room in its data,
+  so the links go at the END of the block's former user space, not the beginning (a stale
+  write most likely hits an object's start).
+
+4. ARENAS
+
+  - when the free lists can't satisfy a request, malloc an arena big enough for one
+    almost-huge block: 32 inter-block + HUGE user + 32 inter-block.
+  - ARENAS ARE NEVER FREED. (Unless some distant lint tool complains about it.)
+  - no block crosses an arena edge, so a merge can never exceed HUGE.
+  - the arena's outer boundaries have no outer neighbour: a size of 0 there means "none",
+    which stops a merge at the edge.
+
+5. SMALL BLOCKS
+
+  - most allocations are small (think building a String). Small blocks are SMALL (64?) byte
+    slots in a BANK allocated all at once. Banks are MALLOC'D DIRECTLY — the small manager
+    never calls the normal one.
+  - THE INTER-BLOCK IS ONE BYTE, stolen from user data: the byte just before a block's data
+    (data[-1]), i.e. the last byte of the previous slot. In a normal block that byte is the
+    MSB of size(B), which is always 0 — so the size word is effectively 56 bits, not 64.
+    A small block's marker byte is NON-ZERO and holds its 0-based INDEX IN THE BANK.
+    So data[-1] == 0 -> normal/huge block, k != 0 -> small block k, bank at data - k*64.
+  - the first slot (index 0) is a full header, not user data. So a bank holds at most 255
+    small blocks (256 * 64 = 16 KB).
+  - THE LARGEST SMALL BLOCK IS 63 BYTES (55 with a count word).
+  - the bank header holds a BITMAP of free blocks (255 bits; find-first-set to allocate).
+  - banks live on two lists: NOT-FULL and FULL. A bank that becomes full moves to the full
+    list; a full bank that gets a free block moves back. Allocation takes the first
+    not-full bank (or mallocs a new one). Delete finds the bank from the block's address.
+  - BANKS ARE NEVER FREED, even when empty.
+  - order of tests (byte_size, delete): the 8-mod-16 count test FIRST, then data[-1].
+    With a count, raw_ptr[-1] is the count word's MSB, also 0.
+  - little-endian assumed (x86-64, ARM64).
+
+6. HUGE BLOCKS
+
+  - a request larger than HUGE is malloc'd directly, with a leading and trailing
+    inter-block containing only the block's size; delete calls free.
+  - delete tells huge from normal BY SIZE ALONE: size > HUGE. A normal block can never be
+    that big (section 4).
+  - growing in place only works within the rounding slack.
+
+7. LOCKS (shared heap)
+
+  - three independent managers: small, normal, huge. Each has its own lock (huge's is
+    malloc's own — malloc/free are already thread-safe). Three threads can allocate at once.
+  - delete determines which manager owns the block (count test, marker byte, size) WITHOUT a
+    lock — none of these can change under it while the block is allocated — then takes that
+    manager's lock, does its thing, releases it.
+  - freeing the same block from two threads at once is the author's footgun. Not handled.
+
+8. PER-THREAD HEAPS — THEORY, NOT DECIDED
+
+  GOAL: each thread can have its own memory manager. No locks, no contention. The default is
+  the shared heap.
+
+  OPEN: WHICH new's use the thread heap?
+    a. all of them, invisibly (tcmalloc / mimalloc style; no language change; most of the
+       win, since Strings get built on the thread that runs).
+    b. specifically tagged: new(heap) T(args). Placement new already spells new(addr) T with
+       a raw-byte pointer; a Heap^ argument could select by type.
+    c. scoped: a thread sets its current heap; every new inside uses it.
+    Either way DELETE NEEDS NO TAG: the owning heap is found from the block.
+
+  OPEN: can other threads read my memory?
+    Yes. One address space; a per-thread heap separates the BOOKKEEPING, not the data. A
+    pointer handed to another thread works. Whether that is safe is a data-race question;
+    thread-private data would need language rules about what may cross threads (Rust's
+    Send/Sync) — a much bigger feature.
+
+  OPEN: thread A deletes memory thread B allocated.
+    It happens naturally (a String built here, consumed there). Options:
+    - the author's footgun: simple, but producer/consumer code hits it constantly.
+    - REMOTE-FREE LIST (mimalloc): each heap has an atomic "freed by others" stack; A pushes
+      the block with one compare-and-swap; B drains it on its next allocation. Owner-only
+      operations stay lock-free.
+    - lock B's heap for the free: brings back the contention.
+    FINDING THE OWNER from a pointer:
+    - small: the bank header's spare bytes hold the owner heap (bank at data - k*64).
+    - huge: no owner; free works from any thread.
+    - normal: no O(1) path to an arena header today. Either align arenas to a power of two
+      (posix_memalign / mmap; arena = p & ~(ARENA-1)), or store the owner in an IN-USE
+      block's unused boundary pointer (the in-use test becomes "second pointer null").
+    THREAD EXIT with blocks still live elsewhere or remote frees pending: the heap can't be
+    torn down. Arenas and banks are never freed anyway, so: mark it abandoned; the shared
+    heap or another thread adopts it.
+
+  PROPOSAL (Claude's lean, not ruled): shared heap by default, TAGGED new for a per-thread
+  heap, delete finds the owner from the block, cross-thread frees through the atomic
+  remote-free stack.

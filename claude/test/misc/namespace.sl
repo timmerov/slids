@@ -414,6 +414,10 @@ int32 main() {
     //-EXPECT-ERROR: 'Space:Nested' has no member 'kFive'
     //int e6 = Space:Nested:kFive;
 
+    /* compile error: a namespace function called with too few arguments. */
+    //-EXPECT-ERROR: Function 'sized' expects 1 arguments, got 0
+    //int e7 = Space:sized();
+
     /* compile error: cannot instantiate a namespace (even one holding a class). */
     //-EXPECT-ERROR: 'Space' is a namespace, not a type.
     //Space space;
@@ -459,3 +463,20 @@ int32 main() {
 /* compile error: a namespace function colliding with a sibling const. */
 //-EXPECT-ERROR: Duplicate declaration of 'kOver'.
 //Space { const int kOver = 1; int kOver() { return 2; } }
+
+/* compile error: a bare call inside the namespace with too few arguments. */
+//-EXPECT-ERROR: Function 'needs_one' expects 1 arguments, got 0
+//Space { int needs_one(int a) { return a; } int call_one() { return needs_one(); } }
+
+/* compile error: too few arguments for a function with a default. */
+//-EXPECT-ERROR: Function 'one_or_two' expects 1 to 2 arguments, got 0
+//Space { int one_or_two(int a, int b = 2) { return a + b; } int call_two() { return one_or_two(); } }
+
+/* compile error: too many arguments to a namespace function. */
+//-EXPECT-ERROR: Function 'just_one' expects 1 arguments, got 2
+//Space { int just_one(int a) { return a; } int call_many() { return just_one(1, 2); } }
+
+/* compile error: too few arguments, reached bare through `alias Global;`. */
+//-EXPECT-ERROR: Function 'aliased_one' expects 1 arguments, got 0
+//Global { int aliased_one(int a) { return a; } }
+//int call_aliased() { return aliased_one(); }

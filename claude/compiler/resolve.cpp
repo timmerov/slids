@@ -8474,15 +8474,22 @@ void registerScopeNames(parse::Tree& tree, parse::Node& node, int frame,
                 continue;
             }
             std::vector<widen::TypeRef> ptypes;
+            // num_required from this first spelling, as file scope does: resolve's
+            // call arity check runs before classify's signature pre-pass finalizes it.
+            int nreq = 0;
+            bool seen_default = false;
             for (auto& p : m->params) {
                 if (!p) continue;
                 ptypes.push_back(p->return_type);   // provisional
+                if (!p->children.empty()) seen_default = true;
+                else if (!seen_default) nreq++;
             }
             parse::Entry e;
             e.kind = parse::EntryKind::kFunction;
             e.name = m->name;
             e.slids_type = m->return_type;   // provisional
             e.param_types = std::move(ptypes);
+            e.num_required = nreq;
             e.param_mutables = paramMutables(*m);
             e.file_id = m->file_id;
             e.tok = m->name_tok;

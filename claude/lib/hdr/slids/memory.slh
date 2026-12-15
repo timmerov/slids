@@ -1,0 +1,21 @@
+/*
+Copyright (C) 2026 tim cotter. All rights reserved.
+*/
+
+/*
+memory manager for new and delete.
+
+they call slids:memory:alloc and free.
+*/
+
+slids {
+memory {
+
+/* allocate raw memory. */
+void^ alloc(intptr size);
+
+/* free memory allocated by alloc. */
+void free(void^ ptr);
+
+}
+} /* slids:memory */

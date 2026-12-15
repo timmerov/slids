@@ -2,7 +2,7 @@
 #
 # The deliverable is ONE relocatable object, build/lib/libslids.o — every test
 # binary links it (from the install, below). It is `ld -r`-merged from the
-# library's per-TU objects (LIB_SRCS: string.o, tree.o, linpro.o) and the
+# library's per-TU objects (LIB_SRCS: string.o, tree.o, linpro.o, memory.o) and the
 # library's own INSTANTIATION STAGE (slids_inst.o, below). dump, vector,
 # algorithm, and map are TEMPLATE libraries — their sources sit BESIDE their
 # headers in hdr/ (`import+` loads the template source sitting next to the
@@ -47,7 +47,7 @@ LLCFLAGS  = --filetype=obj --relocation-model=pic
 
 BUILD_DIR = ../build/lib
 
-LIB_SRCS = string tree linpro
+LIB_SRCS = string tree linpro memory
 LIB_OBJS = $(LIB_SRCS:%=$(BUILD_DIR)/%.o)
 
 # Keep each TU's .ll: named only through its .o, it would be an intermediate
