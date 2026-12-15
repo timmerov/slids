@@ -177,7 +177,7 @@ ElectoralMethod : InstantRunoffMethod() {
             if (a == winner_) {
                 continue;
             }
-            dump(#a);
+            //dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -211,7 +211,7 @@ ElectoralMethod : InstantRunoffMethod() {
                 if (a_beats_w == false && b == winner_) {
                     continue;
                 }
-                dump(#b);
+                //dump(#b);
 
                 /* establish an elimination order. */
                 elimination_order.clear();
@@ -225,8 +225,8 @@ ElectoralMethod : InstantRunoffMethod() {
                 elimination_order.append(a);
 
                 for (iter = 0) () {iter++;} {
-                    dump(#iter);
-                    lp.verbose_ = (a == 3 && b == 2 && iter==0);
+                    //dump(#iter);
+                    //lp.verbose_ = (a == 3 && b == 2 && iter==0);
 
                     /* convert the bloc map to a schedule map. */
                     void bloc_map_to_schedule(

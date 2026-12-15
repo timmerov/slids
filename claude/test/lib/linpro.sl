@@ -48,6 +48,21 @@ and get_value() of each variable. the expected values were worked by hand:
     x 2, y 2. branches, so solve() and simplify() run again on the copies.
   - fractional: 2x == 3 has no integer x. solved false.
   - infeasible: x == 2, x >= 5. solved false.
+- bounds: simplify derives variable bounds from the rows before solving.
+  - fixed: x >= 2, x <= 2, x + y >= 5. x shifts to lo 2 cap 0, its column
+    is removed. z 5, x 2, y 3.
+  - zero: x <= 0, x + y >= 3. x cap 0, its column is removed. z 3, x 0, y 3.
+  - derived low: x + y >= 8, y <= 3, y not costly. y <= 3 gives x >= 5.
+    z 5, x 5, y 3.
+  - chain: y >= 4, x - y >= 0, x <= 5. y >= 4 and y <= 5 then give x >= 4.
+    z 8, x 4, y 4.
+  - irrelevant: x <= 4, y <= 3, x + y <= 10, x + y >= 5. x + y <= 10 can
+    never fail and is removed; x >= 2 and y >= 1 are derived. z 5; the
+    split is not unique.
+  - irrelevant positive: x + y >= -3, x >= 1. the first row is removed.
+    z 1, x 1, y 0.
+  - infeasible sum: x >= 2, y >= 2, x + y <= 3. solved false.
+  - infeasible derived: x <= 4, x - y >= 6. solved false.
 */
 
 import slids.linpro;
@@ -391,6 +406,118 @@ void test_equals() {
     }
 }
 
+void test_bounds() {
+    {
+        println("---bounds fixed: x >= 2, x <= 2, x + y >= 5---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:gte + 2);
+        lp.add_row(LP:Expr + x + LP:lte + 2);
+        lp.add_row(LP:Expr + x + y + LP:gte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds zero: x <= 0, x + y >= 3---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:lte + 0);
+        lp.add_row(LP:Expr + x + y + LP:gte + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds derived low: x + y >= 8, y <= 3, y not costly---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y", false);
+        lp.add_row(LP:Expr + x + y + LP:gte + 8);
+        lp.add_row(LP:Expr + y + LP:lte + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds chain: y >= 4, x - y >= 0, x <= 5---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + y + LP:gte + 4);
+        lp.add_row(LP:Expr + x - y + LP:gte + 0);
+        lp.add_row(LP:Expr + x + LP:lte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds irrelevant: x <= 4, y <= 3, x + y <= 10, x + y >= 5---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:lte + 4);
+        lp.add_row(LP:Expr + y + LP:lte + 3);
+        lp.add_row(LP:Expr + x + y + LP:lte + 10);
+        lp.add_row(LP:Expr + x + y + LP:gte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        sum = lp.get_value(x) + lp.get_value(y);
+        println(String + " x + y = " + sum);
+    }
+    {
+        println("---bounds irrelevant positive: x + y >= -3, x >= 1---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + y + LP:gte - 3);
+        lp.add_row(LP:Expr + x + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds infeasible sum: x >= 2, y >= 2, x + y <= 3---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:gte + 2);
+        lp.add_row(LP:Expr + y + LP:gte + 2);
+        lp.add_row(LP:Expr + x + y + LP:lte + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---bounds infeasible derived: x <= 4, x - y >= 6---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + x + LP:lte + 4);
+        lp.add_row(LP:Expr + x - y + LP:gte + 6);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+}
+
 void threshold_one_branch(
     int threshold
 ) {
@@ -498,5 +625,6 @@ int32 main() {
     test_threshold();
     test_reset();
     test_equals();
+    test_bounds();
     return 0;
 }
