@@ -11,6 +11,22 @@ they call slids:memory:alloc and free.
 slids {
 memory {
 
+/*
+initialize the memory manager.
+called at start of main.
+automatically if main is a slids function.
+must be called manually if main is foreign.
+*/
+void init();
+
+/*
+tear down the memory manager.
+called at end of main.
+automatically if main is a slids function.
+must be called manually if main is foreign.
+*/
+void exit();
+
 /* allocate raw memory. */
 void^ alloc(intptr size);
 

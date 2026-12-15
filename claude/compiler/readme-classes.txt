@@ -2079,7 +2079,8 @@ A CLASS ACROSS TRANSLATION UNITS (landed 2026-07-16; Phase 8 slice; single-`.slh
         `@__$layout_init` — an `i1` function that recomputes every such word
         (widen::layoutOwnSizeExpr) and reports whether any changed — registered as a pointer in
         the `slids_layout` section.
-    THE LAYOUT PREAMBLE. `main`'s first instruction calls `@__$layout_run` (emitted only in the
+    THE LAYOUT PREAMBLE. `main`'s first instruction calls `@__$layout_run` (then
+    slids:memory:init — readme.txt kNewExpr, THE MEMORY MANAGER) (emitted only in the
     TU that defines main): it walks `__start_slids_layout .. __stop_slids_layout` (linker-
     provided, declared extern_weak so a program with no inits links) calling every init, and
     repeats until a pass changes nothing — a word may be built from another module's computed

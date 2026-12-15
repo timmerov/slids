@@ -1,27 +1,40 @@
 MEMORY MANAGER — between new/delete and C's malloc/free
 ======================================================
 
-status:  DESIGN, negotiated 2026-12-15. Nothing implemented. Sections 1-7 are DECIDED by the
-         user; section 8 (threads) is THEORY — open questions plus a proposal, nothing ruled.
-today:   codegen emits @malloc / @free directly (new / delete / new T[n]); a class-array new
-         puts an 8-byte COUNT word in front of the elements and hands out start + 8.
+status:  DESIGN negotiated 2026-12-15; the PLUMBING landed the same day (below) — new / delete
+         call slids:memory, main calls init / exit; memory.sl still forwards to malloc / free.
+         Sections 1-7 are DECIDED by the user; section 8 (threads) is THEORY — open
+         questions plus a proposal, nothing ruled.
+layout:  a class-array new puts an 8-byte COUNT word in front of the elements and hands out
+         start + 8.
 where:   this file keeps the DECISIONS and their RATIONALE until the code lands.
-library: lib/src/memory.sl + lib/hdr/slids/memory.slh (slids:memory:alloc / free over C's
-         malloc / free), in LIB_SRCS since 2026-12-15.
+library: lib/src/memory.sl + lib/hdr/slids/memory.slh — slids:memory:init / exit / alloc /
+         free; in LIB_SRCS since 2026-12-15. State: `global MemoryManager^ g_mm = nullptr;`
+         built by init with placement new over C's malloc.
 
-SWITCHING new / delete TO slids:memory:alloc / free (codegen; not done)
-  - eight sites call @malloc / @free today: the four new forms, the two delete forms, and a
-    runtime-sized global's construct / destruct.
-  - the prologue then declares alloc / free instead of malloc / free — but NOT in the TU that
-    defines them (memory.sl): a declare + define in one module is llc's "invalid
-    redefinition". Declare on demand, or skip when the TU defines the symbol.
-  - REMOVE the foreign-declare dedup seed {malloc, free} in the same change (plan.txt
-    FOREIGN malloc / free DECLARED TWICE), else memory.sl's stdc import emits nothing.
-  - the symbol comes from the ordinary mangling (_ZN5slids6memory5allocEu6intptr today),
-    never a hard-coded string.
-  - memory.sl must not new / delete (or use String, Vector, ...): alloc would recurse. Its
-    state can't be a slids global whose construction allocates (first touch).
-  - every binary in the tree links libslids.o; one without it no longer links.
+THE PLUMBING (LANDED 2026-12-15 — plan.txt NEW / DELETE CALL THE MEMORY MANAGER)
+  - all eight sites (four new forms, two delete forms, a runtime-sized global's construct /
+    destruct) call slids:memory:alloc / free. Symbols minted by desugar's itaniumEncoding
+    — they must match memory.slh.
+  - a slids main calls init right after @__$layout_run and exit LAST on every exit (after
+    __$global_dtor_all). A program whose main is C/C++ calls them itself.
+  - the prologue declares the symbols unless the TU declares or defines them.
+  - memory.sl must not new / delete (or use String, Vector, println(String), ...): alloc
+    would recurse.
+
+MEMORY MANAGER STATE vs SLIDS GLOBALS (why g_mm is a POINTER)
+  - a SCALAR global with a constant initializer is static data: no touch thunk, no dtor, no
+    construction race. A COMPOUND global (array / tuple / class) is LAZY: every access calls
+    a touch thunk, the dtor registers at first touch, teardown is LIFO by touch.
+  - so compound state would (1) pay a thunk call on every alloc / free, (2) be torn down
+    BEFORE a global touched earlier whose dtor frees (`global String s;`: s registers, then
+    its construction's alloc registers the manager), (3) re-enter if its construction
+    allocated, (4) race: the thunk's sentinel is a plain load / store i1, not atomic — two
+    threads' first touches both construct (true of EVERY lazy global).
+  - a constant initializer can't make a bucket point at itself (`= ^g` is rejected); init
+    does that at run time.
+  - possible compiler change (not ruled): a compound global with a constant / zero init and
+    no ctor / dtor could be static data with no gate.
 
 TUNABLES (all tbd)
   SMALL  the small-block slot size. 64 is the working number.

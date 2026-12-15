@@ -1047,7 +1047,7 @@ GLOBALS (single-TU; the guiding principle: globals FALL OUT of the scope machine
       an LLVM global needs a concrete type and a `.bss` reservation a literal size, and
       the size is a run-time value (the completer's exported word). So its `@`-symbol is a POINTER SLOT
       (`global ptr null`; `external global ptr` in an importer), and the lazy machinery
-      above does the rest: the group's synthesized ctor thunk MALLOCS the size value
+      above does the rest: the group's synthesized ctor thunk ALLOCATES (slids:memory:alloc) the size value
       (emitSizeValue — what a single `new` allocates), stores the pointer in the slot,
       and constructs THERE through the same emitConstructAt every global uses
       (emitGlobalConstruct); the dtor thunk destroys through the pointer, FREES, and
@@ -3618,9 +3618,9 @@ STAGE FILES (.h / .cpp pairs)
   the `.slh`), so at the grammar level `import` always leads a foreign block. Codegen emits each
   foreign `declare` ONCE, DEDUPED by symbol from a whole-tree walk (collectForeignDecls) — a fn
   imported in several scopes declares once; a foreign entry is never an orphan (defined by the
-  linked library). The dedup set starts with malloc and free: the module prologue always
-  declares them (new / delete call them), so a foreign import of either emits nothing (was:
-  llc "invalid redefinition of function 'malloc'", lib/src/memory.sl, 2026-12-15). Canon test/import/math.sl (namespace + class + block + aliases; links -lm).
+  linked library). The prologue no longer declares malloc / free (new / delete call
+  slids:memory since 2026-12-15), so a foreign import of either — lib/src/memory.sl's — is
+  their only declaration; the dedup set starts empty. Canon test/import/math.sl (namespace + class + block + aliases; links -lm).
 
   FUNCTION ALIASES (LANDED) — `alias sin = sinf;` where the target is a FUNCTION (not a type).
   ADDITIVE OVERLOAD MERGE: the target's overloads are DUPLICATED under the alias name as
@@ -3822,8 +3822,20 @@ STAGE FILES (.h / .cpp pairs)
             non-null test (->bool). It never reports — classify pre-validated
             — and asserts on any state classify should have caught. The result
             is then flexed into dest via widen::convert.
-            kNewExpr: `new T` -> `call ptr @malloc(i64 sizeof(T))`; `new T[n]` ->
-            `mul i64 n, sizeof(T)` then malloc (sizeof(T) is typeByteSize — a
+            THE MEMORY MANAGER (2026-12-15): every allocation below calls
+            slids:memory:alloc(intptr) and every free slids:memory:free(void^) —
+            never C's malloc / free. The symbols are minted by desugar through the
+            one Itanium encoder (itaniumEncoding; memoryAllocSymbol / FreeSymbol /
+            InitSymbol / ExitSymbol -> ast::Tree, no entry needed, so a TU need not
+            import slids.memory) and must match lib/hdr/slids/memory.slh. A slids
+            `main` calls init right after `@__$layout_run` and pushes exit as the
+            FIRST entry of its root DtorScope, so exit unwinds LAST on every exit —
+            after every local and after `__$global_dtor_all`. The prologue declares
+            alloc / free (and, with a main, init / exit) unless the TU already
+            declares or defines the symbol (module_fns: memory.sl defines them; an
+            importer of slids.memory declares them through the header path).
+            kNewExpr: `new T` -> `call ptr @<alloc>(i64 sizeof(T))`; `new T[n]` ->
+            `mul i64 n, sizeof(T)` then alloc (sizeof(T) is typeByteSize — a
             primitive / pointer / array / tuple; a CLASS uses its size VALUE via
             emitSizeValue);
             placement (children[1]) -> the address itself, no allocation. An assert
@@ -3834,14 +3846,14 @@ STAGE FILES (.h / .cpp pairs)
             whole `T[k]` in one emitConstructAt (the array<->tuple bridge distributes
             it + runs each element's ctor); an array with NO initializer broadcasts the
             default value per slot, each finalized via emitConstructed — a RUNTIME-SIZED
-            element (imported opaque / computed) instead mallocs at the convention
+            element (imported opaque / computed) instead allocates at the convention
             stride and builds each slot through emitConstructAt at an emitElemAddr
             address; the cookie gate is delete's (`typeNeedsHook || sizeIsDynamic`) and
             delete's reverse loop steps through emitElemAddr too. delete of a
             class runs its complete dtor — see readme-classes.txt. kDeleteStmt: load the pointer, `call void
-            @free(ptr)`, store null back to its alloca. malloc / free are declared in
-            the module preamble (the only C symbols the compiler declares itself
-            — printing is a LIBRARY concern now, see lib/src/string.sl).
+            @<free>(ptr)`, store null back to its alloca. The compiler declares no C
+            symbol itself any more (printing is a LIBRARY concern, lib/src/string.sl;
+            malloc / free are the memory manager's, lib/src/memory.sl).
 
 PRODUCT FILES (.h / .cpp pairs)
 

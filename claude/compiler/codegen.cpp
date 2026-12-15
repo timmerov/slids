@@ -235,6 +235,9 @@ std::map<std::string, std::string> g_on_demand;
 // malloc / free.
 std::string g_alloc_sym;
 std::string g_free_sym;
+// slids:memory:init() / exit(): a slids `main` calls init first and exit last.
+std::string g_init_sym;
+std::string g_exit_sym;
 
 // True if `text` names `@sym` as a whole symbol (not a prefix of a longer one).
 bool referencesSymbol(std::string const& text, std::string const& sym) {
@@ -3837,6 +3840,8 @@ void emitFunction(ast::Node const& fn, strings::Pool& pool,
         g_layout_words_invariant = false;
         g_has_main = true;
         out << "  call void @__$layout_run()\n";
+        // THE MEMORY MANAGER starts before any statement of main can allocate.
+        out << "  call void @" << g_init_sym << "()\n";
     }
 
     SymTab syms;
@@ -3931,6 +3936,10 @@ void emitFunction(ast::Node const& fn, strings::Pool& pool,
     // Seed the SymTab with every file-local global (see seedGlobalSyms).
     seedGlobalSyms(syms);
     DtorScope root_scope;
+    // main's FIRST exit entry, so it unwinds LAST on every exit (fall-through and each
+    // return): after every local and after the global dtor registry (`global;`), whose
+    // destructors may still free.
+    if (is_main) root_scope.objs.push_back({"", widen::kNoType, g_exit_sym});
     // The global lifetime is opened by a `global;` statement (auto-inserted at the
     // top of `main` by desugar, or placed explicitly) — its emitStmt registers the
     // dtor registry in the scope where it appears. No `main`-name special-case here.
@@ -4037,6 +4046,8 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     g_on_demand.clear();
     g_alloc_sym = tree.alloc_symbol;
     g_free_sym = tree.free_symbol;
+    g_init_sym = tree.init_symbol;
+    g_exit_sym = tree.exit_symbol;
     // Every function symbol the top-level loop declares or defines: the prologue
     // declares the memory manager's symbols only when this TU does neither (memory.sl
     // DEFINES them; an importer of slids.memory that calls them DECLARES them).
@@ -4433,6 +4444,10 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     if (!pool.texts.empty()) out << "\n";
     if (!module_fns.count(g_alloc_sym)) out << "declare ptr @" << g_alloc_sym << "(i64)\n";
     if (!module_fns.count(g_free_sym)) out << "declare void @" << g_free_sym << "(ptr)\n";
+    if (g_has_main) {
+        if (!module_fns.count(g_init_sym)) out << "declare void @" << g_init_sym << "()\n";
+        if (!module_fns.count(g_exit_sym)) out << "declare void @" << g_exit_sym << "()\n";
+    }
     // Save/restore the stack pointer around a call that materializes an rvalue
     // arg in a temp alloca, so a such a call in a loop reuses the slot instead of
     // leaking a fresh alloca each iteration.

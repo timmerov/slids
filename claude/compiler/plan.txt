@@ -5035,10 +5035,34 @@ FOREIGN malloc / free DECLARED TWICE (2026-12-15, from lib/src/memory.sl's
   - THE GAP. The module prologue always declares @malloc / @free (new / delete call them);
     the foreign-declare dedup started empty, so a C import of either declared it again.
   - THE FIX (codegen). The dedup set starts with malloc and free.
-  - COUPLED TO plan-memory.txt: when new / delete call slids:memory:alloc / free instead,
-    the prologue stops declaring malloc / free and this seed must go in the same change
-    (else memory.sl's import emits nothing and @malloc is undeclared).
+  - SUPERSEDED THE SAME DAY by the next entry: the prologue stopped declaring malloc /
+    free, so the seed was removed (kept, it would have left memory.sl's @malloc undeclared).
   Coverage: lib/src/memory.sl (now in LIB_SRCS) builds; one `declare ptr @malloc` in its IR.
+
+NEW / DELETE CALL THE MEMORY MANAGER (2026-12-15; design plan-memory.txt)
+  - THE SWITCH (codegen). All eight sites call slids:memory:alloc(intptr) / free(void^)
+    instead of malloc / free: the four new forms, the two delete forms, and a runtime-sized
+    global's construct / destruct.
+  - THE SYMBOLS (desugar). symbolFor's Itanium tail split out as itaniumEncoding;
+    memoryAllocSymbol / FreeSymbol / InitSymbol / ExitSymbol mint them from it with path
+    slids:memory — no entry, since most TUs never import slids.memory. Stored on ast::Tree.
+    They must match lib/hdr/slids/memory.slh.
+  - main CALLS init / exit (user: "make main call init and exit"). init right after
+    @__$layout_run; exit is the FIRST entry of main's root DtorScope (the call_symbol
+    mechanism `global;` uses for __$global_dtor_all), so it unwinds LAST on every exit —
+    after every local and after the global dtor registry, whose destructors may free.
+    Nothing slids runs before main (globals are lazy), so init precedes every allocation.
+  - DECLARATIONS. The prologue declares alloc / free (and init / exit when the TU has a
+    main) unless the top-level loop already declared or defined the symbol (module_fns):
+    memory.sl DEFINES them (a declare + define is llc's "invalid redefinition"); an
+    importer of slids.memory DECLARES them through the header path. The malloc / free
+    dedup seed is gone.
+  - A program whose main is C/C++ must call init / exit itself (memory.slh says so).
+  Coverage: probes — new/delete of int8[] and a class array; a TU importing slids.memory
+  that calls alloc / free directly and also news (one declare); a global String with two
+  returns (main: layout_run, init ... __$global_dtor_all, exit before each ret). All link
+  against libslids.o and run through memory.sl's MemoryManager. namespace.sl positive
+  passes. Full suite not run.
 
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's

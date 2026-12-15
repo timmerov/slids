@@ -540,6 +540,12 @@ std::string memoryFreeSymbol() {
     return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("free"),
                                   {widen::internPointer(widen::intern("void"))});
 }
+std::string memoryInitSymbol() {
+    return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("init"), {});
+}
+std::string memoryExitSymbol() {
+    return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("exit"), {});
+}
 
 std::string functionSymbol(parse::Node const& p, parse::Tree const& tree) {
     if (p.resolved_entry_id < 0) return p.name;
@@ -3802,6 +3808,8 @@ void run(parse::Tree const& in, ast::Tree& out, diagnostic::Sink& diag) {
     g_in = &in;   // the symbol table, for the ast passes that mint calls from entry ids
     out.alloc_symbol = memoryAllocSymbol();
     out.free_symbol = memoryFreeSymbol();
+    out.init_symbol = memoryInitSymbol();
+    out.exit_symbol = memoryExitSymbol();
     // Compute the vtable slot map + per-class vtable globals BEFORE lowering, so
     // lowerMethodCall can stamp each virtual call's slot (via g_entry_slot).
     buildVtables(in, out);

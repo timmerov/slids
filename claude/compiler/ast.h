@@ -281,6 +281,9 @@ struct Tree {
     // slids:memory:free(void^)); a TU need not import slids.memory to call them.
     std::string alloc_symbol;
     std::string free_symbol;
+    // slids:memory:init() / exit(): a slids `main` calls init first and exit last.
+    std::string init_symbol;
+    std::string exit_symbol;
 };
 
 }  // namespace ast
