@@ -9,16 +9,7 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-  │ 1028  │ finishes in 19s               │
-  │ 11174 │ finishes in 31s               │
-  │ 4306  │ finishes in 163s              │
-  │ 2497  │ finishes in 260s              │
-  │ 2126  │ segfault (exit 139) after 76s │
-  │ 9624  │ segfault (exit 139) after 77s │
-  │ 4141  │ still running at 300s         │
-  │ 8301  │ still running at 300s         │
-  │ 8310  │ still running at 300s         │
-  │ 9118  │ still running at 300s         │
+seed_choice=3493 and seed_choice=4625
 
 ❯ ending session now. summarize this discussion so we can resume here next session. -
   reopen namespace header templates to add aliases.

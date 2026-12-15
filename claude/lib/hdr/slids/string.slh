@@ -166,6 +166,9 @@ void println();
 void print(String^ s);
 void println(String^ s);
 
+/* print a line that will be overwritten by the next line. */
+void println_status(String^ s);
+
 /* return length of null terminated string. */
 intptr strlen(char[] s);
 

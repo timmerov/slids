@@ -1088,6 +1088,7 @@ TestRunner() {
         println();
         println("Strategic voting:");
         for (ElectoralMethod^ method : methods_) {
+            println_status(String + " " + method^.name_ + "...");
             method^.strategic_voting();
         }
     }

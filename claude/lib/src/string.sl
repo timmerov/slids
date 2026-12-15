@@ -33,6 +33,9 @@ stdc import {
 
     /* convert a string to a float64. */
     float64 strtod(const char[] str, (const char[])^ endptr);
+
+    /* flush pending writes. */
+    int fflush(void^ stream);
 }
 
 /* block definitions. */
@@ -504,10 +507,21 @@ void print(String^ s) {
     stdc:printf("%.*s", len, s^.storage_);
 }
 
-/** print the string on a line. */
+/* print the string on a line. */
 void println(String^ s) {
     len = (int32=s^.size_);
     stdc:printf("%.*s\n", len, s^.storage_);
+}
+
+/* print a line that will be overwritten by the next line. */
+void println_status(String^ s) {
+    /* print the line sans carriage return. */
+    print(s);
+    /* flush all output. */
+    stdc:fflush(nullptr);
+    /* push magic characters into the buffer. */
+    s1 = String + (char=13) + (char=27) + "[K";
+    print(s1);
 }
 
 /* helper functions. */
