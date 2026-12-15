@@ -12,6 +12,7 @@ for reasons that should be obvious.
 but that means no calls to println(String);
 */
 
+import slids.dump;
 import slids.memory;
 
 /* slids:memory namespace */
@@ -23,7 +24,17 @@ stdc import {
     void free(void^ ptr);
 }
 
-MemoryManager() {
+MemoryManager(
+    /*intptr count31_,
+    intptr count63_,
+    intptr count128_,
+    intptr count256_,
+    intptr count1k_,
+    intptr count4k_,
+    intptr count16k_,
+    intptr count_bigger_,
+    intptr count_frees_*/
+) {
     _() {
     }
 
@@ -31,11 +42,43 @@ MemoryManager() {
     }
 
     void^ alloc(intptr size) {
+        /*if (size <= 31) {
+            ++count31_;
+        } else if (size <= 63) {
+            ++count63_;
+        } else if (size <= 128) {
+            ++count128_;
+        } else if (size <= 256) {
+            ++count256_;
+        } else if (size <= 1*1024) {
+            ++count1k_;
+        } else if (size <= 4*1024) {
+            ++count4k_;
+        } else if (size <= 16*1024) {
+            ++count16k_;
+        } else {
+            ++count_bigger_;
+        }*/
         return stdc:malloc(size);
     }
 
     void free(void^ ptr) {
-        stdc:free(ptr);
+        if (ptr) {
+            ++count_frees_;
+            stdc:free(ptr);
+        }
+    }
+
+    void print() {
+        dump(#count31_);
+        dump(#count63_);
+        dump(#count128_);
+        dump(#count256_);
+        dump(#count1k_);
+        dump(#count4k_);
+        dump(#count16k_);
+        dump(#count_bigger_);
+        dump(#count_frees_);
     }
 }
 
@@ -64,6 +107,7 @@ must be called manually if main is foreign.
 */
 void exit() {
     /* do nothing. */
+    //g_mm^.print();
 }
 
 /* allocate raw memory. */

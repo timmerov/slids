@@ -291,8 +291,16 @@ String (
             return;
         }
 
-        /* round up capacity to 16 byte chunks. */
-        cap = (cap + 0x0F) & ~0x0F;
+        /* special handling for memory manager. */
+        /*if (cap <= 31) {
+            cap = 31;
+        } else if (cap <= 63) {
+            cap = 63;
+        } else*/
+        {
+            /* round up capacity to 16 byte chunks. */
+            cap = (cap + 0x0F) & ~0x0F;
+        }
 
         new_storage = new char[cap];
         strcpy(new_storage, storage_, size_);

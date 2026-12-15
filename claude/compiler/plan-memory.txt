@@ -2,7 +2,8 @@ MEMORY MANAGER — between new/delete and C's malloc/free
 ======================================================
 
 status:  DESIGN negotiated 2026-12-15; the PLUMBING landed the same day (below) — new / delete
-         call slids:memory, main calls init / exit; memory.sl still forwards to malloc / free.
+         call slids:memory, main calls init / exit; memory.sl still forwards to malloc / free
+         (with size counters). Sizes chosen from guthrie measurements (SIZES).
          Sections 1-7 are DECIDED by the user; section 8 (threads) is THEORY — open
          questions plus a proposal, nothing ruled.
 layout:  a class-array new puts an 8-byte COUNT word in front of the elements and hands out
@@ -36,12 +37,52 @@ MEMORY MANAGER STATE vs SLIDS GLOBALS (why g_mm is a POINTER)
   - possible compiler change (not ruled): a compound global with a constant / zero init and
     no ctor / dtor could be static data with no gate.
 
-TUNABLES (all tbd)
-  SMALL  the small-block slot size. 64 is the working number.
-  BIG    blocks larger than BIG all live in the last bucket (the big bucket).
-  HUGE   requests larger than HUGE bypass the manager: straight malloc / free.
-  the number of buckets and their minimum sizes.
-  BIG < HUGE.
+SIZES (working numbers, 2026-12-15, from the guthrie measurements below)
+  SMALL   three slot sizes: 32, 64, 128 bytes -> usable 31, 63, 127. Requests <= 127.
+  MIDDLE  normal blocks in buckets starting at 128 and DOUBLING to 1M: 128, 256, 512, 1K,
+          ... 512K, 1M (14 buckets). The 1M bucket is the BIG bucket (every block >= 1M,
+          searched first fit).
+  HUGE    ~16M: requests larger than HUGE bypass the manager (straight malloc / free). An
+          arena is 32 + HUGE + 32, so one arena holds several 1M blocks.
+  - power-of-two middle buckets: sizes round to 32, so a request almost never matches a
+    bucket minimum and every allocation SPLITS; a freed block below the next bucket's minimum
+    is reached only by the last-resort search or a merge. Accepted: the middle sees ~5% of
+    requests.
+  - the minimum middle block is 128: a split remainder under 128 is not split off (anything
+    that small belongs in a small bank).
+  - a 16M arena is ADDRESS SPACE, not RAM: Linux maps it, pages commit on first touch, and
+    a fresh arena touches two pages (its outer boundaries). Bigger arenas mean fewer edges
+    that stop a merge. And 1M-16M requests carved from arenas skip glibc's mmap / munmap
+    pair (its large-block threshold is 128K).
+  - cost: a request near HUGE nearly uses up an arena (15M leaves 1M) — permanent
+    footprint, since arenas are never freed.
+  - keep HUGE == the arena's data size. delete tells huge from arena blocks BY SIZE; an arena
+    block carries up to ~160 bytes of slack (32-rounding + an unsplit remainder < 128), so a
+    direct-malloc threshold BELOW the arena size makes sizes near it ambiguous. Decoupling
+    them needs another way to mark a direct-malloc block.
+
+GUTHRIE MEASUREMENTS (100 trials, counters in memory.sl, 2026-12-15)
+  request size   count       share
+  <= 31          9,318,325   71.9%
+  32-63          1,541,335   11.9%
+  64-128         1,459,225   11.3%
+  129-256          414,916    3.2%
+  257-1K           227,922    1.8%
+  1K-4K              2,873
+  4K-16K / >16K      1 / 1
+  total         12,964,598   non-null frees 12,957,414
+  - small blocks (<= 127) cover ~95% of requests.
+  - FREE OF nullptr was ~9.7M calls a run (delete of a null pointer — e.g. an empty String's
+    storage_) — 42% of all frees. free now returns on null before counting (and must before
+    any lock).
+  - EXACT POWERS OF TWO were common: ~1.1M requests of exactly 32 and ~0.5M of exactly 64,
+    each one byte over a slot's usable size. 32s came from String::reserve rounding to 16
+    (and its 32 / 24-byte number buffers): String capacity now goes to 31 or 63 when it can
+    (3% fewer allocations overall — less regrowth). The 64s are NOT String's (the 64-128
+    range did not move); likely Vector (sizeof(T) * n, unrounded) — unconfirmed. A 127 slot
+    takes them; an exact 128 would miss again.
+  - 7,184 blocks still live at exit (after every global dtor): leaks or deliberately kept.
+    Unexplained.
 
 1. API (library, not language)
 
@@ -82,8 +123,8 @@ TUNABLES (all tbd)
 
 3. BUCKETS
 
-  - a number (tbd) of buckets. Each is a list of free blocks of at least N bytes (tbd); the
-    last bucket holds every block larger than BIG.
+  - buckets of free blocks of at least N bytes: 128 doubling to 1M (SIZES above); the 1M
+    bucket is the big bucket.
   - lists are CIRCULAR AND INCLUDE THE BUCKET: the bucket is a node in its own list. So a
     free block's pointers are never null (a lone one points at its bucket both ways), an
     empty bucket points at itself, and unlink / insert are O(1) without knowing the bucket.
@@ -91,11 +132,11 @@ TUNABLES (all tbd)
 
   ALLOCATE (n bytes)
     1. n > HUGE: malloc (section 6).
-    2. n <= BIG: take the FIRST block of the smallest non-empty bucket whose minimum covers n.
+    2. n < 1M: take the FIRST block of the smallest non-empty bucket whose minimum covers n.
        No search. SPEED WINS: allocation holds a lock; we do not walk a possibly huge list
        for a better fit.
     3. no larger bucket has a block: LAST RESORT, search the request's own bucket, first fit.
-       A request larger than BIG always lands here: it searches the big bucket, first fit.
+       A request of 1M or more always lands here: it searches the big bucket, first fit.
     4. nothing: malloc a new ARENA (section 4) and split it.
     SPLIT: e.g. new int8[132] from a 512 block = 160 user + 32 inter-block + 320 new free
     block, which goes to its bucket (say 256+). NO SPLIT if the new free block would be
@@ -122,18 +163,29 @@ TUNABLES (all tbd)
 
 5. SMALL BLOCKS
 
-  - most allocations are small (think building a String). Small blocks are SMALL (64?) byte
-    slots in a BANK allocated all at once. Banks are MALLOC'D DIRECTLY — the small manager
-    never calls the normal one.
+  - most allocations are small (think building a String). Small blocks are 32, 64 or 128 byte
+    slots in a BANK allocated all at once; one bank holds one slot size. Banks are MALLOC'D
+    DIRECTLY — the small manager never calls the normal one.
   - THE INTER-BLOCK IS ONE BYTE, stolen from user data: the byte just before a block's data
     (data[-1]), i.e. the last byte of the previous slot. In a normal block that byte is the
     MSB of size(B), which is always 0 — so the size word is effectively 56 bits, not 64.
-    A small block's marker byte is NON-ZERO and holds its 0-based INDEX IN THE BANK.
-    So data[-1] == 0 -> normal/huge block, k != 0 -> small block k, bank at data - k*64.
-  - the first slot (index 0) is a full header, not user data. So a bank holds at most 255
-    small blocks (256 * 64 = 16 KB).
-  - THE LARGEST SMALL BLOCK IS 63 BYTES (55 with a count word).
-  - the bank header holds a BITMAP of free blocks (255 bits; find-first-set to allocate).
+    A small block's marker byte k is NON-ZERO.
+  - THE MARKER COUNTS 32-BYTE STEPS from the first block: k = 1 + (offset from the first
+    block's data) / 32, whatever the slot size. 32-byte slots are 1, 2, 3, ...; 64-byte
+    slots 1, 3, 5, ...; 128-byte slots 1, 5, 9, .... ONE rule finds the bank for all three:
+    first block = data - 32*(k-1); header = first block - header size. The byte never
+    encodes the slot size.
+  - k fits a byte (1..255), so EVERY bank's data region is 255 * 32 = 8,160 bytes: 255
+    32-byte slots, 127 64-byte slots, or 63 128-byte slots.
+  - THE LARGEST SMALL BLOCKS ARE 31, 63, 127 BYTES (8 less with a count word).
+  - THE HEADER: any size that is a multiple of 16 (the first block stays 16-aligned for the
+    count rule). Its LAST BYTE is the first block's marker and must read 1. It records the
+    slot size (byte_size needs it; the marker doesn't carry it).
+  - ONE BITMAP for all slot sizes: 255 bits, one per 32-byte step. A new bank sets only the
+    bits where slots START, so find-first-set can only return a real slot: bit b -> data at
+    first + 32*b, marker b + 1. delete sets bit k - 1. Neither needs the slot size.
+  - inside a 64 / 128-byte slot, the bytes at the 32-byte steps are ordinary user data:
+    delete only reads data[-1] at a real slot start.
   - banks live on two lists: NOT-FULL and FULL. A bank that becomes full moves to the full
     list; a full bank that gets a free block moves back. Allocation takes the first
     not-full bank (or mallocs a new one). Delete finds the bank from the block's address.
@@ -152,7 +204,7 @@ TUNABLES (all tbd)
 
 7. LOCKS (shared heap)
 
-  - three independent managers: small, normal, huge. Each has its own lock (huge's is
+  - three independent managers: small, normal (the middle), huge. Each has its own lock (huge's is
     malloc's own — malloc/free are already thread-safe). Three threads can allocate at once.
   - delete determines which manager owns the block (count test, marker byte, size) WITHOUT a
     lock — none of these can change under it while the block is allocated — then takes that
@@ -186,7 +238,8 @@ TUNABLES (all tbd)
       operations stay lock-free.
     - lock B's heap for the free: brings back the contention.
     FINDING THE OWNER from a pointer:
-    - small: the bank header's spare bytes hold the owner heap (bank at data - k*64).
+    - small: the bank header's spare bytes hold the owner heap (header at data - 32*(k-1)
+      - header size).
     - huge: no owner; free works from any thread.
     - normal: no O(1) path to an arena header today. Either align arenas to a power of two
       (posix_memalign / mmap; arena = p & ~(ARENA-1)), or store the owner in an IN-USE
