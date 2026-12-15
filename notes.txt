@@ -9,19 +9,8 @@ remove landed items from todo.txt. update stale entries.
 well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
-seed_choice=3493 and seed_choice=4625
-
-❯ ending session now. summarize this discussion so we can resume here next session. -
-  reopen namespace header templates to add aliases.
-  add template function type filtering to template classes.
-  fix lost methods.
-  more. go.
-  guthrie.sl:
-    MapNode<Key=Rankings, Value=Bloc>(
-        alias rankings_ = key_,
-        alias bloc_ = value_
-    ) {
-    }
+seed_choice=3493 star
+and seed_choice=4625 instant runoff
 
 one of claude's current favorite fuck-ups is to use default move
 @Class_$move/copy/swap instead of calling the class's operator.

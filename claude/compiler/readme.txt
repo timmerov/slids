@@ -2119,7 +2119,13 @@ each flavor is compiled ONCE per project, by the template's own source TU)
   'Rankings^' ('slids:Vector<int>^') (underlying via peelAliases: aliases
   peeled at any depth, const kept); an unlabeled type spells as before.
   Bare template-param labels were unreadable alone. resolve.cpp's messages
-  still spell as written.
+  still spell as written — except a qualified lookup's QUALIFIER: "'Q' has no
+  member 'm'", "'s' is not a namespace member of 'Q'" and "'t' is not a type in
+  'Q'" spell Q as the frame it RESOLVED to (resolvedQualText: frameQualText walks
+  the owning namespace/class/enum entries out through owner_ns_frame, stopping at
+  file scope or a function body; written text only when no entry owns the frame,
+  e.g. `::`). Under `alias slids;`, `stdc:bar()` reports 'slids:stdc'. The member
+  name stays as written.
 
   INSTANCE-QUALIFIED SPELLINGS (canon class.sl, the iq block). An
   instance's members are nameable from outside: `Kit<int>:Sub` (nested

@@ -1418,6 +1418,40 @@ std::string qualPrefixText(std::vector<std::string> const& segments, bool global
     return s;
 }
 
+// The RESOLVED spelling of a namespace/class/enum frame ("slids:stdc"), walking each
+// owner's owner_ns_frame outward; a frame declared in a function body stops there.
+// A diagnostic names what the qualifier reached, not what was written (an `alias Ns;`
+// import can make `stdc` mean `slids:stdc`). Empty if no entry owns the frame.
+std::string frameQualText(parse::Tree const& tree, int frame) {
+    std::string s;
+    for (std::size_t depth = 0; frame >= 0 && depth < tree.entries.size(); ++depth) {
+        int owner = -1;
+        for (std::size_t id = 0; id < tree.entries.size(); ++id) {
+            parse::Entry const& e = tree.entries[id];
+            if ((e.kind == parse::EntryKind::kNamespace
+                 || e.kind == parse::EntryKind::kClass)
+                && e.ns_frame_id == frame) {
+                owner = static_cast<int>(id);
+                break;
+            }
+        }
+        if (owner < 0) break;
+        parse::Entry const& e = tree.entries[owner];
+        s = s.empty() ? e.name : e.name + ":" + s;
+        frame = e.owner_ns_frame;
+    }
+    return s;
+}
+
+// The qualifier's text for a diagnostic: the resolved frame's spelling, else the
+// written segments (e.g. "::" for a bare global qualifier).
+std::string resolvedQualText(parse::Tree const& tree, int frame,
+                             std::vector<std::string> const& segments, bool global,
+                             std::size_t count) {
+    std::string s = frameQualText(tree, frame);
+    return s.empty() ? qualPrefixText(segments, global, count) : s;
+}
+
 // The namespace/class frame a segment entry names, or -1 if the entry is not a
 // frame root. A namespace and a class both expose their member set via
 // ns_frame_id; a type-alias to a class (or namespace/enum) sees through to that
@@ -1573,7 +1607,7 @@ int resolveNamespaceSegments(parse::Tree& tree,
                                             file_id, toks[i], diag)) {
                     diagnostic::report(diag, {file_id, toks[i],
                         "'" + segments[i] + "' is not a namespace member of '"
-                        + qualPrefixText(segments, global, i) + "'.", {}});
+                        + resolvedQualText(tree, cur, segments, global, i) + "'.", {}});
                 }
             }
             return -1;
@@ -1602,8 +1636,8 @@ int resolveQualifiedRef(parse::Tree& tree, parse::Node& node,
                                node.name_tok, diag)) {
         return -1;
     }
-    std::string prefix = qualPrefixText(node.qualifier, node.global_qualified,
-                                        node.qualifier.size());
+    std::string prefix = resolvedQualText(tree, frame, node.qualifier,
+                                        node.global_qualified, node.qualifier.size());
     diagnostic::report(diag, {node.file_id, node.name_tok,
         "'" + prefix + "' has no member '" + node.name + "'.", {}});
     return -1;
@@ -1692,7 +1726,7 @@ std::string resolveQualifiedType(parse::Tree& tree, std::string const& base,
                                     toks.back(), diag)) {
             diagnostic::report(diag, {file_id, toks.back(),
                 "'" + segs.back() + "' is not a type in '"
-                + qualPrefixText(segs, global, segs.size() - 1) + "'.", {}});
+                + resolvedQualText(tree, frame, segs, global, segs.size() - 1) + "'.", {}});
         }
         reported = true;
         return "";
