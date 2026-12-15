@@ -9,6 +9,13 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
+  * a private import can leak a method: declaredMemberOverloads (classify.cpp) has no
+    visibility gate, unlike plain lookup, type names, and call overloads. a header
+    imported privately by a template source that re-opens a public class to add a method
+    makes that method callable by everyone. check whether the foreign-methods-on-a-plain-
+    header-class landing (2026-12-01) reaches it. fix: filter by declVisibleAt with the
+    access file at its six call sites.
+
   * a pointer conversion that changes kind drops const silently: (const int32)[] it;
     void^ v = it; and int32^ r = it; both compile. so does void^ v = const_array; (it
     decays through an iterator) while int32[] q = const_array; is rejected.
@@ -121,6 +128,21 @@ BUGS
     the const argument can't go to the mutable parameter, so one overload should win.
 
 UNBLOCKED FEATURES
+
+  * sticky public has no test. reordering a TU's imports changes def_id numbering, so the
+    cross-TU-coupled test/import files stop agreeing (Vegetable.4 plus three undefined
+    references when consumer.sl's `import string;` moved below `import library;`).
+    pinning it needs a module pair whose imports are not order-coupled to another TU.
+
+  * a declaration a TU can't see still emits an unused `declare` in its IR (tmpl_test.ll
+    declares @_Z4picku4int8, calls @_Z4picku3int). harmless; skip emitting it.
+
+  * revisit the decision to stop a qualified lookup at the first scope its qualifier
+    names. under `alias slids;`, `stdc:bar()` reaches slids:stdc, which has no bar, and
+    errors; the file-scope `stdc { void bar() }` is never tried (test/misc/bug.sl).
+    option: when the found scope lacks the member, continue to the next same-named
+    candidate. decide what two candidates that both have the member mean: ambiguous,
+    or first wins. related: FIELD ALIAS REOPENS lookup precedence.
 
   * revisit the decision about qualifiers on names. `:` is both the qualifier and the
     case-label terminator; stacked switch labels are told apart by whitespace today (a
