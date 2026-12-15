@@ -230,6 +230,12 @@ std::set<std::string> g_vtable_syms;
 // unconditional copy would make every importer depend on whatever it calls.
 std::map<std::string, std::string> g_on_demand;
 
+// THE MEMORY MANAGER's symbols (ast::Tree::alloc_symbol / free_symbol): every new /
+// delete — and a runtime-sized global's construct / destruct — calls these, never
+// malloc / free.
+std::string g_alloc_sym;
+std::string g_free_sym;
+
 // True if `text` names `@sym` as a whole symbol (not a prefix of a longer one).
 bool referencesSymbol(std::string const& text, std::string const& sym) {
     std::string needle = "@" + sym;
@@ -1851,7 +1857,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                             std::string tot = newTmp("ntot");
                             out << "  " << tot << " = add i64 8, " << db << "\n";
                             std::string mptr = newTmp("newarr");
-                            out << "  " << mptr << " = call ptr @malloc(i64 " << tot
+                            out << "  " << mptr << " = call ptr @" << g_alloc_sym << "(i64 " << tot
                                 << ")\n";
                             out << "  store i64 " << n << ", ptr " << mptr << "\n";
                             p = newTmp("newdata");
@@ -1859,7 +1865,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                                 << ", i64 8\n";
                         } else {
                             p = newTmp("new");
-                            out << "  " << p << " = call ptr @malloc(i64 " << db
+                            out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << db
                                 << ")\n";
                         }
                         if (whole_init) {
@@ -1925,7 +1931,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                         out << "  " << mul << " = mul i64 " << n << ", "
                             << elem_size << "\n";
                         p = newTmp("new");
-                        out << "  " << p << " = call ptr @malloc(i64 " << mul
+                        out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << mul
                             << ")\n";
                         if (whole_init) {
                             // A POD array with a size-matched initializer: the bridge
@@ -1940,7 +1946,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                     }
                 } else {
                     p = newTmp("new");
-                    out << "  " << p << " = call ptr @malloc(i64 " << elem_size
+                    out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << elem_size
                         << ")\n";
                 }
             }
@@ -3133,7 +3139,7 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 emitDestructHooks(elem, pointee, out);
                 out << "  br label %" << cnd << "\n";
                 out << le << ":\n";
-                out << "  call void @free(ptr " << hdr << ")\n";
+                out << "  call void @" << g_free_sym << "(ptr " << hdr << ")\n";
                 out << "  br label %" << dend << "\n";
                 out << dend << ":\n";
             } else {
@@ -3163,7 +3169,7 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                     out << "  br label %" << de << "\n";
                     out << de << ":\n";
                 }
-                out << "  call void @free(ptr " << p << ")\n";
+                out << "  call void @" << g_free_sym << "(ptr " << p << ")\n";
             }
             // Null the operand back — only an lvalue has storage to null (an rvalue
             // pointer was a temporary).
@@ -3985,7 +3991,7 @@ void emitGlobalConstruct(ast::GlobalVar const& gv, strings::Pool& pool,
     if (widen::sizeIsDynamic(gv.type)) {
         std::string sz = emitSizeValue(gv.type, /*round16=*/false, out);
         std::string p = newTmp("gnew");
-        out << "  " << p << " = call ptr @malloc(i64 " << sz << ")\n";
+        out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << sz << ")\n";
         out << "  store ptr " << p << ", ptr " << addr << "\n";
         addr = p;
     }
@@ -4009,7 +4015,7 @@ void emitGlobalDestruct(ast::GlobalVar const& gv, std::ostream& out) {
         std::string p = newTmp("gobj");
         out << "  " << p << " = load ptr, ptr @" << gv.symbol << "\n";
         emitDestructHooks(p, gv.type, out);
-        out << "  call void @free(ptr " << p << ")\n";
+        out << "  call void @" << g_free_sym << "(ptr " << p << ")\n";
         out << "  store ptr null, ptr @" << gv.symbol << "\n";
         return;
     }
@@ -4029,6 +4035,12 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     // the forward reference.)
     g_vtable_syms.clear();
     g_on_demand.clear();
+    g_alloc_sym = tree.alloc_symbol;
+    g_free_sym = tree.free_symbol;
+    // Every function symbol the top-level loop declares or defines: the prologue
+    // declares the memory manager's symbols only when this TU does neither (memory.sl
+    // DEFINES them; an importer of slids.memory that calls them DECLARES them).
+    std::set<std::string> module_fns;
     for (ast::Vtable const& vt : tree.vtables) {
         g_vtable_syms.insert(vt.class_symbol);
         body << "@" << vt.class_symbol
@@ -4187,6 +4199,9 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
         if (n->kind != ast::Kind::kProgram) continue;
         for (auto const& fn : n->children) {
             if (diagnostic::hasErrors(diag)) break;   // stop at the first error
+            if (fn->kind == ast::Kind::kFunctionDef
+                || (fn->external_decl && !fn->is_foreign))
+                module_fns.insert(emitSymbol(*fn));
             if (fn->external_decl && !fn->is_foreign) {
                 // NOT written in this TU — either a header's DECLARATION (defined in
                 // another TU), or a SYNTHESIZED member of a class whose symbols another
@@ -4227,9 +4242,7 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
         std::vector<ast::Node const*> foreign;
         for (auto const& n : tree.nodes)
             if (n->kind == ast::Kind::kProgram) collectForeignDecls(*n, foreign);
-        // The prologue always declares malloc / free (new / delete call them); a foreign
-        // import of either must not declare it a second time.
-        std::set<std::string> seen = {"malloc", "free"};
+        std::set<std::string> seen;
         for (ast::Node const* fn : foreign)
             if (seen.insert(emitSymbol(*fn)).second) emitDeclare(*fn, body);
     }
@@ -4418,8 +4431,8 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     out << "target triple = \"x86_64-pc-linux-gnu\"\n\n";
     strings::emit(pool, out);
     if (!pool.texts.empty()) out << "\n";
-    out << "declare ptr @malloc(i64)\n";
-    out << "declare void @free(ptr)\n";
+    if (!module_fns.count(g_alloc_sym)) out << "declare ptr @" << g_alloc_sym << "(i64)\n";
+    if (!module_fns.count(g_free_sym)) out << "declare void @" << g_free_sym << "(ptr)\n";
     // Save/restore the stack pointer around a call that materializes an rvalue
     // arg in a temp alloca, so a such a call in a loop reuses the slot instead of
     // leaking a fresh alloca each iteration.

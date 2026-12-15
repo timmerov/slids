@@ -3618,7 +3618,9 @@ STAGE FILES (.h / .cpp pairs)
   the `.slh`), so at the grammar level `import` always leads a foreign block. Codegen emits each
   foreign `declare` ONCE, DEDUPED by symbol from a whole-tree walk (collectForeignDecls) — a fn
   imported in several scopes declares once; a foreign entry is never an orphan (defined by the
-  linked library). Canon test/import/math.sl (namespace + class + block + aliases; links -lm).
+  linked library). The dedup set starts with malloc and free: the module prologue always
+  declares them (new / delete call them), so a foreign import of either emits nothing (was:
+  llc "invalid redefinition of function 'malloc'", lib/src/memory.sl, 2026-12-15). Canon test/import/math.sl (namespace + class + block + aliases; links -lm).
 
   FUNCTION ALIASES (LANDED) — `alias sin = sinf;` where the target is a FUNCTION (not a type).
   ADDITIVE OVERLOAD MERGE: the target's overloads are DUPLICATED under the alias name as
@@ -3867,7 +3869,10 @@ PRODUCT FILES (.h / .cpp pairs)
             form, a namespace visible via any opening), shared by resolve's name
             lookups and classify's overload gathering (its FIELD sibling,
             classify's fieldVisibleAt, keys on the same use-site file). Function entries carry param_types alongside their
-            return type, plus num_required (optional-param boundary) and a
+            return type, plus num_required (optional-param boundary — set by
+            resolve at REGISTRATION for file-scope and namespace-member functions
+            alike, because resolve's call arity check runs before classify's
+            signature pre-pass finalizes it) and a
             def_tok/def_file_id pair (the first DEFINITION's position,
             distinct from tok = the first DECLARATION) so "first defined
             here" and "first declared here" notes caret the right

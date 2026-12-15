@@ -6,6 +6,22 @@ status:  DESIGN, negotiated 2026-12-15. Nothing implemented. Sections 1-7 are DE
 today:   codegen emits @malloc / @free directly (new / delete / new T[n]); a class-array new
          puts an 8-byte COUNT word in front of the elements and hands out start + 8.
 where:   this file keeps the DECISIONS and their RATIONALE until the code lands.
+library: lib/src/memory.sl + lib/hdr/slids/memory.slh (slids:memory:alloc / free over C's
+         malloc / free), in LIB_SRCS since 2026-12-15.
+
+SWITCHING new / delete TO slids:memory:alloc / free (codegen; not done)
+  - eight sites call @malloc / @free today: the four new forms, the two delete forms, and a
+    runtime-sized global's construct / destruct.
+  - the prologue then declares alloc / free instead of malloc / free — but NOT in the TU that
+    defines them (memory.sl): a declare + define in one module is llc's "invalid
+    redefinition". Declare on demand, or skip when the TU defines the symbol.
+  - REMOVE the foreign-declare dedup seed {malloc, free} in the same change (plan.txt
+    FOREIGN malloc / free DECLARED TWICE), else memory.sl's stdc import emits nothing.
+  - the symbol comes from the ordinary mangling (_ZN5slids6memory5allocEu6intptr today),
+    never a hard-coded string.
+  - memory.sl must not new / delete (or use String, Vector, ...): alloc would recurse. Its
+    state can't be a slids global whose construction allocates (first touch).
+  - every binary in the tree links libslids.o; one without it no longer links.
 
 TUNABLES (all tbd)
   SMALL  the small-block slot size. 64 is the working number.

@@ -276,6 +276,11 @@ struct Tree {
     // Lazy global groups (ctor/dtor). codegen emits a sentinel + touch thunk per
     // group and the shared runtime dtor registry sized to global_groups.size().
     std::vector<GlobalGroup> global_groups;
+    // THE MEMORY MANAGER's symbols — every new / delete calls these, never malloc /
+    // free. Minted by desugar through the one Itanium encoder (slids:memory:alloc(intptr),
+    // slids:memory:free(void^)); a TU need not import slids.memory to call them.
+    std::string alloc_symbol;
+    std::string free_symbol;
 };
 
 }  // namespace ast

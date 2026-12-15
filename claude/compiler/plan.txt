@@ -5015,6 +5015,31 @@ user: "i would like the error message to be: 'slids:stdc' has no member 'bar'.")
   Coverage: bug.sl. Existing markers (namespace_cls.sl, misc/namespace.sl, inheritance.sl)
   already name the full path or a function-local scope; text unchanged.
 
+NAMESPACE FUNCTION ARITY (2026-12-15, from lib/src/memory.sl: `stdc:free();` against
+`free(void^ ptr)` asserted in codegen emitCall, "arity should have been verified by classify")
+  - THE GAP. Namespace (and class) member functions registered with num_required 0 —
+    classify's signature pre-pass finalizes it, but resolve's call arity check runs first. A
+    non-overloaded namespace callee (qualified, bare inside the namespace, or bare through
+    `alias Ns;`) passed with too few arguments; classify does not re-check a single-candidate
+    plain call, so codegen got fewer args than params. Too many read "expects 0 to 1".
+    Methods were never affected: classify's method path checks arity itself.
+  - THE FIX (resolve, member registration). Count the leading params without a default at
+    registration, exactly as file-scope registration does. Classify still reconciles the
+    final count (DEFAULTS ACROSS SPELLINGS); a decl+def pair keeps its first spelling's.
+  Coverage: test/misc/namespace.sl — Space:sized() in main's negatives; needs_one (bare in
+  the namespace), one_or_two ("expects 1 to 2"), just_one (too many), aliased_one (through
+  `alias Global;`).
+
+FOREIGN malloc / free DECLARED TWICE (2026-12-15, from lib/src/memory.sl's
+`stdc import { malloc; free }`: llc "invalid redefinition of function 'malloc'")
+  - THE GAP. The module prologue always declares @malloc / @free (new / delete call them);
+    the foreign-declare dedup started empty, so a C import of either declared it again.
+  - THE FIX (codegen). The dedup set starts with malloc and free.
+  - COUPLED TO plan-memory.txt: when new / delete call slids:memory:alloc / free instead,
+    the prologue stops declaring malloc / free and this seed must go in the same change
+    (else memory.sl's import emits nothing and @malloc is undeclared).
+  Coverage: lib/src/memory.sl (now in LIB_SRCS) builds; one `declare ptr @malloc` in its IR.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

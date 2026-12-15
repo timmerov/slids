@@ -438,6 +438,27 @@ std::string mangleTmplArg(widen::TypeRef ref) {
     return mangleType(ref);
 }
 
+// The Itanium encoding after `_Z`: <nested-name> (or the bare <unqualified-name> at file
+// scope) then the <bare-function-type>. `uq` is already encoded (unqualifiedName, plus any
+// template-argument `I..E`). Shared by symbolFor and the runtime symbols below.
+std::string itaniumEncoding(std::vector<std::string> const& segs, std::string const& uq,
+                            std::vector<widen::TypeRef> const& params) {
+    std::string out;
+    if (segs.empty()) {
+        out += uq;
+    } else {
+        out += "N";
+        for (std::string const& s : segs) out += std::to_string(s.size()) + s;
+        out += uq + "E";
+    }
+    if (params.empty()) {
+        out += "v";
+    } else {
+        for (widen::TypeRef pt : params) out += mangleType(pt);
+    }
+    return out;
+}
+
 // THE ONE MANGLER — every function and method symbol is minted here, from the ENTRY
 // alone (the four method call sites derived their `defCls` identically from
 // classEntryForFrame(owner_ns_frame), so the entry already carries the defining class).
@@ -505,19 +526,19 @@ std::string symbolFor(parse::Entry const& e, parse::Tree const& tree, int entry_
         for (widen::TypeRef t : e.tmpl_args) uq += mangleTmplArg(t);
         uq += "E";
     }
-    if (segs.empty()) {
-        out += uq;
-    } else {
-        out += "N";
-        for (std::string const& s : segs) out += std::to_string(s.size()) + s;
-        out += uq + "E";
-    }
-    if (e.param_types.empty()) {
-        out += "v";
-    } else {
-        for (widen::TypeRef pt : e.param_types) out += mangleType(pt);
-    }
-    return out;
+    return out + itaniumEncoding(segs, uq, e.param_types);
+}
+
+// The memory manager's symbols, minted from the same encoder as any namespace function
+// — no entry needed, since most TUs never import slids.memory. Must match the
+// declarations in lib/hdr/slids/memory.slh.
+std::string memoryAllocSymbol() {
+    return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("alloc"),
+                                  {widen::intern("intptr")});
+}
+std::string memoryFreeSymbol() {
+    return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("free"),
+                                  {widen::internPointer(widen::intern("void"))});
 }
 
 std::string functionSymbol(parse::Node const& p, parse::Tree const& tree) {
@@ -3779,6 +3800,8 @@ void run(parse::Tree const& in, ast::Tree& out, diagnostic::Sink& diag) {
     // counter is never restarted per loop, so two lowered short-fors can't collide.
     int next_id = static_cast<int>(in.entries.size());
     g_in = &in;   // the symbol table, for the ast passes that mint calls from entry ids
+    out.alloc_symbol = memoryAllocSymbol();
+    out.free_symbol = memoryFreeSymbol();
     // Compute the vtable slot map + per-class vtable globals BEFORE lowering, so
     // lowerMethodCall can stamp each virtual call's slot (via g_entry_slot).
     buildVtables(in, out);
