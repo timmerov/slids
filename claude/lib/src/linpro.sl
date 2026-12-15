@@ -283,6 +283,17 @@ LP(
             x.denom_ = denom_;
             return x;
         }
+        int floor() {
+            k = self - fractional_part();
+            return k.numer_;
+        }
+        int ceil() {
+            if (denom_ == 1) {
+                return numer_;
+            }
+            k = self + 1;
+            return k.floor();
+        }
         void reduce(int64 n, int64 d) {
             /* arbitrarily chosen maximum to try to prevent overflow. */
             const int64 kMax = (int64=1) << 24;
@@ -963,17 +974,17 @@ LP(
     }
 
     /* adjust the bounds for the variable. */
-    void adjust_var_bounds(
+    bool adjust_var_bounds(
         int var_idx,
         int new_lo,
         int new_cap
     ) {
         var = ^vars_[var_idx];
-        adjust_var_bounds(var, new_lo, new_cap);
+        return adjust_var_bounds(var, new_lo, new_cap);
     }
 
     /* adjust the bounds for the variable. */
-    void adjust_var_bounds(
+    bool adjust_var_bounds(
         mutable VarInfo^ var,
         int new_lo,
         int new_cap
@@ -987,15 +998,17 @@ LP(
         }
         /* the variable is infeasible. */
         if (var^.lo_ < 0 && var^.cap_ < 0) {
-            return;
+            return false;
         }
         /* check if setting to infeasible. */
         if (new_lo < 0 && new_cap < 0) {
             var^.lo_ = -1;
             var^.cap_ = -1;
-            return;
+            state_ = kInfeasible;
+            return true;
         }
         /* set the new lo. */
+        changed = false;
         if (new_lo > 0) {
             /*
             internally X is 0..cap.
@@ -1005,15 +1018,17 @@ LP(
             and the cap goes down.
             */
             var^.lo_ += new_lo;
-            if (var^.cap_ > 0) {
+            if (var^.cap_ >= 0) {
                 /* check infeasible. */
                 if (var^.cap_ < new_lo) {
                     var^.lo_ = -1;
                     var^.cap_ = -1;
-                    return;
+                    state_ = kInfeasible;
+                    return true;
                 }
                 var^.cap_ -= new_lo;
             }
+            changed = true;
         }
         /* set the new cap. */
         if (new_cap >= 0) {
@@ -1021,8 +1036,10 @@ LP(
             old_cap = var^.cap_;
             if (old_cap < 0 || old_cap > new_cap) {
                 var^.cap_ = new_cap;
+                changed = true;
             }
         }
+        return changed;
     }
 
     /* return the cost variable. */
@@ -1068,6 +1085,9 @@ LP(
 
         /* remove rows that do not contribute to a solution. */
         simplify();
+        if (state_ != kUnsolved) {
+            return;
+        }
 
         /*
         pick the most negative row.
@@ -1086,7 +1106,7 @@ LP(
             /* find a pivot row with a negative constant. */
             //pivot_row_idx = find_most_negative_row();
             pivot_row_idx = find_blands_row();
-            //if (verbose_) { dump(#pivot_row_idx); }
+            if (verbose_) { dump(#pivot_row_idx); }
             if (pivot_row_idx < 0) {
                 //println("no rows have a negative constant.");
                 /* success */
@@ -1101,6 +1121,7 @@ LP(
             - minimizes Z/K ratio.
             */
             pivot_col_idx = find_positive_pivot_column(pivot_row_idx);
+            if (verbose_) { dump(#pivot_col_idx); }
             if (pivot_col_idx < 0) {
                 //println("no positive coefficients found.");
                 /* failure. */
@@ -1992,137 +2013,8 @@ LP(
     }
 
     void simplify() {
-        simplify_bounding_rows();
         simplify_equals_rows();
-        simplify_irrelevant_rows();
-        simplify_forced_integer_rows();
-    }
-
-    void simplify_bounding_rows() {
-        done = false;
-        while (done == false) {
-            done = true;
-            nrows int = rows_.size();
-            /* skip Z row. */
-            for (row_idx : (nrows-1)..>0 -1) {
-                row = ^rows_[row_idx];
-
-                /* skip Z and S rows. */
-                if (row^.owner_ <= 1) {
-                    continue;
-                }
-
-                /* skip user rows. */
-                var = ^vars_[row^.owner_];
-                if (var^.user_) {
-                    continue;
-                }
-
-                /* a bounding row has a single non-zero term. */
-                int col_idx = -1;
-                ncols int = row^.terms_.size();
-                for (i : 0..ncols) {
-                    term = ^row^.terms_[i];
-                    if (term^.coeff_.numer_ == 0) {
-                        continue;
-                    }
-                    if (col_idx >= 0) {
-                        col_idx = -1;
-                        break;
-                    }
-                    col_idx = i;
-                }
-                if (col_idx < 0) {
-                    continue;
-                }
-                term = ^row^.terms_[col_idx];
-                if (term^.var_idx_ <= 1) {
-                    continue;
-                }
-
-                var = ^vars_[term^.var_idx_];
-                konst = row^.constant_ / term^.coeff_;
-                k = (- konst).ivalue();
-
-                /*
-                we can have:
-                +k + cx >= 0  -->  x >= -k/c  --> ignore x >= 0
-                +k - cx >= 0  -->  x <= +k/c  --> new upper bound
-                -k + cx >= 0  -->  x >= +k/c  --> new lower bound
-                -k - cx >= 0  -->  x <= -k/c  --> infeasible
-                */
-
-                if (row^.is_equals_) {
-                    if (konst.numer_ > 0) {
-                        /* infeasible: x=-k. */
-                        //println("==tsc== infeasible: x=-k");
-                        adjust_var_bounds(var, -1, -1);
-                        state_ = kInfeasible;
-                        return;
-                    } else if (konst.denom_ != 1) {
-                        /* infeasible fractional value: x=kn/kd. */
-                        //println("==tsc== infeasible: x=kn/kd");
-                        adjust_var_bounds(var, -1, -1);
-                        state_ = kInfeasible;
-                        return;
-                    } else {
-                        /* new value for x=k. */
-                        //println("==tsc== new value.");
-                        adjust_var_bounds(var, k, 0);
-                        /* replace x with x'=x-k. remove x column. */
-                        //println(String + "==tsc== replace column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
-                        //    + " with " + k);
-                        rows_.remove(row_idx);
-                        add_value_to_column(col_idx, k);
-                        remove_column(col_idx);
-                        //print();
-                    }
-                } else if (row^.constant_.numer_ < 0) {
-                    if (term^.coeff_.numer_ < 0) {
-                        /* infeasible: -k-x>=0 --> x<=-k. */
-                        //println("==tsc== infeasible: x<=-k");
-                        adjust_var_bounds(var, -1, -1);
-                        state_ = kInfeasible;
-                        return;
-                    } else {
-                        /* new lower bound: -k+x>=0 --> x>=k. */
-                        //println("==tsc== new lower bound: x>=k");
-                        adjust_var_bounds(var, k, -1);
-                        /* replace x with x'=x-k. keep x column. */
-                        //println(String + "==tsc== adjust column " + col_idx + " " + vars_[row^.terms_[col_idx].var_idx_].name_
-                        //    + " by " + k);
-                        rows_.remove(row_idx);
-                        add_value_to_column(col_idx, k);
-                        //print();
-                    }
-                } else {
-                    if (term^.coeff_.numer_ < 0) {
-                        /* new upper bound: +k-x>=0 --> x<=k. */
-                        //println("==tsc== upper bound: x<=k");
-                        adjust_var_bounds(var, -1, k);
-                    } else {
-                        /* ignore: +k+x>=0 --> x>=-k. */
-                        //println("==tsc== ignore: x>=-k");
-                        //println(String + "==tsc== removed row " + row_idx + " " + vars_[row^.owner_].name_);
-                        rows_.remove(row_idx);
-                        //print();
-                    }
-                }
-
-                /*
-                rel_str = ">=";
-                if (row^.is_equals_) {
-                    rel_str = "==";
-                } else if (term^.coeff_.numer_ < 0) {
-                    rel_str = "<=";
-                }
-                println(String + "==tsc== simplify_bounding_rows: "
-                    + " " + konst.numer_ + "/" + konst.denom_
-                    + " + " + var^.name_
-                    + " " + rel_str + " 0");
-                */
-            }
-        }
+        simplify_bounds();
     }
 
     /* add the value to all terms in the column. */
@@ -2182,89 +2074,428 @@ LP(
         }
     }
 
-    void simplify_irrelevant_rows() {
-        /*
-        remove non-user rows where the constant and all term coefficients are positive.
-        */
-        nrows int = rows_.size();
-
-        /* count backwards. skip z row. */
-        for (i : (nrows-1)..>=1 -1) {
-
-            /* owner must not be a user variable. */
-            row = ^rows_[i];
-            owner = row^.owner_;
-            var = ^vars_[owner];
-            if (var^.user_) {
-                continue;
+    /*
+    simplify bounds until we can't.
+    */
+    void simplify_bounds() {
+        while() {
+            if (state_ == kInfeasible) {
+                break;
             }
-
-            /* constant must be positive. */
-            if (row^.constant_.numer_ < 0) {
-                continue;
+            changed = simplify_bounds_rows();
+            if (changed == false) {
+                break;
             }
-
-            /* all terms must be positive. */
-            for (term : row^.terms_) {
-                if (term^.coeff_.numer_ < 0) {
-                    continue row_loop;
-                }
-            }
-
-            /* remove it. */
-            rows_.remove(i);
-        } :row_loop;
-
-        /*
-        check for infeasibility: fractional constant integer coefficients.
-        such a row would mean there is no solution.
-        spot checks found no cases - disabled.
-        */
-        /*
-        for (row : rows_) {
-            frac = row^.constant_.fractional_part();
-            if (frac.numer_ == 0) {
-                continue;
-            }
-            for (term : row^.terms_) {
-                if (term^.coeff_.numer_ != 1) {
-                    continue row_loop;
-                }
-            }
-            println("==tsc== found infeasible row with fractional constant and integer coefficients.");
-        } :row_loop;
-        */
+        }
     }
 
-    void simplify_forced_integer_rows() {
-        /*
-        find a fractional row with all integer coefficients.
-        round up the constant to make it integer.
+    /*
+    simplify all rows.
+    */
+    bool simplify_bounds_rows() {
+        changed = false;
+        /* backwards because we may remove a row. */
+        nrows int = rows_.size();
+        for (ir : (nrows-1)..>0 -1) {
+            if (state_ == kInfeasible) {
+                break;
+            }
+            changed = simplify_bounds_row(ir) || changed;
+        }
 
-        the row must have at least one non-zer coefficient.
-        otherwise we're looking at a row x: 3/2
-        which is infeasible.
-        we can't re-write it to x: 2
+        if (changed) {
+            remove_tight_columns();
+        }
+
+        return changed;
+    }
+
+    void remove_tight_columns() {
+        ncols int = rows_[0].terms_.size();
+        for (col_idx : (ncols-1)..>=0 -1) {
+            term = ^rows_[0].terms_[col_idx];
+            var = ^vars_[term^.var_idx_];
+            if (var^.cap_ != 0) {
+                continue;
+            }
+            for (row : rows_) {
+                row^.terms_.remove(col_idx);
+            }
+        }
+    }
+
+    /*
+    simplify one row.
+    */
+    bool simplify_bounds_row(
+        int row_idx
+    ) {
+        changed = false;
+
+        /*
+        we have an equation row:
+        R: 10 - X + Y
+        which is:
+        R.lo <= 10 - X + Y
+        R.hi >= 10 - X + Y
+        solve for X:
+        X <= 10 - R.lo + Y
+        X >= 10 - R.hi + Y
+        make the less-thans as big as possible.
+        make the greater-thans as small as possible.
+        X <= 10 - R.lo + Y.hi = X.hi
+        X >= 10 - R.hi + Y.lo = X.lo
+        repeat for Y:
+        Y >= -10 + R.lo + X.lo = Y.lo
+        Y <= -10 + R.hi + X.hi = Y.hi
+
+        rewriting the original:
+        10 - R - X + Y
+        10 - R.lo - X.lo + Y.hi
+        10 - R.hi - X.hi + Y.lo
+        in order to get any new information -
+        at most one of the terms may be unkown.
+        if exactly one is unknown (Y.hi) then we can
+        solve the equation for the other bound (Y.lo).
+        if all of them are known,
+        we can solve the equation for the other bound
+        of every term.
+
+        use floor for hi and ceil for lo.
         */
-        for (row : rows_) {
-            if (row^.constant_.denom_ == 1) {
+
+        row = ^rows_[row_idx];
+        ncols int = rows_[0].terms_.size();
+
+        /*
+        klo sums positive terms lo and negative terms hi.
+        khi sums positive terms hi and negative terms lo.
+        */
+        klo = row^.constant_;
+        khi = row^.constant_;
+
+        /* count infinites. */
+        ninf_lo = 0;
+        ninf_hi = 0;
+        which_lo = -1;
+        which_hi = -1;
+
+        /*
+        row variable moves to the rhs.
+        gets a coefficient of -1 so flip lo/hi.
+        klo += -1 * R.hi
+        khi += -1 * R.lo <-- unchanged
+        */
+        row_owner = row^.owner_;
+        row_var = ^vars_[row_owner];
+        hi = row_var^.cap_;
+        if (hi < 0) {
+            ++ninf_lo;
+            which_lo = -1;
+        } else {
+            klo -= hi;
+        }
+
+        for (ic : 0..ncols) {
+            term = ^row^.terms_[ic];
+            numer = term^.coeff_.numer_;
+            if (numer == 0) {
                 continue;
             }
-            has_terms = false;
-            for (term : row^.terms_) {
-                if (term^.coeff_.numer_ != 0) {
-                    has_terms = true;
+            if (numer > 0) {
+                /*
+                klo += X.lo <-- unchanged
+                khi += X.hi
+                */
+                owner = term^.var_idx_;
+                hi = vars_[owner].cap_;
+                if (hi < 0) {
+                    ++ninf_hi;
+                    which_hi = ic;
+                } else {
+                    khi += term^.coeff_ * hi;
                 }
-                if (term^.coeff_.denom_ != 1) {
-                    continue next_row;
+            } else {
+                /*
+                klo += X.hi
+                khi += X.lo <-- unchanged
+                */
+                owner = term^.var_idx_;
+                hi = vars_[owner].cap_;
+                if (hi < 0) {
+                    ++ninf_lo;
+                    which_lo = ic;
+                } else {
+                    klo += term^.coeff_ * hi;
                 }
             }
-            if (has_terms == false) {
-                continue;
+        }
+
+        /*
+        remove the row when we're done looking at it.
+
+        when ninf_lo=1 and R.hi is the unkown and klo>=0.
+        then the rhs is always positive.
+        and the inequality is always satisfied.
+        the row is irrelevant.
+        */
+        remove_row = false;
+
+        if (ninf_lo == 1) {
+            if (which_lo < 0) {
+                /*
+                we have this equation:
+                klo = 10 - R.hi - X.hi + Y.lo
+                where R.hi is the unknown.
+                new bounds for R.lo.
+                R.lo = 10 - X.hi + Y.lo = klo
+                */
+                new_lo = klo.ceil();
+                if (new_lo >= 0) {
+                    changed = adjust_var_bounds(row_var, new_lo, -1) || changed;
+                    if (state_ == kInfeasible) {
+                        return false;
+                    }
+                    remove_row = true;
+                    row^.constant_ -= new_lo;
+                }
+                //println(String + "==tsc== " + row_var^.name_ + " >= " + new_lo);
+            } else {
+                /*
+                we have this equation:
+                klo = 10 - R.hi - X.hi + Y.lo
+                where X.hi is the unknown.
+                new bounds for X.lo.
+                X.lo = 10 - R.hi + Y.lo = klo
+
+                note: the which_lo coefficient is always negative.
+                */
+                term = ^row^.terms_[which_lo];
+                col_var = ^vars_[term^.var_idx_];
+                k = - klo / term^.coeff_;
+                new_lo = k.ceil();
+                if (new_lo >= 0) {
+                    changed = adjust_var_bounds(col_var, new_lo, -1) || changed;
+                    if (state_ == kInfeasible) {
+                        return false;
+                    }
+                    add_value_to_column(which_lo, new_lo);
+                }
+                //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " >= " + new_lo);
+
+                /*
+                if the which_lo coefficient was positive we'd do this:
+
+                we have this equation:
+                klo = 10 - R.hi - X.hi + Y.lo
+                where Y.lo is the unknown.
+                new bounds for Y.hi.
+                Y.hi = - 10 + R.hi + X.hi = - klo
+                */
+                /*
+                k = - klo / term^.coeff_;
+                new_cap = k.floor();
+                println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " <= " + new_cap);
+                */
             }
-            //println("==tsc== forcing row to integer constant.");
-            row^.constant_ = row^.constant_.ivalue();
-        } :next_row;
+        } else if (ninf_lo == 0) {
+            /*
+            we have this equation:
+            klo = 10 - R.hi - X.hi + Y.lo
+            where there are no unknowns.
+            new bounds for R.lo.
+            R.lo = 10 - X.hi + Y.lo = klo + R.hi
+            */
+            k = klo + row_var^.cap_;
+            new_lo = k.ceil();
+            if (new_lo >= 0) {
+                changed = adjust_var_bounds(row_var, new_lo, -1) || changed;
+                if (state_ == kInfeasible) {
+                    return false;
+                }
+                row^.constant_ -= new_lo;
+            }
+            //println(String + "==tsc== " + row_var^.name_ + " >= " + new_lo);
+
+            for (col_idx : 0..ncols) {
+                term = ^row^.terms_[col_idx];
+                numer = term^.coeff_.numer_;
+                if (numer == 0) {
+                    continue;
+                }
+
+                col_var = ^vars_[term^.var_idx_];
+                if (numer < 0) {
+                    /*
+                    we have this equation:
+                    klo = 10 - R.hi - X.hi + Y.lo
+                    where X.hi is the focus.
+                    new bounds for X.lo.
+                    X.lo = 10 - R.hi + Y.lo = klo + X.hi
+                    */
+                    k = - klo / term^.coeff_ + col_var^.cap_;
+                    new_lo = k.ceil();
+                    if (new_lo > 0) {
+                        changed = adjust_var_bounds(col_var, new_lo, -1) || changed;
+                        if (state_ == kInfeasible) {
+                            return false;
+                        }
+                        add_value_to_column(col_idx, new_lo);
+                    }
+                    //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " >= " + new_lo);
+                } else {
+                    /*
+                    we have this equation:
+                    klo = 10 - R.hi - X.hi + Y.lo
+                    where Y.lo is the focus.
+                    new bounds for Y.hi.
+                    Y.hi = - 10 + R.hi + X.hi = - klo + Y.lo
+                    */
+                    k = - klo / term^.coeff_;
+                    new_cap = k.floor();
+                    if (new_cap < 0) {
+                        changed = adjust_var_bounds(col_var, -1, -1) || changed;
+                        state_ = kInfeasible;
+                        return false;
+                    }
+                    changed = adjust_var_bounds(col_var, -1, new_cap) || changed;
+                    if (state_ == kInfeasible) {
+                        return false;
+                    }
+                    //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " <= " + new_cap);
+                }
+            }
+        }
+
+        if (ninf_hi == 1) {
+            /*
+            note: which_hi can never be the row variable.
+            but if it was we'd do this:
+
+            we have this equation:
+            khi = 10 - R.lo - X.lo + Y.hi
+            where R.lo is the unknown.
+            new bounds for R.hi.
+            R.hi = 10 - X.lo + Y.hi = khi
+            */
+            /*
+            new_cap = khi.floor();
+            println(String + "==tsc== " + row_var^.name_ + " <= " + new_cap);
+            */
+
+            /*
+            we have this equation:
+            khi = 10 - R.lo - X.lo + Y.hi
+            where Y.hi is the unknown.
+            new bounds for Y.lo.
+            Y.lo = - 10 + R.lo + X.lo = - khi
+
+            note: the which_hi coefficient is always positive.
+            */
+            term = ^row^.terms_[which_hi];
+            col_var = ^vars_[term^.var_idx_];
+            k = - khi / term^.coeff_;
+            new_lo = k.ceil();
+            if (new_lo > 0) {
+                changed = adjust_var_bounds(col_var, new_lo, -1) || changed;
+                if (state_ == kInfeasible) {
+                    return false;
+                }
+                add_value_to_column(which_hi, new_lo);
+            }
+            //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " >= " + new_lo);
+
+            /*
+            if the which_hi coefficient was negative we'd do this:
+
+            we have this equation:
+            khi = 10 - R.lo - X.lo + Y.hi
+            where X.lo is the unknown.
+            new bounds for X.hi.
+            X.hi = 10 - R.lo + Y.hi = khi
+            */
+            /*
+            k = - khi / term^.coeff_;
+            new_cap = k.floor();
+            println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " <= " + new_cap);
+            */
+        } else if (ninf_hi == 0) {
+            /*
+            we have this equation:
+            khi = 10 - R.lo - X.lo + Y.hi
+            where R.lo is the focus.
+            new bounds for R.hi.
+            R.hi = 10 - X.lo + Y.hi = khi + R.lo
+            */
+            new_cap = khi.floor();
+            if (new_cap < 0) {
+                changed = adjust_var_bounds(row_var, -1, -1) || changed;
+                state_ = kInfeasible;
+                return false;
+            }
+            changed = adjust_var_bounds(row_var, -1, new_cap) || changed;
+            if (state_ == kInfeasible) {
+                return false;
+            }
+            //println(String + "==tsc== " + row_var^.name_ + " <= " + new_cap);
+
+            for (col_idx : 0..ncols) {
+                term = ^row^.terms_[col_idx];
+                numer = term^.coeff_.numer_;
+                if (numer == 0) {
+                    continue;
+                }
+
+                col_var = ^vars_[term^.var_idx_];
+                if (numer > 0) {
+                    /*
+                    we have this equation:
+                    khi = 10 - R.lo - X.lo + Y.hi
+                    where Y.hi is the focus.
+                    new bounds for Y.lo.
+                    Y.lo = - 10 + R.lo + X.lo = - khi + Y.hi
+                    */
+                    k = - khi / term^.coeff_ + col_var^.cap_;
+                    new_lo = k.ceil();
+                    if (new_lo > 0) {
+                        changed = adjust_var_bounds(col_var, new_lo, -1) || changed;
+                        if (state_ == kInfeasible) {
+                            return false;
+                        }
+                        add_value_to_column(col_idx, new_lo);
+                    }
+                    //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " >= " + new_lo);
+                } else {
+                    /*
+                    we have this equation:
+                    khi = 10 - R.lo - X.lo + Y.hi
+                    where X.lo is the focus.
+                    new bounds for X.hi.
+                    X.hi = 10 - R.lo + Y.hi = khi + X.lo
+                    */
+                    k = - khi / term^.coeff_;
+                    new_cap = k.floor();
+                    if (new_cap < 0) {
+                        changed = adjust_var_bounds(col_var, -1, -1) || changed;
+                        state_ = kInfeasible;
+                        return false;
+                    }
+                    changed = adjust_var_bounds(col_var, -1, new_cap) || changed;
+                    if (state_ == kInfeasible) {
+                        return false;
+                    }
+                    //println(String + "==tsc== " + row_var^.name_ + ": " + col_var^.name_ + " <= " + new_cap);
+                }
+            }
+        }
+
+        if (remove_row) {
+            if (row_var^.user_ == false) {
+                rows_.remove(row_idx);
+            }
+        }
+
+        return changed;
     }
 
     int get_minimum() {
@@ -2321,6 +2552,7 @@ LP(
 }
 
 void LP_run_test() {
+    /*
     println("creation:");
     LP lp;
     lp.print();
@@ -2355,6 +2587,232 @@ void LP_run_test() {
     lp.solve();
     println(String + "state=" + lp.get_state_string());
     lp.print();
+    */
+
+/* solve this:
+                           S   hABDDD   hBBDDD   hDDDDD   hEEEDD   sABCCD   sABDDD   sABECD   sABEDD   sACCCD   sADDDD   sAEECD   sAEEDD   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD   sDDDDD   sEEECD   sEEEDD
+0 : Z      =      0 +      1
+1 : R2     =      0 +      1                                     -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1
+2 : R23    =    187          -      1
+3 : R24    =    140                   -      1
+4 : R25    =    128                            -      1
+5 : R26    =     62                                     -      1
+6 = R27    =   -517          +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1
+7 : R28    =      0          -      1 +      1                   -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 +      1 +      1 +      1 +      1
+8 : R29    =    469          -      1                            -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                     +      1
+9 : R30    =     -5          -      1          +      1          -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                              +      1
+10: R31    =     -5          -      1                   +      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                                       +      1 +      1
+11: R32    =    464          -      1 -      1                   -      1 -      1 -      1 -      1 +      1                            -      1 -      1 -      1 -      1 +      1
+12: R33    =    -10          -      1 -      1 +      1          -      1 -      1 -      1 -      1          +      1                   -      1 -      1 -      1 -      1          +      1
+13: R34    =    -10          -      1 -      1          +      1 -      1 -      1 -      1 -      1                   +      1 +      1 -      1 -      1 -      1 -      1                   +      1 +      1
+14: R35    =    483                                     -      1 +      1          -      1 -      1 +      1          -      1 -      1 +      1          -      1 -      1 +      1          -      1 -      1
+15: R36    =      0          +      1 +      1 +      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1
+16: R37    =   -484          +      1 +      1 +      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1
+         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
+hi:    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
+lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
+*/
+    LP lp;
+    /* honest minions. */
+    hABDDD LP:Expr = lp.add_var("hABDDD", false);
+    hBBDDD LP:Expr = lp.add_var("hBBDDD", false);
+    hDDDDD LP:Expr = lp.add_var("hDDDDD", false);
+    hEEEDD LP:Expr = lp.add_var("hEEEDD", false);
+    /* strategic minions. */
+    sABCCD LP:Expr = lp.add_var("sABCCD", true);
+    sABDDD LP:Expr = lp.add_var("sABDDD", true);
+    sABECD LP:Expr = lp.add_var("sABECD", true);
+    sABEDD LP:Expr = lp.add_var("sABEDD", true);
+    sACCCD LP:Expr = lp.add_var("sACCCD", true);
+    sADDDD LP:Expr = lp.add_var("sADDDD", true);
+    sAEECD LP:Expr = lp.add_var("sAEECD", true);
+    sAEEDD LP:Expr = lp.add_var("sAEEDD", true);
+    sBBCCD LP:Expr = lp.add_var("sBBCCD", true);
+    sBBDDD LP:Expr = lp.add_var("sBBDDD", true);
+    sBBECD LP:Expr = lp.add_var("sBBECD", true);
+    sBBEDD LP:Expr = lp.add_var("sBBEDD", true);
+    sCCCCD LP:Expr = lp.add_var("sCCCCD", true);
+    sDDDDD LP:Expr = lp.add_var("sDDDDD", true);
+    sEEECD LP:Expr = lp.add_var("sEEECD", true);
+    sEEEDD LP:Expr = lp.add_var("sEEEDD", true);
+    /* add equations. */
+    /* honest minion bound checks for all rounds. */
+    lp.add_row(LP:Expr + 187 - hABDDD + LP:gte + 0);
+    lp.add_row(LP:Expr + 140 - hBBDDD + LP:gte + 0);
+    lp.add_row(LP:Expr + 128 - hDDDDD + LP:gte + 0);
+    lp.add_row(LP:Expr + 62 - hEEEDD + LP:gte + 0);
+    /* instant runoff vote counts. */
+    lp.add_row(LP:Expr + 0 - 517
+        + hABDDD + hBBDDD + hDDDDD + hEEEDD
+        + sABCCD + sABDDD + sABECD + sABEDD
+        + sACCCD + sADDDD + sAEECD + sAEEDD
+        + sBBCCD + sBBDDD + sBBECD + sBBEDD
+        + sCCCCD + sDDDDD + sEEECD + sEEEDD
+        + LP:eq + 0);
+    lp.add_row(LP:Expr + 0
+        - hABDDD + hBBDDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        - sACCCD - sADDDD - sAEECD - sAEEDD
+        + sBBCCD + sBBDDD + sBBECD + sBBEDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 469
+        - hABDDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        - sACCCD - sADDDD - sAEECD - sAEEDD
+        + sCCCCD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0 - 5
+        - hABDDD + hDDDDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        - sACCCD - sADDDD - sAEECD - sAEEDD
+        + sDDDDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0 - 5
+        - hABDDD + hEEEDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        - sACCCD - sADDDD - sAEECD - sAEEDD
+        + sEEECD + sEEEDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 464
+        - hABDDD - hBBDDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        + sACCCD
+        - sBBCCD - sBBDDD - sBBECD - sBBEDD
+        + sCCCCD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0 - 10
+        - hABDDD - hBBDDD + hDDDDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        + sADDDD
+        - sBBCCD - sBBDDD - sBBECD - sBBEDD
+        + sDDDDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0 - 10
+        - hABDDD - hBBDDD + hEEEDD
+        - sABCCD - sABDDD - sABECD - sABEDD
+        + sAEECD + sAEEDD
+        - sBBCCD - sBBDDD - sBBECD - sBBEDD
+        + sEEECD + sEEEDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 483
+        - hEEEDD
+        + sABCCD - sABECD - sABEDD
+        + sACCCD - sAEECD - sAEEDD
+        + sBBCCD - sBBECD - sBBEDD
+        + sCCCCD - sEEECD - sEEEDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0
+        + hABDDD + hBBDDD + hDDDDD - hEEEDD
+        + sABDDD - sABECD - sABEDD
+        + sADDDD - sAEECD - sAEEDD
+        + sBBDDD - sBBECD - sBBEDD
+        + sDDDDD - sEEECD - sEEEDD
+        + LP:gte + 0);
+    lp.add_row(LP:Expr + 0 - 484
+        + hABDDD + hBBDDD + hDDDDD + hEEEDD
+        - sABCCD + sABDDD - sABECD + sABEDD
+        - sACCCD + sADDDD - sAEECD + sAEEDD
+        - sBBCCD + sBBDDD - sBBECD + sBBEDD
+        - sCCCCD + sDDDDD - sEEECD + sEEEDD
+        + LP:gte + 0);
+    println("start:");
+    lp.print();
+/*
+         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
+hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
+lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
+*/
+    lp.simplify_equals_rows();
+    println("simplify_equals_rows:");
+    lp.print();
+/*
+                           S   hBBDDD   hDDDDD   hEEEDD   sABCCD   sABDDD   sABECD   sABEDD   sACCCD   sADDDD   sAEECD   sAEEDD   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD   sDDDDD   sEEECD   sEEEDD
+...
+6 : hABDDD =    517          -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1
+...
+         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
+hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf      0    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
+lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
+*/
+    println("simplify_bounds:");
+    lp.simplify_bounds();
+    lp.print();
+/*
+linpro.sl:1089: int pivot_row_idx = 10
+linpro.sl:1104: int pivot_col_idx = 18
+linpro.sl:1089: int pivot_row_idx = 7
+linpro.sl:1104: int pivot_col_idx = 12
+linpro.sl:1089: int pivot_row_idx = 9
+linpro.sl:1104: int pivot_col_idx = 17
+linpro.sl:1089: int pivot_row_idx = 12
+linpro.sl:1104: int pivot_col_idx = 17
+linpro.sl:1089: int pivot_row_idx = 13
+linpro.sl:1104: int pivot_col_idx = 9
+linpro.sl:1089: int pivot_row_idx = 12
+linpro.sl:1104: int pivot_col_idx = 10
+linpro.sl:1089: int pivot_row_idx = 16
+linpro.sl:1104: int pivot_col_idx = 11
+linpro.sl:1089: int pivot_row_idx = 12
+linpro.sl:1104: int pivot_col_idx = 10
+linpro.sl:1089: int pivot_row_idx = 13
+linpro.sl:1104: int pivot_col_idx = 19
+linpro.sl:1089: int pivot_row_idx = -1
+*/
+/*
+    println("pivot 2,1");
+    lp.pivot(2, 1);
+    lp.print();
+
+    println("pivot 3,2");
+    lp.pivot(3, 2);
+    lp.print();
+
+    println("pivot 4,3");
+    lp.pivot(4, 3);
+    lp.print();
+
+    println("pivot 7,12");
+    lp.pivot(7, 12);
+    lp.print();
+
+    println("pivot 1,1");
+    lp.pivot(1, 1);
+    lp.print();
+
+    println("pivot 5,0");
+    lp.pivot(5, 0);
+    lp.print();
+
+    println("pivot 9,17");
+    lp.pivot(9, 17);
+    lp.print();
+*/
+    lp.solve();
+    println("solve:");
+    lp.print();
+/*
+                         R26       R2      R24      R25   sABCCD   sABDDD   sABECD   sABEDD   sACCCD      R34   sAEECD      R37   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD      R33      R31   sADDDD
+0 : Z      = 161.33 +   1.00 +   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
+1 : R23    = 161.33                   -   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
+2 : hBBDDD = 140.00                   -   1.00
+3 : hDDDDD = 128.00                            -   1.00
+4 : hEEEDD =  62.00 -   1.00
+5 : S      = 161.33 +   1.00 +   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
+6 : hABDDD =  25.67                   +   1.00          -   1.00 -   1.00 -   1.00 -   1.00 -   0.33 -   0.33                   -   1.00 -   1.00 -   1.00 -   1.00 -   0.33 -   0.33
+7 : R28    =  41.83                   -   1.50                                              -   0.17 -   0.17                   +   1.50 +   1.50 +   1.50 +   1.50 +   0.33 +   0.33 +   0.50 -   0.50
+8 : R29    = 370.83                   -   0.50                                              -   0.17 -   0.17                   +   0.50 +   0.50 +   0.50 +   0.50 +   1.33 +   0.33 +   0.50 -   0.50
+9 : R30    =  72.50                   -   0.50                                              -   0.50 -   0.50                   +   0.50 +   0.50 +   0.50 +   0.50          +   1.00 +   0.50 -   1.50
+10: sEEECD =  16.50                                     -   1.00          -   1.00          -   1.00          -   1.00 -   0.50 -   1.00          -   1.00          -   1.00
+11: R32    = 298.33                                                                         +   1.33 +   0.33                                                       +   1.33 +   0.33
+12: sDDDDD =  47.67                            +   1.00                                     -   0.33 -   0.33                                                       -   0.33 +   0.67          -   1.00
+13: sEEEDD =  24.67 +   1.00          +   0.50          +   1.00          +   1.00          +   1.17 +   0.17 +   1.00 +   0.50 +   0.50 -   0.50 +   0.50 -   0.50 +   0.67 -   0.33 +   0.50 +   0.50
+14: R35    = 307.33                                     +   1.00          -   1.00 -   1.00 +   1.33 -   0.67                   +   1.00          -   1.00 -   1.00 +   1.33 +   0.33
+15: R36    = 165.67                                     -   1.00          -   2.00 -   2.00 -   0.33 -   1.33                   -   1.00          -   2.00 -   2.00 -   0.33 +   0.67
+16: sAEEDD =  72.50                   -   0.50                                              -   0.50 +   0.50 -   1.00          +   0.50 +   0.50 +   0.50 +   0.50                   -   0.50 -   0.50
+         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
+hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf      0    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
+lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
+*/
 }
 
 } /*slids*/
