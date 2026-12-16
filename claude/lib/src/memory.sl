@@ -229,6 +229,8 @@ SmallBank(
 MemoryManager(
     /* small banks */
     SmallBucket small32_,
+    SmallBucket small64_,
+    SmallBucket small128_,
 
     /* debugging */
     intptr count_news_,
@@ -236,6 +238,8 @@ MemoryManager(
 ) {
     _() {
         small32_.init(32);
+        small64_.init(64);
+        small128_.init(128);
     }
     ~() {
     }
@@ -245,8 +249,14 @@ MemoryManager(
         ++count_news_;
 
         /* allocate a small block. */
-        if (size <= 31) {
+        if (size < 32) {
             return alloc_small(^small32_);
+        }
+        if (size < 64) {
+            return alloc_small(^small64_);
+        }
+        if (size < 128) {
+            return alloc_small(^small128_);
         }
 
         /* round up the size. */

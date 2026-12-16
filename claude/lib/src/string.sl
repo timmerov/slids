@@ -294,10 +294,11 @@ String (
         /* special handling for memory manager. */
         if (cap <= 31) {
             cap = 31;
-        } /*else if (cap <= 63) {
+        } else if (cap <= 63) {
             cap = 63;
-        } else*/
-        {
+        } else if (cap <= 127) {
+            cap = 127;
+        } else {
             /* round up capacity to 16 byte chunks. */
             cap = (cap + 0x0F) & ~0x0F;
         }
