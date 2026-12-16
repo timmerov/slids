@@ -406,6 +406,9 @@ global (int, bool) combo_ = (7, true);    /* tuple, constant init */
 global char greet_[6] = "hello";          /* a string literal IS a constant
                                              (canon 2026-07-24); the ARRAY
                                              global form. */
+/* a global array's SIZE may name a constant (and a constant expression). */
+const intptr kGlobDim = 4;
+global int sized_[kGlobDim * 2];
 
 /* NAMED group — members reached as `garage:<member>`. */
 global garage(
@@ -468,6 +471,8 @@ global (
 /* NESTING — a global slots into a namespace / class exactly like a const. */
 Space {
     global int width_ = 8;               /* reached as Space:width_ */
+    const intptr kSpaceDim = 3;
+    global int ns_sized_[kSpaceDim];     /* a namespace global sized by its const */
     int height_ = 5;                     /* BARE (no keyword) in a namespace: Space:height_ */
     global ( depth_ = 3 ) { }            /* ANON group in a namespace: Space:depth_ */
 }
@@ -938,6 +943,13 @@ int32 main() {
     int^ pe = ^grid_[2];
     pe^ = pe^ + 100;
     println(String + "grid2=" + grid_[2]);          // 130
+
+    /* globals sized by named constants, written at the last element through a
+       run-time index: sized_ is int[8] (32 bytes), Space:ns_sized_ is int[3]. */
+    intptr glast = kGlobDim * 2 - 1;
+    sized_[glast] = 77;
+    Space:ns_sized_[2] = 88;
+    println(String + "sized=" + sized_[glast] + " " + Space:ns_sized_[2]);
 
     /* dial_ + knob_ are lazy classes constructed LAST (here), so they tear down FIRST
        at exit (LIFO): knob_ then dial_ (each a dial:dtor), ahead of the gap groups. */

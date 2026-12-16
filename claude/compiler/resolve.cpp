@@ -2393,12 +2393,16 @@ void resolveScopeBodies(parse::Tree& tree, parse::Node& node, bool isClass,
         // opaque importer cannot construct itself. Same choke point, same reason.
         synthesizeOpaqueCtor(tree, node, diag);
         // Field-default exprs, with the class frame open (a default may name a
-        // sibling member bare).
+        // sibling member bare). A field's const-expression array DIMS too (`b_[kN]`):
+        // constfold folds + bakes them, then re-interns the class layout.
         for (auto& p : node.params) {
             if (p && !p->children.empty() && p->children[0]) {
                 EnumContext ectx(tree, enumFrameForType(tree, p->return_type));   // `= kC`
                 resolveExpr(tree, *p->children[0], diag);
             }
+            if (p)
+                for (auto& d : p->dim_exprs)
+                    if (d) resolveExpr(tree, *d, diag);
         }
         // A FIELD ALIAS path's INDEX exprs resolve here, like a default (a named
         // const, `kGreen`); constfold folds them. The field NAMES in the path are
@@ -2454,6 +2458,12 @@ void resolveScopeBodies(parse::Tree& tree, parse::Node& node, bool isClass,
             for (auto& init : m->children) {
                 if (init) resolveExpr(tree, *init, diag);
             }
+        } else if (m->kind == parse::Kind::kVarDeclStmt && m->is_global) {
+            // A member GLOBAL's const-expression array dims (`g_a[kN]`), with this
+            // scope open so the size may name a sibling const; constfold bakes them.
+            if (isQualified(*m)) continue;   // remote-namespace member, done by relocation
+            for (auto& d : m->dim_exprs)
+                if (d) resolveExpr(tree, *d, diag);
         } else if (m->kind == parse::Kind::kEnumDecl) {
             if (isQualified(*m)) continue;   // remote-namespace member, done by relocation
             resolveEnumMemberInits(tree, *m, diag);
@@ -13057,6 +13067,10 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
         if (isQualified(*ch)) continue;   // inline member init resolved above
         for (auto& init : ch->children) {
             if (init) resolveExpr(tree, *init, diag);
+        }
+        // A global's const-expression array dims (`g_a[kN]`); constfold bakes them.
+        for (auto& d : ch->dim_exprs) {
+            if (d) resolveExpr(tree, *d, diag);
         }
     }
 

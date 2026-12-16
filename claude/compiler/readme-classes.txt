@@ -176,6 +176,13 @@ CLASSES + CTOR/DTOR (landed this phase; spans every stage)
     every reference updates). An inferred field is always PRIMITIVE (a const-expr default
     can't be a class), so the resolve needs-ctor/dtor fixpoint that ran on the kNoType
     slot stays correct — no re-run. Canon test/class/field.sl; [[project_inferred_field_types]].
+    A field whose type carries a CONST-EXPRESSION ARRAY DIM (`b_[kN]`, or an alias whose
+    target bakes late) gets the same re-intern one stage earlier: constfold's
+    refreshClassLayouts, after the dims bake (readme.txt, the dim_sink passage). Before
+    2026-12-15 a named dim in a field list never resolved ("Array size must be an integer
+    constant."), and an alias-typed field kept the provisional `[1]` in the layout —
+    silently, so a run-time index wrote past the object. Canon test/class/field.sl (Dims /
+    Banked / Holder).
   * `.field` is a kFieldExpr (grammar postfix `.name`); classify types it via the
     ClassInfo; desugar lowers it to a kIndexExpr over the field's slot index, so it
     never reaches codegen (slot access by name). `^field` address-of walks
@@ -343,7 +350,9 @@ CLASSES + CTOR/DTOR (landed this phase; spans every stage)
     plain store/move/swap. desugar's methodSymbol renames op= / op<-- / op<--> (user OR
     synthesized) to `@<Class>__$copy` / `__$move` / `__$swap`, so definition and every call
     agree; codegen just CALLS that symbol (`emitCopy`/`emitMove`; a tuple/array walks PER LEAF
-    via `emitAggregateTransfer`/`emitAggregateSwap`, so a class element runs its op).
+    via `emitAggregateTransfer`/`emitAggregateSwap`, so a class element runs its op — past
+    16 elements in a LOOP, emitCountedLoop, readme.txt kSwapStmt; a class-FREE sub-tree
+    beside the class is one memcpy).
     THE TRANSFER INVARIANT: a whole-class transfer ALWAYS runs the class's transfer function.
     NEVER a blit. The gate is STRUCTURAL — `widen::hasInPlaceClass` ("is a class physically in
     this storage?") — at all THREE transfer sites (emitInitFill's move arm + its copy arm +
@@ -625,7 +634,8 @@ CLASSES + CTOR/DTOR (landed this phase; spans every stage)
     value-init (the field-value stores) inline, then DISPATCH: emitConstructHooks /
     emitDestructHooks route a class object to its complete method (`call @<Class>__$ctor`)
     and inline aggregate (array / tuple) walks down to a class leaf — a tuple/array has
-    no method, so its hook-carrying slots/elements construct in place. The dispatch is
+    no method, so its hook-carrying slots/elements construct in place (an array past 16
+    elements in ONE loop, destruction counting down — emitCountedLoop). The dispatch is
     gated on typeNeedsHook (same predicate as the run() synthesis), so a trivial class
     reached at any site emits nothing. The unused-local sweep exempts a hook-bearing
     class (the instance IS the use). [DEFERRED: an array-/tuple-of-hook-class field —

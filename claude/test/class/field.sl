@@ -138,6 +138,48 @@ Deep(Nest n_ = ((1, 2), (3, 4), 8, (5, 6))) {
     int dsum() { return n_.nsum(); }
 }
 
+/* a field's array SIZE may name a constant: a file-scope one, an expression of one,
+   a namespace's, and the class's own. */
+const intptr kDim = 4;
+DimNs { const intptr kNsDim = 3; }
+Dims(
+    int a_[kDim],
+    uint8 b_[kDim * 8],
+    int c_[DimNs:kNsDim],
+    int d_[kOwn]
+) {
+    const intptr kOwn = 2;
+}
+
+/* a field typed through an ALIAS whose size folds late: the class LAYOUT carries the
+   folded size, not a placeholder — written at its last byte through a RUN-TIME index.
+   And a class embedding it. */
+alias DimBlock = uint8[kDim * 64];
+Banked(DimBlock blocks_, int tag_ = 7) { }
+Holder(Banked bk_, int after_ = 9) { }
+
+/* an ARRAY FIELD past the unroll limit: its elements' hooks and operators run in a
+   LOOP — each exactly once per element, destruction in REVERSE (the last element
+   torn down is the first one built). A plain-data array field beside it copies,
+   moves and swaps as one block; a large constant default fills it. */
+global int g_made = 0;
+global int g_gone = 0;
+global int g_last_gone = -1;
+global int g_copies = 0;
+global int g_moves = 0;
+global int g_swaps = 0;
+Counted(int id_ = 0) {
+    _() { id_ = g_made; g_made += 1; }
+    ~() { g_gone += 1; g_last_gone = id_; }
+    op=(Counted^ r) { g_copies += 1; }
+    op<--(mutable Counted^ r) { g_moves += 1; }
+    op<-->(mutable Counted^ r) { g_swaps += 1; }
+}
+Many(Counted c_[20], uint8 pod_[100], int tbl_[3][30], int tail_ = 5) { }
+Filled(int vals_[40] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                        20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+                        36, 37, 38, 39, 40)) { }
+
 int32 main() {
 
     // every field default-initialized.
@@ -186,6 +228,56 @@ int32 main() {
     {
         Deep dp;
         println(String + "deep = " + dp.dsum());
+    }
+
+    // field array sizes from named constants. sizes: Dims 16+32+12+8 = 68,
+    // Banked 256+4 = 260, Holder 260+4 = 264.
+    {
+        Dims dm;
+        dm.a_[kDim - 1] = 11;
+        dm.b_[kDim * 8 - 1] = 22;
+        dm.c_[2] = 33;
+        dm.d_[1] = 44;
+        println(String + "dims = " + dm.a_[3] + " " + dm.b_[31] + " " + dm.c_[2]
+                  + " " + dm.d_[1] + " " + sizeof(Dims));
+        intptr last = kDim * 64 - 1;
+        Banked bk;
+        bk.blocks_[last] = 55;
+        println(String + "banked = " + bk.blocks_[last] + " " + bk.tag_ + " " + sizeof(Banked));
+        Holder hd;
+        hd.bk_.blocks_[last] = 66;
+        println(String + "holder = " + hd.bk_.blocks_[last] + " " + hd.bk_.tag_ + " "
+                  + hd.after_ + " " + sizeof(Holder));
+    }
+
+    // array fields past the unroll limit. two Manys build 40 Counteds (ids 0..39);
+    // copy, move and swap each run the element operator 20 times; the plain-data
+    // fields travel whole. teardown: 40 dtors, the last one id 0 (m1's first element).
+    {
+        Many m1;
+        Many m2;
+        m1.pod_[99] = 7;
+        m1.tbl_[2][29] = 8;
+        m2 = m1;
+        println(String + "many copy = " + g_copies + " " + m2.pod_[99] + " " + m2.tbl_[2][29]);
+        m2.pod_[99] = 9;
+        m1 <-- m2;
+        println(String + "many move = " + g_moves + " " + m1.pod_[99]);
+        m2.pod_[0] = 3;
+        m1 <--> m2;
+        println(String + "many swap = " + g_swaps + " " + m1.pod_[0] + " " + m2.pod_[99]);
+        println(String + "many made = " + g_made + " " + m1.c_[19].id_ + " " + m2.c_[0].id_
+                  + " " + m1.tail_);
+        Filled fl;
+        println(String + "filled = " + fl.vals_[0] + " " + fl.vals_[39]);
+    }
+    println(String + "many gone = " + g_gone + " " + g_last_gone);
+    // new[] / delete[] of a class whose own field array loops: a loop inside a loop.
+    {
+        Many[] arr = new Many[3];
+        println(String + "new many = " + g_made);
+        delete arr;
+        println(String + "del many = " + g_gone + " " + g_last_gone);
     }
 
     return 0;
@@ -264,3 +356,8 @@ int32 main() {
 //-EXPECT-ERROR: must be a constant expression
 //BadY(y = (1, 2)) { }
 //int bady() { BadY b; return b.y[0]; }
+
+/* a field's array size must be a constant: a global variable is not. */
+//-EXPECT-ERROR: Array size must be an integer constant.
+//global intptr g_dimvar = 3;
+//BadDim(int a_[g_dimvar]) { }

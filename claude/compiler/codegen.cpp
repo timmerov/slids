@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <ostream>
 #include <set>
@@ -1380,6 +1381,140 @@ bool isAstLvalue(ast::Node const& n) {
         || n.kind == ast::Kind::kDerefExpr;
 }
 
+// ELEMENT WALKS: UNROLL SMALL, LOOP LARGE. Every per-element walk over an array of
+// statically-known count (hooks, transfers, swaps, nulling) emits its body through
+// here: up to kUnrollLimit elements it is unrolled with constant indices (the old
+// shape, and LLVM's own preference at that size); past it, ONE counted loop whose
+// body is emitted once with the induction value as the index. `reverse` walks
+// n-1 .. 0 (destruction order). The back edge comes from a dedicated LATCH block, so
+// a body that itself emits blocks (a nested loop, a branch) keeps the phi valid.
+constexpr long kUnrollLimit = 16;
+void emitCountedLoop(long n, bool reverse, std::ostream& out,
+                     std::function<void(std::string const&)> const& body) {
+    if (n <= kUnrollLimit) {
+        if (reverse) { for (long i = n; i-- > 0; ) body(std::to_string(i)); }
+        else         { for (long i = 0; i < n; i++) body(std::to_string(i)); }
+        return;
+    }
+    std::string pre = newLabel("el_pre"), cnd = newLabel("el_cond");
+    std::string bdy = newLabel("el_body"), lat = newLabel("el_latch");
+    std::string fin = newLabel("el_end");
+    std::string i = newTmp("ei"), nx = newTmp("einext"), cmp = newTmp("ecmp");
+    out << "  br label %" << pre << "\n" << pre << ":\n";
+    out << "  br label %" << cnd << "\n" << cnd << ":\n";
+    out << "  " << i << " = phi i64 [ " << (reverse ? std::to_string(n) : "0")
+        << ", %" << pre << " ], [ " << nx << ", %" << lat << " ]\n";
+    if (reverse) out << "  " << cmp << " = icmp ugt i64 " << i << ", 0\n";
+    else         out << "  " << cmp << " = icmp ult i64 " << i << ", " << n << "\n";
+    out << "  br i1 " << cmp << ", label %" << bdy << ", label %" << fin << "\n";
+    out << bdy << ":\n";
+    std::string idx = i;
+    if (reverse) {
+        idx = newTmp("eidx");
+        out << "  " << idx << " = sub i64 " << i << ", 1\n";
+    }
+    body(idx);
+    out << "  br label %" << lat << "\n" << lat << ":\n";
+    out << "  " << nx << " = " << (reverse ? "sub" : "add") << " i64 " << i
+        << ", 1\n";
+    out << "  br label %" << cnd << "\n" << fin << ":\n";
+}
+
+// Is `ty` an aggregate MEMORY value — an array or a tuple (a class always transfers
+// through its operator; a scalar is one load/store)?
+bool isBlitAggregate(widen::TypeRef ty) {
+    widen::Type::Form f = widen::form(widen::strip(ty));
+    return f == widen::Type::Form::kArray || f == widen::Type::Form::kTuple;
+}
+
+// A POD aggregate transfer from storage to storage: llvm.memcpy of its size, never a
+// first-class load + store (the backend splits an aggregate SSA value per element —
+// an 8K array costs seconds to tens of seconds of llc). Only for a CLASS-FREE type:
+// a class-bearing value transfers per leaf through its operators (the transfer
+// invariant).
+void emitBlit(std::string const& dst, std::string const& src, widen::TypeRef ty,
+              std::ostream& out) {
+    std::string sz = emitSizeValue(ty, /*round16=*/false, out);
+    out << "  call void @llvm.memcpy.p0.p0.i64(ptr " << dst << ", ptr " << src
+        << ", i64 " << sz << ", i1 false)\n";
+}
+
+// A POD aggregate exchange: through a stack temp bracketed by stacksave/restore (so a
+// swap in a loop doesn't grow the frame).
+void emitBlitSwap(std::string const& a, std::string const& b, widen::TypeRef ty,
+                  std::ostream& out) {
+    std::string sz = emitSizeValue(ty, /*round16=*/false, out);
+    std::string sp = newTmp("swsp"), t = newTmp("swtmp");
+    out << "  " << sp << " = call ptr @llvm.stacksave.p0()\n";
+    out << "  " << t << " = alloca i8, i64 " << sz << ", align 16\n";
+    out << "  call void @llvm.memcpy.p0.p0.i64(ptr " << t << ", ptr " << a
+        << ", i64 " << sz << ", i1 false)\n";
+    out << "  call void @llvm.memcpy.p0.p0.i64(ptr " << a << ", ptr " << b
+        << ", i64 " << sz << ", i1 false)\n";
+    out << "  call void @llvm.memcpy.p0.p0.i64(ptr " << b << ", ptr " << t
+        << ", i64 " << sz << ", i1 false)\n";
+    out << "  call void @llvm.stackrestore.p0(ptr " << sp << ")\n";
+}
+
+// Is an emitted value text an LLVM CONSTANT (a literal, null, a constant aggregate, a
+// global's address) rather than an SSA register?
+bool isConstValue(std::string const& v) { return !v.empty() && v[0] != '%'; }
+
+// Is a constant value text all-zero bits? (`-0.0` is not.)
+bool isZeroConst(std::string const& v) {
+    if (v == "zeroinitializer" || v == "false" || v == "null") return true;
+    std::size_t i = 0;
+    if (v.size() > 2 && v[0] == '0' && (v[1] == 'x' || v[1] == 'X')) {
+        for (i = 2; i < v.size(); i++) if (v[i] != '0') return false;
+        return true;
+    }
+    bool digit = false;
+    for (; i < v.size(); i++) {
+        char c = v[i];
+        if (c == '0') { digit = true; continue; }
+        if (c == '.') continue;
+        if (c == 'e' || c == 'E') {   // exponent of a zero mantissa: any sign/digits
+            for (i++; i < v.size(); i++)
+                if (!(std::isdigit(static_cast<unsigned char>(v[i]))
+                      || v[i] == '+' || v[i] == '-')) return false;
+            break;
+        }
+        return false;
+    }
+    return digit;
+}
+
+// Module-level constant aggregates a LARGE constant store copies from (`@.agg_N`),
+// emitted in the module prologue (function bodies are buffered first).
+std::vector<std::pair<std::string, std::string>> g_const_aggs;   // (llvm type, value)
+constexpr long long kConstStoreLimit = 64;   // bytes: above it, memset / memcpy
+
+// Store a value into storage. A LARGE constant AGGREGATE (an array, tuple or class
+// default fill) is one intrinsic, never a backend-expanded aggregate store: all-zero
+// is llvm.memset; otherwise llvm.memcpy from a private constant. Anything else (a
+// small or non-constant value) is the plain store.
+void emitStoreValue(std::string const& llty, std::string const& val,
+                    std::string const& addr, widen::TypeRef ty, std::ostream& out) {
+    widen::TypeRef st = widen::strip(ty);
+    bool aggregate = isBlitAggregate(st)
+                  || widen::form(st) == widen::Type::Form::kSlid;
+    long long bytes = aggregate ? widen::staticByteSize(st) : -1;
+    if (aggregate && bytes > kConstStoreLimit && isConstValue(val)
+        && (val == "zeroinitializer" || val[0] == '{' || val[0] == '[')) {
+        if (val == "zeroinitializer") {
+            out << "  call void @llvm.memset.p0.i64(ptr " << addr << ", i8 0, i64 "
+                << bytes << ", i1 false)\n";
+        } else {
+            std::string g = "@.agg_" + std::to_string(g_const_aggs.size());
+            g_const_aggs.push_back({llty, val});
+            out << "  call void @llvm.memcpy.p0.p0.i64(ptr " << addr << ", ptr " << g
+                << ", i64 " << bytes << ", i1 false)\n";
+        }
+        return;
+    }
+    out << "  store " << llty << " " << val << ", ptr " << addr << "\n";
+}
+
 // Null every addressable pointer leaf reachable from `addr` (a value of type
 // `ty`): a pointer / iterator leaf gets `store ptr null`; a tuple or array
 // recurses into each slot / element that transitively holds a pointer; a
@@ -1410,10 +1545,10 @@ void emitNullLeaves(std::string const& addr, widen::TypeRef ty,
         if (!typeHasPointer(elem)) return;
         long total = 1;
         for (int d : widen::get(s).dims) total *= d;
-        for (long i = 0; i < total; i++) {
-            std::string gep = emitElemAddr(addr, elem, std::to_string(i), out);
+        emitCountedLoop(total, /*reverse=*/false, out, [&](std::string const& i) {
+            std::string gep = emitElemAddr(addr, elem, i, out);
             emitNullLeaves(gep, elem, out);
-        }
+        });
         return;
     }
     // Any other form is a leaf with nothing to null: a primitive (the common case).
@@ -1455,6 +1590,14 @@ void emitAggregateTransfer(std::string const& dst, std::string const& src,
         if (is_move) emitMove(dst, src, s, out); else emitCopy(dst, src, s, out);
         return;
     }
+    // A class-FREE aggregate sub-tree (a POD array / tuple slot beside a class) is one
+    // memcpy (+ the move's source-pointer nulling), not a per-leaf walk.
+    if ((f == F::kTuple || f == F::kArray) && !widen::hasInPlaceClass(s)
+        && !widen::sizeIsDynamic(s)) {
+        emitBlit(dst, src, s, out);
+        if (is_move) emitNullLeaves(src, s, out);
+        return;
+    }
     if (f == F::kTuple) {
         std::vector<widen::TypeRef> slots = widen::get(s).slots;   // copy: no dangle
         for (std::size_t i = 0; i < slots.size(); i++) {
@@ -1468,11 +1611,11 @@ void emitAggregateTransfer(std::string const& dst, std::string const& src,
         widen::TypeRef elem = widen::get(s).elem;
         long total = 1;
         for (int d : widen::get(s).dims) total *= d;
-        for (long i = 0; i < total; i++) {
-            std::string dg = emitElemAddr(dst, elem, std::to_string(i), out);
-            std::string sg = emitElemAddr(src, elem, std::to_string(i), out);
+        emitCountedLoop(total, /*reverse=*/false, out, [&](std::string const& i) {
+            std::string dg = emitElemAddr(dst, elem, i, out);
+            std::string sg = emitElemAddr(src, elem, i, out);
             emitAggregateTransfer(dg, sg, elem, is_move, out);
-        }
+        });
         return;
     }
     // A primitive / pointer leaf: load + store, and (for a move) null the source leaf.
@@ -1499,6 +1642,12 @@ void emitAggregateSwap(std::string const& a, std::string const& b,
             << ", ptr " << b << ")\n";
         return;
     }
+    // A class-FREE aggregate sub-tree exchanges as one block.
+    if ((f == F::kTuple || f == F::kArray) && !widen::hasInPlaceClass(s)
+        && !widen::sizeIsDynamic(s)) {
+        emitBlitSwap(a, b, s, out);
+        return;
+    }
     if (f == F::kTuple) {
         std::vector<widen::TypeRef> slots = widen::get(s).slots;   // copy: no dangle
         for (std::size_t i = 0; i < slots.size(); i++) {
@@ -1512,11 +1661,11 @@ void emitAggregateSwap(std::string const& a, std::string const& b,
         widen::TypeRef elem = widen::get(s).elem;
         long total = 1;
         for (int d : widen::get(s).dims) total *= d;
-        for (long i = 0; i < total; i++) {
-            std::string ag = emitElemAddr(a, elem, std::to_string(i), out);
-            std::string bg = emitElemAddr(b, elem, std::to_string(i), out);
+        emitCountedLoop(total, /*reverse=*/false, out, [&](std::string const& i) {
+            std::string ag = emitElemAddr(a, elem, i, out);
+            std::string bg = emitElemAddr(b, elem, i, out);
             emitAggregateSwap(ag, bg, elem, out);
-        }
+        });
         return;
     }
     // A primitive / pointer leaf: exchange the two values.
@@ -1726,7 +1875,10 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
             // the WRITE side, so a read and a write of one field cannot land on
             // different bytes.
             bool ib_runtime = dynamicStorage(ibs);
-            if (!ib_runtime
+            // An ADDRESSABLE base (a variable, element, deref — `b.t_`, `p^.f`) also
+            // takes the address path: load the ONE slot, not the whole object (an 8K
+            // array field beside it would otherwise be loaded and split by llc).
+            if (!ib_runtime && !isAstLvalue(ibase)
                 && (ibf == widen::Type::Form::kTuple || ibf == widen::Type::Form::kSlid)) {
                 std::string agg = emitExpr(ibase, syms, pool, out, diag,
                                            ibase.inferred_type);
@@ -1765,7 +1917,10 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
             std::string llty = llvmForRef(expr.inferred_type);
             std::vector<widen::TypeRef> slots =
                 widen::get(widen::strip(expr.inferred_type)).slots;
-            std::string acc = "undef";
+            // Every slot's value first (in order), then: all constant -> ONE
+            // constant struct (zeroinitializer when all zero); else insertvalue.
+            std::vector<std::string> vals;
+            bool all_const = true, all_zero = true;
             for (std::size_t i = 0; i < expr.children.size(); i++) {
                 // An ARRAY-typed slot built from a tuple literal is an array value
                 // (`[N x T]`), not a nested tuple — build it element-wise.
@@ -1777,6 +1932,22 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                 } else {
                     v = emitExpr(*expr.children[i], syms, pool, out, diag, slots[i]);
                 }
+                if (!isConstValue(v)) all_const = false;
+                else if (!isZeroConst(v)) all_zero = false;
+                vals.push_back(v);
+            }
+            if (all_const && vals.size() == slots.size()) {
+                if (all_zero) return "zeroinitializer";
+                std::string txt = "{ ";
+                for (std::size_t i = 0; i < vals.size(); i++) {
+                    if (i) txt += ", ";
+                    txt += llvmForRef(slots[i]) + " " + vals[i];
+                }
+                return txt + " }";
+            }
+            std::string acc = "undef";
+            for (std::size_t i = 0; i < expr.children.size(); i++) {
+                std::string const& v = vals[i];
                 std::string tmp = newTmp("tup");
                 out << "  " << tmp << " = insertvalue " << llty << " " << acc
                     << ", " << llvmForRef(slots[i]) << " " << v << ", " << i << "\n";
@@ -1895,6 +2066,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                             std::string cnd = newLabel("newc_cond");
                             std::string bdy = newLabel("newc_body");
                             std::string fin = newLabel("newc_end");
+                            std::string lat = newLabel("newc_latch");
                             out << "  br label %" << pre << "\n";
                             out << pre << ":\n";
                             out << "  br label %" << cnd << "\n";
@@ -1902,7 +2074,7 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                             std::string i = newTmp("ci");
                             std::string inx = newTmp("cinext");
                             out << "  " << i << " = phi i64 [ 0, %" << pre << " ], [ "
-                                << inx << ", %" << bdy << " ]\n";
+                                << inx << ", %" << lat << " ]\n";
                             std::string cmp = newTmp("ccmp");
                             out << "  " << cmp << " = icmp ult i64 " << i << ", " << n
                                 << "\n";
@@ -1925,6 +2097,9 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                                                 /*register_dtor=*/false,
                                                 /*scope=*/nullptr, out);
                             }
+                            // the back edge leaves a LATCH: the body may emit blocks
+                            // (an element's hook walk can loop).
+                            out << "  br label %" << lat << "\n" << lat << ":\n";
                             out << "  " << inx << " = add i64 " << i << ", 1\n";
                             out << "  br label %" << cnd << "\n";
                             out << fin << ":\n";
@@ -2240,10 +2415,10 @@ void emitConstructHooks(std::string const& addr, widen::TypeRef type,
         // obligation exists even hook-less (the POD-opaque rule: an importer
         // cannot fill fields it can't see).
         if (typeNeedsHook(et, true) || widen::sizeIsDynamic(et)) {
-            for (int i = 0; i < n; i++) {
-                std::string gep = emitElemAddr(addr, et, std::to_string(i), out);
+            emitCountedLoop(n, /*reverse=*/false, out, [&](std::string const& i) {
+                std::string gep = emitElemAddr(addr, et, i, out);
                 emitConstructHooks(gep, et, out, in_ctor_body);
-            }
+            });
         }
         return;
     }
@@ -2321,10 +2496,10 @@ void emitDestructHooks(std::string const& addr, widen::TypeRef type,
         widen::TypeRef et = arrayElemOf(cs);
         // Dynamic element: always routed (mirrors emitConstructHooks).
         if (typeNeedsHook(et, false) || widen::sizeIsDynamic(et)) {
-            for (int i = n; i-- > 0; ) {
-                std::string gep = emitElemAddr(addr, et, std::to_string(i), out);
+            emitCountedLoop(n, /*reverse=*/true, out, [&](std::string const& i) {
+                std::string gep = emitElemAddr(addr, et, i, out);
                 emitDestructHooks(gep, et, out);
-            }
+            });
         }
         return;
     }
@@ -2422,13 +2597,46 @@ std::string emitArrayLiteralValue(widen::TypeRef arrType, ast::Node const& rhs,
     assert(static_cast<long>(elems.size()) == total
         && "emitArrayLiteralValue: element count != array size (classify validated)");
     bool elem_array = widen::form(widen::strip(elem)) == widen::Type::Form::kArray;
-    std::string acc = "undef";
+    // Every element's value first (in order — the evaluation order is unchanged).
+    std::vector<std::string> vals;
+    vals.reserve(elems.size());
+    bool all_const = true, all_zero = true;
     for (std::size_t i = 0; i < elems.size(); i++) {
         // An ARRAY-typed element (a nested array) is built as an array value, not a
         // tuple — recurse; otherwise the leaf scalar / tuple value.
         std::string v = (elem_array && elems[i]->kind == ast::Kind::kTupleExpr)
             ? emitArrayLiteralValue(elem, *elems[i], syms, pool, out, diag)
             : emitExpr(*elems[i], syms, pool, out, diag, elem);
+        if (!isConstValue(v)) all_const = false;
+        else if (!isZeroConst(v)) all_zero = false;
+        vals.push_back(v);
+    }
+    // ALL CONSTANT (a default fill, a literal table): ONE constant aggregate — never an
+    // insertvalue per element. All-zero is `zeroinitializer` (a store site memsets it).
+    if (all_const) {
+        if (all_zero || vals.empty()) return "zeroinitializer";
+        // Nest by dims (outer first): the flat run of `inner` elements per row.
+        std::function<std::string(std::size_t, std::size_t&)> build =
+            [&](std::size_t d, std::size_t& at) -> std::string {
+                std::string txt = "[";
+                for (int k = 0; k < dims[d]; k++) {
+                    if (k) txt += ", ";
+                    if (d + 1 == dims.size()) {
+                        txt += elem_ll + " " + vals[at++];
+                    } else {
+                        std::vector<int> rest(dims.begin() + d + 1, dims.end());
+                        txt += llvmForRef(widen::internArray(elem, rest)) + " "
+                             + build(d + 1, at);
+                    }
+                }
+                return txt + "]";
+            };
+        std::size_t at = 0;
+        return build(0, at);
+    }
+    std::string acc = "undef";
+    for (std::size_t i = 0; i < elems.size(); i++) {
+        std::string const& v = vals[i];
         std::vector<long> ix(dims.size());        // flat index -> dim indices
         long rem = static_cast<long>(i);
         for (int k = static_cast<int>(dims.size()) - 1; k >= 0; k--) {
@@ -2649,6 +2857,13 @@ void emitInitFill(std::string const& addr, widen::TypeRef type,
             emitAggregateTransfer(addr, src, sty, /*is_move=*/true, out);
             return;
         }
+        // A same-typed POD aggregate moves storage to storage: memcpy, then the husk.
+        if (isBlitAggregate(sty) && !agg_widen && !widen::sizeIsDynamic(sty)
+            && widen::deepStrip(init.inferred_type) == widen::deepStrip(type)) {
+            emitBlit(addr, src, sty, out);
+            emitNullLeaves(src, init.inferred_type, out);
+            return;
+        }
         std::string raw = newTmp("mv");
         out << "  " << raw << " = load " << llvmForRef(init.inferred_type)
             << ", ptr " << src << "\n";
@@ -2683,6 +2898,16 @@ void emitInitFill(std::string const& addr, widen::TypeRef type,
             emitAggregateTransfer(addr, src, sty, /*is_move=*/false, out);
             return;
         }
+        // A same-typed POD aggregate copies storage to storage: memcpy. (The value path
+        // would load the whole aggregate — and a field operand, its whole OBJECT.)
+        if (!is_move && isAstLvalue(init) && isBlitAggregate(sty) && !agg_widen
+            && !widen::sizeIsDynamic(sty)
+            && widen::deepStrip(init.inferred_type) == widen::deepStrip(type)) {
+            std::string src = emitLvalueAddr(init, syms, pool, out, diag,
+                                             /*allow_partial=*/true);
+            emitBlit(addr, src, sty, out);
+            return;
+        }
     }
     // A copy (or a move from an RVALUE — no source storage to null).
     std::string val;
@@ -2693,7 +2918,7 @@ void emitInitFill(std::string const& addr, widen::TypeRef type,
     } else {
         val = emitExpr(init, syms, pool, out, diag, type);
     }
-    out << "  store " << llty << " " << val << ", ptr " << addr << "\n";
+    emitStoreValue(llty, val, addr, type, out);
 }
 
 // FINALIZE storage at `addr` as a constructed object of `type`: run the ctor
@@ -2954,6 +3179,8 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                     emitCopy(tgt, slot, sT, out);
                 } else if (widen::hasInPlaceClass(sT)) {
                     emitAggregateTransfer(tgt, slot, sT, /*is_move=*/false, out);
+                } else if (isBlitAggregate(sT) && !widen::sizeIsDynamic(sT)) {
+                    emitBlit(tgt, slot, sT, out);
                 } else {
                     std::string raw = newTmp("mv");
                     out << "  " << raw << " = load " << Tll << ", ptr " << slot
@@ -3048,6 +3275,10 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 emitAggregateSwap(addr_a, addr_b, sty, out);
                 return;
             }
+            if (isBlitAggregate(sty) && !widen::sizeIsDynamic(sty)) {
+                emitBlitSwap(addr_a, addr_b, sty, out);
+                return;
+            }
             std::string va = newTmp("swap");
             std::string vb = newTmp("swap");
             out << "  " << va << " = load " << ll << ", ptr " << addr_a << "\n";
@@ -3123,12 +3354,13 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 std::string cnd = newLabel("deld_cond");
                 std::string lb = newLabel("deld_body");
                 std::string le = newLabel("deld_end");
+                std::string lt = newLabel("deld_latch");
                 out << "  br label %" << cnd << "\n";
                 out << cnd << ":\n";
                 std::string i = newTmp("di");
                 std::string iprev = newTmp("diprev");
                 out << "  " << i << " = phi i64 [ " << cnt << ", %" << dbody
-                    << " ], [ " << iprev << ", %" << lb << " ]\n";
+                    << " ], [ " << iprev << ", %" << lt << " ]\n";
                 std::string cmp = newTmp("dcmp");
                 out << "  " << cmp << " = icmp ugt i64 " << i << ", 0\n";
                 out << "  br i1 " << cmp << ", label %" << lb << ", label %"
@@ -3140,6 +3372,8 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 // stride new[] allocated and `p[i]` indexes by.
                 std::string elem = emitElemAddr(p, pointee, iprev, out);
                 emitDestructHooks(elem, pointee, out);
+                // back edge from a LATCH: the element's dtor walk may emit blocks.
+                out << "  br label %" << lt << "\n" << lt << ":\n";
                 out << "  br label %" << cnd << "\n";
                 out << le << ":\n";
                 out << "  call void @" << g_free_sym << "(ptr " << hdr << ")\n";
@@ -4035,6 +4269,7 @@ void emitGlobalDestruct(ast::GlobalVar const& gv, std::ostream& out) {
 
 void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     strings::Pool pool;
+    g_const_aggs.clear();
 
     std::ostringstream body;
     std::vector<ast::Node const*> nested;
@@ -4442,6 +4677,10 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     out << "target triple = \"x86_64-pc-linux-gnu\"\n\n";
     strings::emit(pool, out);
     if (!pool.texts.empty()) out << "\n";
+    for (std::size_t i = 0; i < g_const_aggs.size(); i++)
+        out << "@.agg_" << i << " = private unnamed_addr constant "
+            << g_const_aggs[i].first << " " << g_const_aggs[i].second << "\n";
+    if (!g_const_aggs.empty()) out << "\n";
     if (!module_fns.count(g_alloc_sym)) out << "declare ptr @" << g_alloc_sym << "(i64)\n";
     if (!module_fns.count(g_free_sym)) out << "declare void @" << g_free_sym << "(ptr)\n";
     if (g_has_main) {
@@ -4452,7 +4691,9 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     // arg in a temp alloca, so a such a call in a loop reuses the slot instead of
     // leaking a fresh alloca each iteration.
     out << "declare ptr @llvm.stacksave.p0()\n";
-    out << "declare void @llvm.stackrestore.p0(ptr)\n\n";
+    out << "declare void @llvm.stackrestore.p0(ptr)\n";
+    out << "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\n";
+    out << "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n\n";
     emitOnDemand(body);
     out << body.str();
 }

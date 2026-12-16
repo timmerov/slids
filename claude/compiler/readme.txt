@@ -900,7 +900,19 @@ ANONYMOUS TUPLES + #x (landed this phase; spans every stage)
     an AliasRefresh when an alias target bakes and re-points every use (node types at
     walk-entry, entry types on bake) within the fixpoint, so a sizeof of an alias use
     folds against the real size (resolve keeps the kAlias wrapper on sizeof(Alias) so
-    the refresh can reach it). INDEXING is a per-segment walk in emitElementAddr:
+    the refresh can reach it). WHERE A DIM'S NAMES RESOLVE: a function signature
+    (resolveSignatureConstExprs), a local / function-internal global (resolveStmt), an
+    alias target (run's Pass 1b-alias-dims), a CLASS FIELD (resolveScopeBodies, beside
+    the field defaults, class frame open — so `b_[kN]` may name a file-scope, namespace
+    or the class's own const), a file-scope GLOBAL (run's Pass 1b) and a namespace /
+    class member global (resolveScopeBodies' member loop) (fields + globals 2026-12-15).
+    THE CLASS LAYOUT FOLLOWS: resolve built each field's kSlid slot from the provisional
+    type, so after the fixpoint constfold's refreshClassLayouts copies every BAKED field
+    node's type (g_baked_nodes — only a baked one; a usurper's base node legitimately
+    differs from its slot) and every alias-refreshed slot into ClassInfo::field_types and
+    re-interns the kSlid by name+def_id (the classifyClassSignature mechanism), so an
+    embedding class sees the real size too. Nothing reads a class size before it:
+    sizeof(Class) is a codegen GEP expression, never a constfold literal. INDEXING is a per-segment walk in emitElementAddr:
     dispatch on the CURRENT type each step (array dim -> GEP; tuple slot -> struct
     GEP), composing alias-element nested arrays + array->tuple->array chains; the old
     codegen rank check (a buggy duplicate of classify's per-level over-index) was
@@ -3331,9 +3343,29 @@ STAGE FILES (.h / .cpp pairs)
             and the value at the operand's type is exchanged/moved — a hook-bearing
             class (or a tuple/array with a class leaf) dispatches PER LEAF to the
             class's `@<Class>__$swap` / `__$move` op (`emitAggregateSwap`/`Transfer`),
-            a POD operand keeps the inline whole-value load/store (subject to swap's
-            exact-type rule, so two slots of differing type reject). codegen-only —
-            classify already types the partial index.
+            a POD SCALAR keeps the inline load/store, a POD AGGREGATE (array / tuple)
+            moves by llvm.memcpy and swaps by three memcpys through a stacksave'd temp
+            (emitBlit / emitBlitSwap; subject to swap's exact-type rule, so two slots of
+            differing type reject). codegen-only — classify already types the partial
+            index.
+            LARGE AGGREGATES NEVER TRAVEL AS SSA VALUES (2026-12-15). llc splits a
+            first-class aggregate load/store/insertvalue PER ELEMENT, superlinearly (an
+            8064-byte field: 8s for memory.sl, >1 min for a probe). So: (1) every
+            element walk over a constant count — emitConstructHooks / emitDestructHooks /
+            emitAggregateTransfer / emitAggregateSwap / emitNullLeaves — goes through
+            emitCountedLoop: unrolled up to kUnrollLimit (16) elements, ONE loop beyond
+            (reverse for destruction); its back edge leaves a dedicated LATCH block, as
+            the new[] / delete[] loops now do too, so a body that emits blocks keeps the
+            phi valid. (2) a same-typed POD aggregate copy / move / assign-from-temp /
+            swap from storage is memcpy (a class-free sub-tree inside a class-bearing
+            transfer too); the class-bearing rule is untouched (transfer invariant).
+            (3) an all-constant tuple / array literal (a default fill) is ONE constant
+            aggregate, `zeroinitializer` when all zero — never an insertvalue chain —
+            and emitStoreValue writes a constant aggregate over kConstStoreLimit (64)
+            bytes as llvm.memset (zero) or llvm.memcpy from a private `@.agg_N`
+            (emitted in the prologue). (4) a field READ from an addressable base
+            (`b.t_`, `p^.f`) addresses and loads the one slot, not the whole object;
+            extractvalue remains only for a genuine rvalue base.
             kNewExpr: a heap element must be sized — a primitive / pointer / array /
             TUPLE (compile-time typeByteSize, the tuple laid out with LLVM-default
             struct alignment) OR a CLASS (its size is a value — llc constant /

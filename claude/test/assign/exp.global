@@ -130,6 +130,7 @@ dial:turn 6
 knob=6
 addr=57
 grid2=130
+sized=77 88
 dial:dtor
 dial:dtor
 cog:dtor

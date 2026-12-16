@@ -9,6 +9,13 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
+  * sizeof of a global array is rejected: global int grid_[3]; sizeof(grid_) says "'grid_'
+    is a namespace, not a value or a type." (a local array works).
+
+  * a uint8 const in a constant expression folds in uint8 and wraps silently:
+    const uint8 kN = 252; kN * 32 is 128 — as an array size, a const intptr initializer,
+    or a run-time local. decide: widen, or report the overflow.
+
   * a private import can leak a method: declaredMemberOverloads (classify.cpp) has no
     visibility gate, unlike plain lookup, type names, and call overloads. a header
     imported privately by a template source that re-opens a public class to add a method

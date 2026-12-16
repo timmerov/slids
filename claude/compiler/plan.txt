@@ -5064,6 +5064,51 @@ NEW / DELETE CALL THE MEMORY MANAGER (2026-12-15; design plan-memory.txt)
   against libslids.o and run through memory.sl's MemoryManager. namespace.sl positive
   passes. Full suite not run.
 
+LARGE ARRAYS: LOOPS + MEMCPY, NEVER AGGREGATE SSA VALUES (2026-12-15)
+  - THE SYMPTOM. Once a named dim gave memory.sl's SmallBank its real uint8[8064] field,
+    libslids' llc step went from instant to 8s (an 8064 probe: >1 min). Two causes: codegen
+    UNROLLED every element walk (a 1000-element hooked field: 1000 calls in each of
+    ctor/dtor/copy/move/swap, 17K lines of IR), and it moved POD aggregates as FIRST-CLASS
+    SSA values (whole load/store, an insertvalue per element for a default fill, a whole-
+    object load + extractvalue for one field read), which llc splits per element.
+  - THE RULE. Plain data always moves by intrinsic, regardless of size: memcpy for copy /
+    move / assign / swap (through a temp), memset or a private constant for a large
+    constant fill. A hooked element array unrolls up to 16 elements and loops beyond.
+    Field reads from storage load the one slot. The transfer invariant is untouched: a
+    class element still runs its operator, now inside the loop.
+  - ON THE WAY. The new[] / delete[] element loops took the phi back edge from the body
+    label — invalid the moment the body emits blocks (an element whose hooks loop). Both
+    now branch through a latch block, like emitCountedLoop.
+  Result: memory.sl's llc 7.93s -> 0.03s; the 1000-element hooked probe 17,268 -> 345
+  lines. Coverage: test/class/field.sl — Many (20 hooked elements: copy / move / swap
+  counts, 40 built, reverse teardown; POD and 2-D int fields carried whole), Filled (a 40-
+  element constant default), new Many[3] / delete (a loop inside a loop). Full suite:
+  positives 96/96 (filtering memory.sl's exit-statistics lines), negatives all pass.
+
+NAMED ARRAY SIZES FOR CLASS FIELDS AND GLOBALS (2026-12-15, from lib/src/memory.sl:184
+`uint8 blocks_[kNSmallBlocks32*32]` — "Array size must be an integer constant.")
+  - THE GAP. A named constant sized a LOCAL or PARAM array, but never a class FIELD or a
+    GLOBAL: resolve never bound the names in their dim exprs, so constfold could not fold
+    them. Worse, the workaround was silently wrong: a field typed through an alias whose
+    size folds late (`alias Blocks = uint8[kN*32]; C(Blocks b_)`) kept the provisional
+    `uint8[1]` in the class LAYOUT — built at resolve, never revisited — so a run-time
+    index wrote past the object (a constant one reported "out of bounds ... uint8[1]").
+  - THE FIX. resolve: field dims in resolveScopeBodies beside the field defaults (class
+    frame open; every class kind passes there), file-scope global dims in run's Pass 1b,
+    member global dims in resolveScopeBodies' member loop. constfold: refreshClassLayouts
+    after the fixpoint copies each BAKED field node's type (g_baked_nodes) and each
+    alias-refreshed slot into ClassInfo::field_types and re-interns the kSlid by
+    name+def_id — classifyClassSignature's mechanism — so embedding classes follow.
+  - FOUND ON THE WAY (pre-existing, unchanged): a uint8 const in a dim expr folds in
+    uint8 and WRAPS — `const uint8 kN = 252; kN * 32` is 128 (local dims, const intptr,
+    run-time locals alike); memory.sl's kNSmallBlocks32 * 32 would size 128 bytes.
+    `sizeof(global_array)` reports "'g' is a namespace, not a value or a type".
+  Coverage: test/class/field.sl — Dims (file-scope, expression, namespace and own-class
+  const), Banked (alias-typed field, last byte via a run-time index), Holder (embeds it),
+  sizeof of each; negative: a global variable as a field size. test/assign/global.sl —
+  sized_ (file scope) and Space:ns_sized_ (namespace), last element via a run-time index.
+  Built by hand against the installed library (lib/src/memory.sl does not compile).
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

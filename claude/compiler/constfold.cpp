@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "diagnostic.h"
@@ -1581,6 +1582,11 @@ widen::TypeRef bakeDimsWalk(widen::TypeRef t,
     return t;
 }
 
+// Every node whose type bakeNodeDims rebuilt this run — refreshClassLayouts copies a
+// baked FIELD's type into its class's layout slot (and only a baked one: a field node's
+// type may legitimately differ from its slot otherwise, e.g. a usurper's base).
+std::set<parse::Node const*> g_baked_nodes;
+
 // Splice a node's folded const-expression dims into its type (and entry). dim_exprs
 // is the type tree's array dims in PRE-ORDER (name dims outer, type-position dims
 // inner); each non-null must have folded to a POSITIVE INTEGER literal. `final`
@@ -1613,6 +1619,7 @@ void bakeNodeDims(parse::Node& n, parse::Tree& tree, bool final,
         if (n.resolved_entry_id >= 0)
             tree.entries[n.resolved_entry_id].slids_type = rebuilt;
         n.return_type = rebuilt;
+        g_baked_nodes.insert(&n);
         if (n.kind == parse::Kind::kAliasDecl) {
             refreshes.push_back({n.name, old_type, rebuilt});
             refreshEntries(tree, refreshes);   // re-point eager uses' entry types now
@@ -1631,6 +1638,36 @@ void finalizeArrayDims(parse::Node& n, parse::Tree& tree, diagnostic::Sink& diag
     for (auto& p : n.params)   if (p) finalizeArrayDims(*p, tree, diag, refreshes);
     bool dummy = false;
     bakeNodeDims(n, tree, /*final=*/true, dummy, diag, refreshes);
+}
+
+// THE CLASS LAYOUT FOLLOWS ITS FIELDS' BAKED TYPES. resolve registered each field slot
+// from its PROVISIONAL type: a const-expression dim reads `[1]` until it folds, and a field
+// typed through an alias whose target bakes late holds the alias's provisional underlying.
+// Once dims are final, a class with such a field re-interns its kSlid — same name + def_id
+// key, so every reference (an embedding class included) sees the real layout. Classify's
+// inferred-field patch (classifyClassSignature) uses the same mechanism. A deferred
+// (kNoType) field is classify's to infer; skipped.
+void refreshClassLayouts(parse::Tree& tree, std::vector<AliasRefresh> const& rs) {
+    for (auto& [cls, info] : tree.classes) {
+        bool changed = false;
+        for (std::size_t i = 0; i < info.field_types.size(); i++) {
+            widen::TypeRef t = info.field_types[i];
+            if (t == widen::kNoType) continue;
+            parse::Node const* p = i < info.field_params.size() ? info.field_params[i]
+                                                                 : nullptr;
+            widen::TypeRef nt = (p && g_baked_nodes.count(p)) ? p->return_type
+                                                              : refreshAliasType(t, rs);
+            if (nt != t) {
+                info.field_types[i] = nt;
+                changed = true;
+            }
+        }
+        if (changed) {
+            std::string name = widen::get(cls).name;   // capture BEFORE internSlid (arena)
+            int def_id = widen::get(cls).def_id;
+            widen::internSlid(name, info.field_types, def_id);
+        }
+    }
 }
 
 // Refresh every node's return_type from the accumulated alias refreshes (the
@@ -1655,6 +1692,7 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
     // uses). bakeNodeDims records them + refreshes entries; walk refreshes each
     // node's type at entry.
     std::vector<AliasRefresh> refreshes;
+    g_baked_nodes.clear();
     bool changed = true;
     while (changed) {
         changed = false;
@@ -1677,6 +1715,7 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
             for (auto& n : tree.nodes) refreshNodeTypes(*n, refreshes);
             refreshEntries(tree, refreshes);
         }
+        refreshClassLayouts(tree, refreshes);
     }
     // Fixpoint check: any kConst whose rhs never folded is unresolvable
     // (cyclic or refers to a non-constant). Emit ONE diagnostic at the

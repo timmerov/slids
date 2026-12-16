@@ -20,3 +20,14 @@ strs = zz world
 Hooked:ctor: 8
 deep = 29
 Hooked:dtor: 8
+dims = 11 22 33 44 68
+banked = 55 7 260
+holder = 66 7 9 264
+many copy = 20 7 8
+many move = 20 9
+many swap = 20 3 9
+many made = 40 19 20 5
+filled = 1 40
+many gone = 40 0
+new many = 100
+del many = 100 40
