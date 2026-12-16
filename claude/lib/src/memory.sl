@@ -8,7 +8,8 @@ the compiler generates code that calls slids:memory:alloc and free.
 
 warning: do not call new or delete from within these functions.
 for reasons that should be obvious.
-but that means no calls to println(String);
+but that means no calls to println(String).
+and no calls to dump(#x).
 
 alloc must return pointers aligned to 16 bytes.
 slids will sometimes add a count prefix.

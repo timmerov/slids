@@ -1,0 +1,18 @@
+usage: slidsc [options] <source.sl>
+       slidsc --instantiate <dir> -o <out.ll> [-I <path>...] [<obj.o>...]
+
+Compile one Slids source file to LLVM IR.
+
+options:
+  -o <out.ll>          write IR to <out.ll> (default: stdout). Also writes the
+                       template demand file <out.sli> next to it.
+  -I <path>            add <path> to the import search path (repeatable)
+  -M                   write make dependencies to stdout
+  -MF <deps.d>         write make dependencies to <deps.d>
+  --scan-deps <frag.mk>
+                       lex only: write the make fragment that wires up this
+                       consumer's template-library instantiation stage, then exit
+  --instantiate <dir>  instantiation stage: no source file; build every template
+                       flavor demanded by the .sli files under <dir>. Symbols
+                       already defined by the listed <obj.o> files are left out.
+  -h, -?, --help       show this help and exit

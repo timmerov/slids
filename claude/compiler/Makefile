@@ -24,10 +24,17 @@ $(TARGET): $(OBJS)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
 $(BUILD_DIR)/%.o: %.cpp
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) -I$(BUILD_DIR) -c -o $@ $<
+
+# help.txt is the --help text: wrapped in a raw string literal and #included
+# by main.cpp, so editing it rebuilds main.o.
+$(BUILD_DIR)/help.inc: help.txt | $(BUILD_DIR)
+	{ printf 'R"SLIDSHELP('; cat $<; printf ')SLIDSHELP"\n'; } > $@
+
+$(BUILD_DIR)/main.o: $(BUILD_DIR)/help.inc
 
 clean:
-	rm -f $(OBJS) $(DEPS) $(TARGET)
+	rm -f $(OBJS) $(DEPS) $(TARGET) $(BUILD_DIR)/help.inc
 
 # One line per binary, "<absolute path> <directory>", for make.sh's
 # name-clash check (the same format as lib/slids.mk's print-bins).

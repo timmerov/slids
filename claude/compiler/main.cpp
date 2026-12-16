@@ -212,15 +212,26 @@ std::string dropDefinedSymbols(std::string const& ir, std::set<std::string> cons
     return out.str();
 }
 
+// The --help text: compiler/help.txt, wrapped as a raw string literal by the
+// Makefile.
+char const* const kHelpText =
+#include "help.inc"
+    ;
+
+// The short usage: help.txt's first paragraph (up to the first blank line),
+// then a pointer to --help. Always a usage error: stderr, exit 1.
+int usage() {
+    std::string help = kHelpText;
+    auto end = help.find("\n\n");
+    std::cerr << help.substr(0, end == std::string::npos ? help.size() : end + 1)
+              << "try 'slidsc --help'\n";
+    return 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "usage: slidsc <source.sl> [-o <out.ll>] [-I <path>...] "
-                     "[-MF <deps.d>|-M] [--instantiate <dir>] "
-                     "[--scan-deps <frag.mk>]\n";
-        return 1;
-    }
+    if (argc < 2) return usage();
 
     if (std::string(argv[1]) == "--type-selftest") {
         return widen::typeSelfTest(std::cout) ? 0 : 1;
@@ -230,9 +241,17 @@ int main(int argc, char** argv) {
     // [<obj.o>...]` — no root source. Reads every .sli in the pool, builds every
     // demanded flavor (and what their bodies demand, across libraries) in ONE
     // TU, and leaves out what a listed object already defines.
-    bool stage = std::string(argv[1]) == "--instantiate";
+    bool stage = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "-h" || arg == "-?" || arg == "--help") {
+            std::cout << kHelpText;
+            return 0;
+        }
+        if (arg == "--instantiate") stage = true;
+    }
     std::vector<std::string> stage_objs;
-    std::string in_path = stage ? std::string() : argv[1];
+    std::string in_path;
     std::string out_path;
     std::vector<std::string> import_paths;
     std::string deps_path;      // -MF <file>: write make deps to this file
@@ -241,22 +260,37 @@ int main(int argc, char** argv) {
     std::string scan_path;      // --scan-deps <file>: lex-only import scan; write
                                 //   the make fragment wiring the consumer's
                                 //   template-library instantiation stage
-    for (int i = stage ? 1 : 2; i < argc; ++i) {
+    for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (stage && arg.size() > 2 && arg.compare(arg.size() - 2, 2, ".o") == 0) {
-            stage_objs.push_back(arg);
-        } else if (arg == "-o" && i + 1 < argc) {
+        bool takes_value = arg == "-o" || arg == "-I" || arg == "-MF" ||
+                           arg == "--instantiate" || arg == "--scan-deps";
+        if (takes_value && i + 1 >= argc) {
+            std::cerr << "slidsc: error: missing argument to '" << arg << "'\n";
+            return usage();
+        }
+        if (arg == "-o") {
             out_path = argv[++i];
-        } else if (arg == "-I" && i + 1 < argc) {
+        } else if (arg == "-I") {
             import_paths.push_back(argv[++i]);
-        } else if (arg == "-MF" && i + 1 < argc) {
+        } else if (arg == "-MF") {
             deps_path = argv[++i];
         } else if (arg == "-M") {
             deps_stdout = true;
-        } else if (arg == "--instantiate" && i + 1 < argc) {
+        } else if (arg == "--instantiate") {
             inst_dir = argv[++i];
-        } else if (arg == "--scan-deps" && i + 1 < argc) {
+        } else if (arg == "--scan-deps") {
             scan_path = argv[++i];
+        } else if (arg.size() > 1 && arg[0] == '-') {
+            std::cerr << "slidsc: error: unknown option '" << arg << "'\n";
+            return usage();
+        } else if (stage && arg.size() > 2 &&
+                   arg.compare(arg.size() - 2, 2, ".o") == 0) {
+            stage_objs.push_back(arg);
+        } else if (in_path.empty()) {
+            in_path = arg;
+        } else {
+            std::cerr << "slidsc: error: more than one source file\n";
+            return usage();
         }
     }
 
@@ -268,10 +302,13 @@ int main(int argc, char** argv) {
     std::vector<std::string> extra_imports;
     std::set<std::string> stage_defined;
     if (stage) {
-        if (inst_dir.empty() || out_path.empty()) {
-            std::cerr << "usage: slidsc --instantiate <dir> -o <out.ll> [-I <path>...] "
-                         "[<obj.o>...]\n";
-            return 1;
+        if (!in_path.empty()) {
+            std::cerr << "slidsc: error: --instantiate takes no source file\n";
+            return usage();
+        }
+        if (out_path.empty()) {
+            std::cerr << "slidsc: error: --instantiate requires -o <out.ll>\n";
+            return usage();
         }
         for (auto const& o : stage_objs)
             if (!readDefinedSymbols(o, stage_defined)) return 1;
@@ -314,10 +351,9 @@ int main(int argc, char** argv) {
         for (auto& d : inst_demands)
             if (seen.insert(d).second) uniq.push_back(d);
         inst_demands = std::move(uniq);
-    } else if (!inst_dir.empty()) {
-        std::cerr << "slidsc: error: --instantiate takes no source file: "
-                     "slidsc --instantiate <dir> -o <out.ll> [<obj.o>...]\n";
-        return 1;
+    } else if (in_path.empty()) {
+        std::cerr << "slidsc: error: no source file\n";
+        return usage();
     }
 
     diagnostic::Sink diag;
