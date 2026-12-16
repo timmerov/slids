@@ -112,7 +112,7 @@ stdc import {
 alloc requests larger than this will directly call
 stdc:malloc() and stdc:free().
 */
-const intptr kHuge = 0;
+const intptr kHuge = 1024*1024;
 
 HugeHeader(
     (const char)[] debug_info_,
@@ -157,7 +157,11 @@ DoubleCircularList(
 SmallBucket(
     uint8 size_,
     DoubleCircularList free_banks_,
-    DoubleCircularList full_banks_
+    DoubleCircularList full_banks_,
+
+    /* debugging */
+    int64 nallocs_,
+    int64 nfrees_
 ) {
     void init(uint8 size) {
         size_ = size;
@@ -234,9 +238,11 @@ MemoryManager(
     SmallBucket small128_,
 
     /* debugging */
-    intptr count_news_,
-    intptr count_frees_,
-    intptr count_errors_
+    int64 nallocs_medium_,
+    int64 nfrees_medium_,
+    int64 nallocs_huge_,
+    int64 nfrees_huge_,
+    int64 dbg_errors_
 ) {
     _() {
         small32_.init(32);
@@ -253,15 +259,13 @@ MemoryManager(
         so we can't allocate more memory than will fit in 7 bytes.
         */
         if (size < 0) {
-            count_errors_++;
+            dbg_errors_++;
             return nullptr;
         }
         if (size >= (1<<(7*8))) {
-            count_errors_++;
+            dbg_errors_++;
             return nullptr;
         }
-
-        ++count_news_;
 
         /* allocate a small block. */
         if (size < 32) {
@@ -283,13 +287,15 @@ MemoryManager(
         }
 
         /* allocate a standard block. */
-        return alloc_huge(size);
+        return alloc_medium(size);
     }
 
     /* allocate a small block from the bucket. */
     void^ alloc_small(
-        SmallBucket^ bucket
+        mutable SmallBucket^ bucket
     ) {
+        bucket^.nallocs_++;
+
         /* get the first free bank. */
         bank = <SmallBank^> <void^> bucket^.free_banks_.first();
 
@@ -335,8 +341,17 @@ MemoryManager(
         return ^bank^.blocks_[offset];
     }
 
+    /* allocate a standard block. */
+    void^ alloc_medium(intptr size) {
+        nallocs_medium_++;
+        nallocs_huge_--;
+        return alloc_huge(size);
+    }
+
     /* allocate a huge block. */
     void^ alloc_huge(intptr size) {
+        nallocs_huge_++;
+
         /* allocate memory for the header. */
         full_size = sizeof(HugeHeader) + size;
         hdr HugeHeader[] = stdc:malloc(full_size);
@@ -366,11 +381,9 @@ MemoryManager(
             we should really assert here.
             but not brave enought. yet.
             */
-            ++count_errors_;
+            ++dbg_errors_;
             return;
         }
-
-        ++count_frees_;
 
         /* free small blocks. */
         small = <uint8[]> ptr;
@@ -384,11 +397,13 @@ MemoryManager(
         huge = <HugeHeader[]> ptr;
         --huge;
         if (huge^.size_ > kHuge) {
+            ++nfrees_huge_;
             stdc:free(huge);
             return;
         }
 
-        stdc:free(ptr);
+        /* free standard blocks. */
+        free_medium(ptr);
     }
 
     /* free a small block. */
@@ -410,14 +425,14 @@ MemoryManager(
         bit uint8 = 1 << rem;
         bank^.hdr_.bitmap_[byte] |= bit;
 
+        /* get the bank's bucket. */
+        bucket = from_bank(bank^);
+        bucket^.nfrees_++;
+
         /* switch chains when a full block frees. */
         if (bank^.hdr_.free_ == 0) {
             bank^.hdr_.chain_.remove();
-            switch (bank^.hdr_.size_) {
-                32: {
-                    small32_.free_banks_.insert(^bank^.hdr_.chain_);
-                }
-            }
+            bucket^.free_banks_.insert(^bank^.hdr_.chain_);
         }
 
         /* update the counters. */
@@ -425,16 +440,66 @@ MemoryManager(
         bank^.hdr_.used_--;
     }
 
+    /* free standard block. */
+    void free_medium(void^ ptr) {
+        huge = <HugeHeader[]> ptr;
+        --huge;
+        ++nfrees_medium_;
+        stdc:free(huge);
+    }
+
+    SmallBucket^ from_bank(
+        SmallBank^ bank
+    ) {
+        switch (bank^.hdr_.size_) {
+            32: { return ^small32_; }
+            64: { return ^small64_; }
+            128: { return ^small128_; }
+        }
+        /* we're gonna crash. */
+        dbg_errors_++;
+        return nullptr;
+    }
+
     void print() {
         /* grab counts before dump changes them. */
-        news = count_news_;
-        frees = count_frees_;
-        errors = count_errors_;
+        nallocs32 = small32_.nallocs_;
+        nfrees32 = small32_.nfrees_;
+        nallocs64 = small64_.nallocs_;
+        nfrees64 = small64_.nfrees_;
+        nallocs128 = small128_.nallocs_;
+        nfrees128 = small128_.nfrees_;
+        nallocs_medium = nallocs_medium_;
+        nfrees_medium = nfrees_medium_;
+        nallocs_huge = nallocs_huge_;
+        nfrees_huge = nfrees_huge_;
+        errors = dbg_errors_;
 
-        dump(#news);
-        dump(#frees);
-        leaked = news - frees;
-        dump(#leaked);
+        leaked32 = nallocs32 - nfrees32;
+        dump(#nallocs32);
+        dump(#nfrees32);
+        dump(#leaked32);
+
+        leaked64 = nallocs64 - nfrees64;
+        dump(#nallocs64);
+        dump(#nfrees64);
+        dump(#leaked64);
+
+        leaked128 = nallocs128 - nfrees128;
+        dump(#nallocs128);
+        dump(#nfrees128);
+        dump(#leaked128);
+
+        leaked_medium = nallocs_medium - nfrees_medium;
+        dump(#nallocs_medium);
+        dump(#nfrees_medium);
+        dump(#leaked_medium);
+
+        leaked_huge = nallocs_huge - nfrees_huge;
+        dump(#nallocs_huge);
+        dump(#nfrees_huge);
+        dump(#leaked_huge);
+
         dump(#errors);
     }
 }
@@ -464,7 +529,7 @@ must be called manually if main is foreign.
 */
 void exit() {
     /* do nothing. */
-    //g_mm^.print();
+    g_mm^.print();
 }
 
 /* allocate raw memory. */
