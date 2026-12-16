@@ -292,9 +292,9 @@ String (
         }
 
         /* special handling for memory manager. */
-        /*if (cap <= 31) {
+        if (cap <= 31) {
             cap = 31;
-        } else if (cap <= 63) {
+        } /*else if (cap <= 63) {
             cap = 63;
         } else*/
         {
@@ -302,8 +302,12 @@ String (
             cap = (cap + 0x0F) & ~0x0F;
         }
 
+        /* allocate new storage. */
         new_storage = new char[cap];
         strcpy(new_storage, storage_, size_);
+
+        /* delete the old storage. */
+        delete storage_;
 
         capacity_ = cap;
         storage_ <-- new_storage;

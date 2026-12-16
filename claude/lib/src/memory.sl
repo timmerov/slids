@@ -94,6 +94,7 @@ the old blocks are removed from their bucket.
 the new (possibly bigger) free block is added to the appropriate bucket.
 */
 
+
 import slids.dump;
 import slids.memory;
 
@@ -128,37 +129,48 @@ DoubleCircularList(
     }
 
     DoubleCircularList^ first() {
-        if (prev_ == next_) {
+        if (prev_ == ^self) {
             return nullptr;
         }
         return next_;
     }
 
-    /* our next points at the new entry. */
+    /* insert at the end of the circle. */
     void insert(mutable DoubleCircularList^ dcl) {
-        dcl^.next_ = next_;
-        dcl^.prev_ = ^self;
-        next_ = dcl;
+        dcl^.next_ = ^self;
+        dcl^.prev_ = prev_;
+        prev_^.next_ = dcl;
+        prev_ = dcl;
+    }
+
+    /* remove ourselves from the list. */
+    void remove() {
+        if (next_ == ^self) {
+            return;
+        }
+        next_^.prev_ = prev_;
+        prev_^.next_ = next_;
     }
 }
 
 SmallBucket(
+    uint8 size_,
     DoubleCircularList free_banks_,
     DoubleCircularList full_banks_
 ) {
-    _() {
+    void init(uint8 size) {
+        size_ = size;
         free_banks_.init();
         full_banks_.init();
-    }
-    ~() {
     }
 }
 
 const int kNSmallBlocks32 = 252;
+const int kBitMapSize = 32;
 
 SmallHeader(
-    DoubleCircularList chain,
-    uint8 bitmap_[16], /* 1=block used, 0=free. */
+    DoubleCircularList chain_,
+    uint8 bitmap_[kBitMapSize], /* 0=block used, 1=free. */
     uint8 size_, /* 32,64,128 */
     uint8 step_, /* 1,2,4 */
     uint8 count_, /* 252,126,63 */
@@ -167,13 +179,20 @@ SmallHeader(
     uint8 pad_[10],
     uint8 index_ = 1
 ) {
-    void init() {
-        step_ = size_ / 32;
-        count_ uint8 = kNSmallBlocks32 * 32 / size_;
+    void init(uint8 size) {
+        size_ = size;
+        step_ = size / 32;
+        count_ uint8 = kNSmallBlocks32 * 32 / size;
         used_ = 0;
         free_ = count_;
+        uint8 mask = 0;
+        switch (size) {
+            32: { mask = 0xFF; }
+            64: { mask = 0x55; }
+            128: { mask = 0x11; }
+        }
         for (p^ : bitmap_) {
-            p^ = 0;
+            p^ = mask;
         }
         for (p^ : pad_) {
             p^ = 0;
@@ -186,25 +205,21 @@ SmallBank(
     SmallHeader hdr_,
     uint8 blocks_[kNSmallBlocks32*32]
 ) {
-    void init32() {
-        hdr_.size_ = 32;
-        init();
-    }
-
-    void init() {
+    void init(uint8 size) {
         /* finish initalizing the header. */
-        hdr_.init();
+        hdr_.init(size);
 
         /*
         initialize all of the block headers.
         one byte immediately before the block.
+        this index is one-based.
         */
         for (
             uint8 idx = 1,
             ptr = <uint8[]> ^hdr_.index_
-        ) (idx < kNSmallBlocks32) {
+        ) (idx <= kNSmallBlocks32) {
             idx += hdr_.step_;
-            ptr += hdr_.size_;
+            ptr += size;
         } {
             ptr^ = idx;
         }
@@ -219,22 +234,83 @@ MemoryManager(
     intptr count_news_,
     intptr count_frees_
 ) {
-    _() { }
-    ~() { }
+    _() {
+        small32_.init(32);
+    }
+    ~() {
+    }
 
+    /* dispatch to the appropriate allocator. */
     void^ alloc(intptr size) {
         ++count_news_;
+
+        /* allocate a small block. */
+        if (size <= 31) {
+            return alloc_small(^small32_);
+        }
 
         /* round up the size. */
         size = (size + 0x0F) & ~0x0F;
 
-        /* dispatch. */
+        /* allocate a huge block. */
         if (size > kHuge) {
             return alloc_huge(size);
         }
+
+        /* allocate a standard block. */
         return alloc_huge(size);
     }
 
+    /* allocate a small block from the bucket. */
+    void^ alloc_small(
+        SmallBucket^ bucket
+    ) {
+        /* get the first free bank. */
+        bank = <SmallBank^> <void^> bucket^.free_banks_.first();
+
+        /* allocate a new bank. */
+        if (bank == nullptr) {
+            bank = <SmallBank^> <void^> stdc:malloc(sizeof(SmallBank));
+            bank^.init(bucket^.size_);
+            bucket^.free_banks_.insert(^bank^.hdr_.chain_);
+        }
+
+        /*
+        find the first free block.
+        this index is zero-based.
+        */
+        idx = 0;
+        for (i : 0..kBitMapSize) {
+            bm = bank^.hdr_.bitmap_[i];
+            if (bm == 0) {
+                continue;
+            }
+            for (k : 0..8) {
+                bit uint8 = 1 << k;
+                if (bm & bit) {
+                    idx = i * 8 + k;
+                    bank^.hdr_.bitmap_[i] &= ~bit;
+                    break outer;
+                }
+            }
+        } :outer;
+
+        /* adjust counters. */
+        bank^.hdr_.used_++;
+        bank^.hdr_.free_--;
+
+        /* switch chains when the block fills. */
+        if (bank^.hdr_.free_ == 0) {
+            bank^.hdr_.chain_.remove();
+            bucket^.full_banks_.insert(^bank^.hdr_.chain_);
+        }
+
+        /* return pointer to user data. */
+        offset = 32 * idx;
+        return ^bank^.blocks_[offset];
+    }
+
+    /* allocate a huge block. */
     void^ alloc_huge(intptr size) {
         /* allocate memory for the header. */
         full_size = sizeof(HugeHeader) + size;
@@ -251,14 +327,23 @@ MemoryManager(
         return <void^> ^hdr[1];
     }
 
+    /* dispatch to the appropriate free function. */
     void free(void^ ptr) {
         if (ptr == nullptr) {
             return;
         }
         ++count_frees_;
 
+        /* free small blocks. */
+        small = <uint8[]> ptr;
+        --small;
+        if (small^ > 0) {
+            free_small(ptr);
+            return;
+        }
+
         /* free huge blocks. */
-        huge HugeHeader[] = ptr;
+        huge = <HugeHeader[]> ptr;
         --huge;
         if (huge^.size_ > kHuge) {
             stdc:free(huge);
@@ -268,13 +353,49 @@ MemoryManager(
         stdc:free(ptr);
     }
 
+    /* free a small block. */
+    void free_small(void^ raw_ptr) {
+        /* get the one-based block index. */
+        ptr = <uint8[]> raw_ptr;
+        idx int = ptr[-1] - 1;
+
+        /* move to the first user block. */
+        first = ptr - 32*idx;
+
+        /* move to the header. */
+        raw_hdr = first - sizeof(SmallHeader);
+        bank = <SmallBank^> raw_hdr;
+
+        /* set the free bit. */
+        byte = idx / 8;
+        rem = idx - 8 * byte;
+        bit uint8 = 1 << rem;
+        bank^.hdr_.bitmap_[byte] |= bit;
+
+        /* switch chains when a full block frees. */
+        if (bank^.hdr_.free_ == 0) {
+            bank^.hdr_.chain_.remove();
+            switch (bank^.hdr_.size_) {
+                32: {
+                    small32_.free_banks_.insert(^bank^.hdr_.chain_);
+                }
+            }
+        }
+
+        /* update the counters. */
+        bank^.hdr_.free_++;
+        bank^.hdr_.used_--;
+    }
+
     void print() {
-        dump(#count_news_);
-        dump(#count_frees_);
-        leaked = count_news_ - count_frees_;
+        /* grab counts before dump changes them. */
+        count_news = count_news_;
+        count_frees = count_frees_;
+
+        dump(#count_news);
+        dump(#count_frees);
+        leaked = count_news - count_frees;
         dump(#leaked);
-        size = sizeof(SmallBank);
-        dump(#size);
     }
 }
 
