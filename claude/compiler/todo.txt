@@ -23,6 +23,12 @@ BUGS
     header-class landing (2026-12-01) reaches it. fix: filter by declVisibleAt with the
     access file at its six call sites.
 
+  * a construction list puts the BASE in slot 0 only when the base is visible: Base : Der(d_, e_);
+    Der d(, 7, 8); sets d_=7, e_=8. under an OPAQUE base (String : Format) there is no base slot,
+    so Format fmt(, Format:Option:kLeftJustify); compiles but sets float_style_, not justify_,
+    and the todo's intended spelling Format fmt(/*String*/, kLeft, /*fixed*/, /*pad*/, /*plus*/, 10);
+    shifts every field by one, silently. decide which spelling is canon; make the other an error.
+
   * a pointer conversion that changes kind drops const silently: (const int32)[] it;
     void^ v = it; and int32^ r = it; both compile. so does void^ v = const_array; (it
     decays through an iterator) while int32[] q = const_array; is rejected.
@@ -46,9 +52,6 @@ BUGS
   * a const pointer field default reports a const write: Foo(const char[] f = "field") { }
     says "Cannot write to a const value." at the default's initialization.
 
-  * vector.sl remove(T^ it, count) does `it - storage` on a reference: "Arithmetic is not allowed on a
-    reference" when any flavor's remove-by-pointer is used (guthrie 1815). likely `<T[]> <mutable> it`.
-
   * a computed array decayed into a pointer that OUTLIVES the statement dangles silently:
     char[] p = arr + c;  p = arr + c;  return arr + c; (char[] fn)  <char[]> (arr + c)  (char arr[2]).
     the decay funnel's _$decay spill dies at the semicolon. earlier ruling: an array rvalue in a
@@ -60,9 +63,9 @@ BUGS
   * String ss; ss += arr + c; (char arr[2], char c) says "No matching overload for 'op+='", but
     String + (arr + c) and f(arr + c) (f takes char[]) compile. the same computed char[2] should bind.
 
-  * a bare 0 or 1 literal in a String chain prints as a bool once the chain is already a String:
-    println(String + 0) prints 0, but println(String + "" + 0) prints false (and 1 prints true).
-    the literal converts through String's op=(bool) instead of the integer one.
+  * a bare 0 or 1 literal in a String chain doesn't compile: println(String + 0) and
+    println(String + "" + 0) both say "Ambiguous operator 'op+=': more than one overload of
+    class 'String' matches source type 'int' equally well." (0 and 1 also fit bool / char).
 
   * One known unrejected corner, recorded in the docs: a completer-side construction list passing an explicit
     initializer for opaque content nested in a mixed tuple slot of a computed class is silently refilled to defaults
@@ -76,27 +79,18 @@ BUGS
     Class shdw; shdw Amt = 5; should desugar to: shdw = (Amt=5);
     should work as long as Amt = 5; is valid and Class = Amt; is valid.
 
-  * this does not compile in bug.sl: int iarr[2] = (2,1); dump(#iarr[0]);
-    if you comment out all calls to dump, bug.sl still fails trying to compile a stale
-    .sli instantiation file.
+  * unverified: with every dump call commented out, bug.sl still failed trying to compile a
+    stale .sli instantiation file.
 
   * two pre-existing behaviors in inline-local template bodies: a cloned body can't
     dispatch a local class's operator (Grow<Loc2> with a Loc2 op+ fails "Operator '+' is not defined on class 'T'"), and an
     explicit T^ param store needs the <T^> <mutable> idiom because the munge consts the pointee (I used vector.sl's next()
     idiom in Sack.put).
 
-  * when we import a header .slh, the associated source .sl file is side-loaded. and compiled.
-    always. the fuck? the design is that templates are compiled exactly once per instantiation.
-    String is an opaque class. but we can use it. main.sl does not know the sizeof String. but
-    we can do layout for classes with String fields.
-    Vector is an opaque template. we should be able to use public templates with public classes.
-    Vector<String> for example. we should never need to load vector.sl.
-    we write a .sli file that imports string, vector and instantiates Vector<String>.
-    as with String, main.sl does not know the size of Vector<String>. but we should be able to
-    do layout for classes with Vector<String> fields. exactly the same way we did for classes
-    with String fields.
-    the tricky bit is using Vector with a private class Priv.
-    proposal: handle them exactly the same way. the .sli file imports main.sl, vector and
+  * a public template used with a consumer-PRIVATE class still loads the template source:
+    Vector<Priv> needs `import+ slids.vector;`. (plain `import` no longer side-loads, and
+    Vector<String> fields lay out opaquely.)
+    proposal: handle Priv exactly the way public classes are handled. the .sli file imports main.sl, vector and
     instantiates Vector<Priv>. there are issues:
     main.o imports symbols exported by inst_priv.o. those files need to be combined so the private
     symbols are not visible during the link stage.
@@ -104,13 +98,6 @@ BUGS
     maybe try again.
     next issue: every class in main.sl gets a unique name when it's compiled to main.o.
     every class must get the exact same unique name when it's compiled to inst_priv.o.
-
-  * revisit class object initialization when a class has a mixture of private and non-blittable
-    fields. currently we can initialize the first n blittables. the rest are stranded.
-    empty tuple fields mean skip the field.
-    String:Format for example. String has private fields. Format has public fields. want to be
-    able to do this:
-    Format fmt(/*String*/, kLeft, /*fixed*/, /*pad*/, /*plus*/, 10);
 
   * a typeless const at file scope fails: const int kSize = 4; const kTwice = 2 * kSize;
     reports "Unknown type ''". the same line inside a function works.
@@ -165,12 +152,6 @@ UNBLOCKED FEATURES
     hides Base's op=. option: fall back to Base's op= when Derived has none taking b
     (assigns only the base part). the explicit spelling: d.Base = b.
 
-  * reject a bare expression statement with no possible side effect (`arr[0];`,
-    `p^;`, `a + b;`, `s.x_;`). a bare name (`x;`) stays legal: it "uses" x.
-
-  * review: a bare `arr[0];` statement touches arr (evaluate-and-discard, accepted
-    today). suggest `arr;` instead.
-
   * allow taking the address of a temp object when it's dereferenced within the
     same expression: base = (<Base^> ^Derived)^;
     today: "Cannot take the address of 'Derived'." (user/guthrie/runner.sl gt_or_gte).
@@ -195,9 +176,7 @@ UNBLOCKED FEATURES
     a body local that shadows a kept private const is renamed too, and a helper
     taken by address (`^helper`) is not renamed.
 
-  * allow construction with move operator.
-    allow assignment/move with placement new.
-    save_container <-- container;
+  * allow assignment/move with placement new ("Expected ';'" today):
     new(ptr) Container = container;
     new(ptr) Container <-- container;
 
@@ -232,12 +211,6 @@ UNBLOCKED FEATURES
     which is new grammar that's kinda backwards from variables.
     x^ means pointer to object. ^x means object to pointer.
     Type^ means object to pointer. ^TypePtr would mean pointer to object.
-
-  * this should work:
-    Format fmt(,Format:Option:kLeftJustify);
-    Format derives from String. we cannot initialize String from the list.
-    but that tuple entry is blank. so we should be able to skip it.
-    hrm...
 
   * should we be able to take the address of a temporary variable?
 
@@ -280,12 +253,6 @@ UNBLOCKED FEATURES
     random link error.
     Local-type instance with the template source absent — focused error; structurally impossible
     rather than unbuilt (nobody else can emit the flavor).
-
-  * SWAP WITH AN INC/DEC OPERAND — `x++ <--> y++` (and `--`) now parses, but the swap
-    rejects it with "a swap operand must be an lvalue": the operand is the incremented
-    form, not a plain one. Store / assignment targets already handle this — the bump lifts
-    to the phrase edge and the residual lvalue is what's written — so the fix is to give
-    both swap operands that same target lowering. Small, parallels the landed store path.
 
   * EXPRESSION ALIAS — an author-driven optimization. guthrie.sl vote() holds three
     pointers (it, rankings, bloc) where the last two are fixed offsets from the first.
@@ -361,7 +328,6 @@ UNBLOCKED FEATURES
     the whole TU: candidate.slh's `alias slids;` reaches everything that imports it.
     - symptom: `alias slids;` in both candidate.slh and guthrie.sl fails guthrie.sl:309 with
       "'MapNode' is a class in more than one aliased namespace; qualify the re-open."
-    - the same-file duplicate alias false-error is a separate item under BUGS.
     - rule: a header's alias does not reach its importers. no exception for a .slh/.sl pair:
       candidate.sl needs its own alias to use Vector bare.
     - where the scope starts: keep today's behavior, the whole file, even above the alias line.
@@ -466,18 +432,9 @@ BLOCKED FEATURES
     surfaces. No case that normal
     scoping can't resolve deterministically has surfaced; revisit only when one does.
 
-  * the problem is:
-    T fn<T>(T t){ return T; } -->
-    int fn<int>(int t){ return t; } no problem
-    Class fn<Class>((const Class)^ t){ return t^; } there's a copy here so it works, right?
-    Class^ fn<Class^>((const Class)^ t){ return t; } which fails cause ##type of t is const
-    and return type is mutable.
-    these are valiant efforts:
-    const Class^ fn<const Class^>(const Class^ t) return t; }
-    (const Class)^ fn<(const Class)^>((const Class)^ t) return t; }
-    but they fail because the const is stripped from the template type at the same time
-    aliases are reduced to their base type.
-    so const Class^ and (const Class)^ both become Class^.
+  * T fn<T>(T t) { return t; } called as fn<Class^>(^c) fails "Cannot drop 'const'": the
+    bare-T convention consts the parameter's pointee, and the return type is mutable.
+    (fn<const Class^> and fn<(const Class)^> work.)
 
   * there are use cases for compare operators to return non-primitives.
     like vector compare that returns a vector of bools.
@@ -557,10 +514,6 @@ REACH GOALS
         TClass<T>(T t_) { }
         TClass<int> a; TClass<I> b; TClass<II> c;
 
-  * this doesn't currently compile:
-    TClass<T>() { global T gt = 0; }
-    we don't know we need to add a global until the type is instantiated.
-
   * UNINSTANTIATED TEMPLATE BODIES ARE UNCHECKED. A template's body is held in
     parse state until a call binds its type-list, so a template nobody calls can
     contain any nonsense that parses — undefined names, type errors — and the
@@ -627,9 +580,9 @@ ASPIRATIONAL FEATURES (someday; low priority, may never land)
     off the lvalue, so `x++ ++` is two bumps of x — NOT the C `(x++)++`-needs-an-
     lvalue problem; slids doesn't evaluate-then-rebump). Blocked GRAMMATICALLY, not
     semantically: parsePostfix applies ONE postfix ++/-- and returns, so a second
-    `++` is a parse error. Low priority / low utility. Prereq:
-    `x++ AS AN LVALUE` (above) — same lift-the-bump-off-the-lvalue machinery. Needs
-    parsePostfix to LOOP ++/--.
+    `++` is an error ("The operand of '++' must be a variable"). Low priority / low
+    utility. The lift-the-bump-off-the-lvalue machinery has landed (a postfix in an
+    assignment target); what's left is parsePostfix looping ++/--.
 
   * REDUNDANT / NESTED TYPE GROUPING accepted silently — `((((int)))) x` parses as
     `int`, at any nesting depth. Each `(T)` layer is a size-1 tuple that collapses to
@@ -638,7 +591,7 @@ ASPIRATIONAL FEATURES (someday; low priority, may never land)
     pointless parens. Open: reject / warn on grouping with nothing to scope. Note
     parseType recurses one frame per `(` layer, so a pathological depth is a theoretical
     parser-stack DoS. Same 1-tuple-collapse root as UNIT ARRAY WITH A NON-SCALAR ELEMENT
-    above. Pinned by vardecl.sl (`((((int)))) grp`). Low priority; harmless today.
+    below. Pinned by vardecl.sl (`((((int)))) grp`). Low priority; harmless today.
 
   * review whether array to reference is a single cast or a chain of two casts.
     int arr[5]; ^arr[0] is iterator. fn(arr) desugars to fn(^arr[0]) so it can match
@@ -653,18 +606,11 @@ ASPIRATIONAL FEATURES (someday; low priority, may never land)
     so we *could* allow it. probably don't want to.
     Class c += 1; would also be allowed.
 
-  * the is-pod? question is too strict. all classes are not-pod. but a class with no
-    ctor/dtor and no overloaded move/copy/swap operator is pod for that operation.
-    STATE (2026-07-12): the transfer gate is now STRUCTURAL — `hasInPlaceClass`, "is a class
-    physically in this storage?" — so EVERY class transfer calls `@Class__$copy` / `__$move`
-    / `__$swap`, and a class can never be treated as POD for a transfer. That was the fix: the
-    gate USED to be `typeNeedsHook` ("has a ctor body?"), which let a hook-less class fall
-    into a blit twin that silently skipped the author's op<--. This item is the OPTIMIZATION
-    on the other side of that fix: a class with no ctor/dtor AND only the SYNTHESIZED
-    copy/move/swap has a transfer function whose body IS a memberwise blit, so the call could
-    be inlined away at the site. Do it as a CODEGEN peephole keyed on "the class's op is
-    synthesized and its fields are all POD" — never by weakening the gate, which is what
-    reintroduces the bug. (LLVM already inlines these; measure before bothering.)
+  * a class with no ctor/dtor and only the SYNTHESIZED copy/move/swap transfers by calling
+    a function whose body is a memberwise blit. the call could be inlined at the site: a
+    codegen peephole keyed on "the class's op is synthesized and its fields are all POD" —
+    never by weakening the transfer gate (that reintroduces the skipped-op<-- bug). LLVM
+    already inlines these; measure before bothering.
 
   * what should (a,b) = (b,a) do? IT SWAPS — the whole right side is evaluated BEFORE any
     target is written, so both slots read the OLD values. This is no longer an accident of
