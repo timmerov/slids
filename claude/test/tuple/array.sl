@@ -624,7 +624,7 @@ int32 main() {
 //}
 
 /* a const-expression dimension must be positive (0 / negative rejected). */
-//-EXPECT-ERROR: Array size must be a positive integer constant.
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
 //int neg_dim_zero() {
 //    const int N = 0;
 //    int a[N];
@@ -633,7 +633,7 @@ int32 main() {
 //}
 
 /* a LITERAL dimension is validated the same way — a zero literal is rejected. */
-//-EXPECT-ERROR: Array size must be a positive integer constant.
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
 //int neg_dim_zero_literal() {
 //    int a[0];
 //    a[0] = 1;
@@ -641,7 +641,7 @@ int32 main() {
 //}
 
 /* every dimension is validated, including a non-first one in a multi-dim array. */
-//-EXPECT-ERROR: Array size must be a positive integer constant.
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
 //int neg_dim_zero_multi() {
 //    int a[3][0];
 //    a[0][0] = 1;
@@ -649,7 +649,7 @@ int32 main() {
 //}
 
 /* a zero in a comma dim list is rejected too (it desugars to a chained dim). */
-//-EXPECT-ERROR: Array size must be a positive integer constant.
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
 //int neg_dim_zero_comma() {
 //    int a[0,3];
 //    a[0][0] = 1;

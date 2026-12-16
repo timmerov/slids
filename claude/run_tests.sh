@@ -27,11 +27,30 @@ make ${OPTS} -C user/ || { echo "user build FAILED"; exit 1; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+# FAIL lines in red — only on a terminal (a log / redirect stays plain). Applied
+# AFTER tee, so the tally files the awk below parses stay uncolored.
+if [ -t 1 ]; then
+    RED=$'\033[31m'
+    RESET=$'\033[0m'
+else
+    RED=""
+    RESET=""
+fi
+colorize() {
+    if [ -n "$RED" ]; then
+        sed -u "s/^  FAIL.*/${RED}&${RESET}/"
+    else
+        cat
+    fi
+}
+# A nonzero failure count in red.
+red_if() { if [ "$1" -ne 0 ]; then printf '%s%4d%s' "$RED" "$1" "$RESET"; else printf '%4d' "$1"; fi; }
+
 echo "running positive tests..."
-make ${OPTS} -C test/ positives 2>&1 | tee "$TMP/pos.out"
+make ${OPTS} -C test/ positives 2>&1 | tee "$TMP/pos.out" | colorize
 
 echo "running negative tests..."
-make ${OPTS} -C test/ negatives 2>&1 | tee "$TMP/neg.out"
+make ${OPTS} -C test/ negatives 2>&1 | tee "$TMP/neg.out" | colorize
 
 # Aggregate the per-subdir tally lines into grand totals. The runners print
 # "N passed, M failed" (positives) and "N passed, S skipped, M failed"
@@ -49,10 +68,10 @@ total_fail=$((pos_fail + neg_fail))
 
 echo
 echo "==================== SUMMARY ===================="
-printf "  positive:  %4d passed, %4d failed\n" "$pos_pass" "$pos_fail"
-printf "  negative:  %4d passed, %4d skipped, %4d failed\n" "$neg_pass" "$neg_skip" "$neg_fail"
+printf "  positive:  %4d passed, %s failed\n" "$pos_pass" "$(red_if "$pos_fail")"
+printf "  negative:  %4d passed, %4d skipped, %s failed\n" "$neg_pass" "$neg_skip" "$(red_if "$neg_fail")"
 echo   "  -------------------------------------------------"
-printf "  total:     %4d passed, %4d skipped, %4d failed\n" "$total_pass" "$neg_skip" "$total_fail"
+printf "  total:     %4d passed, %4d skipped, %s failed\n" "$total_pass" "$neg_skip" "$(red_if "$total_fail")"
 echo "================================================="
 
 [ "$total_fail" -eq 0 ]

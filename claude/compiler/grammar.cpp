@@ -235,13 +235,20 @@ struct Parser {
     // (`[a,b]` -> `[b][a]`) when appending. The single dim-group parser shared by the
     // core-type suffix chain (parseType) and the name-anchored dims (parseNameDims).
     // Returns false (after error()) on a non-positive / malformed literal dim or a
-    // rejected non-literal.
+    // rejected non-literal. `allow_zero`: a literal 0 is accepted (a class FIELD's name
+    // dims — the ZERO-LENGTH TAIL; parseNameDims checks it is the outermost dim).
     bool parseBracketGroup(std::vector<std::string>& spell,
                            std::vector<std::unique_ptr<parse::Node>>& exprs,
-                           bool allow_expr) {
+                           bool allow_expr, bool allow_zero = false) {
         while (true) {
             if (peek().kind == token::Kind::kIntLiteral) {
-                if (std::strtoll(peek().text.c_str(), nullptr, 10) <= 0) {
+                long long v = std::strtoll(peek().text.c_str(), nullptr, 10);
+                if (v == 0 && !allow_zero) {
+                    error("A zero-length array is allowed only as the last field of a "
+                          "class.");
+                    return false;
+                }
+                if (v < 0) {
                     error("Array size must be a positive integer constant.");
                     return false;
                 }
@@ -509,19 +516,28 @@ struct Parser {
     // `type`; a const-EXPRESSION dim bakes a provisional `[1]` and pushes a dim_expr
     // (folded + baked for real in constfold). Returns false (after error()) on a
     // malformed / non-positive literal dim. Shared by var-decls and parameters.
+    // `zero_tail`: a class FIELD — its OUTERMOST dim may be a literal 0 (the
+    // zero-length tail; resolve/classify check it is the last field).
     bool parseNameDims(std::string& type,
                        std::vector<std::unique_ptr<parse::Node>>& dim_exprs,
-                       bool& any_dim_expr) {
+                       bool& any_dim_expr, bool zero_tail = false) {
+        bool outermost = true;
         while (peek().kind == token::Kind::kLBracket) {
             advance();   // [
             std::vector<std::string> bracket_spell;
             std::vector<std::unique_ptr<parse::Node>> bracket_expr;
             // Name-dims always allow a const-EXPRESSION dim (the dim_exprs sink folds it).
-            if (!parseBracketGroup(bracket_spell, bracket_expr, /*allow_expr=*/true)) {
+            if (!parseBracketGroup(bracket_spell, bracket_expr, /*allow_expr=*/true,
+                                   zero_tail)) {
                 return false;
             }
             // Append this bracket's dims reversed (the comma transpose).
             for (std::size_t k = bracket_spell.size(); k-- > 0; ) {
+                if (bracket_spell[k] == "0" && !outermost) {
+                    error("Only the outermost dimension of a zero-length array may be 0.");
+                    return false;
+                }
+                outermost = false;
                 type += "[" + bracket_spell[k] + "]";
                 if (bracket_expr[k]) any_dim_expr = true;
                 dim_exprs.push_back(std::move(bracket_expr[k]));
@@ -573,8 +589,10 @@ struct Parser {
     // discard). `parse_name_dims` enables name-anchored array dims after the name
     // (var-decl / param shape; a for-var has none). On a Required site with no name,
     // `missing_name_error` is reported. Returns false on a diagnosed error.
+    // `zero_tail`: a class FIELD — its outermost name dim may be 0 (parseNameDims).
     bool parseDeclarator(NamePolicy policy, bool parse_name_dims, bool allow_qualified,
-                         char const* missing_name_error, Declarator& d) {
+                         char const* missing_name_error, Declarator& d,
+                         bool zero_tail = false) {
         d.file_id = peek().file_id;
         d.tok = pos;
         std::vector<std::unique_ptr<parse::Node>> type_dims;
@@ -626,7 +644,7 @@ struct Parser {
                 advance();
             }
             if (parse_name_dims
-                && !parseNameDims(d.type, d.dim_exprs, d.any_dim_expr)) {
+                && !parseNameDims(d.type, d.dim_exprs, d.any_dim_expr, zero_tail)) {
                 return false;
             }
             // The NAMED function-pointer form — `bool fn(int, int)^`: the signature
@@ -4969,12 +4987,15 @@ struct Parser {
                 advance();   // mutable
             }
             Declarator pd;
+            // A CLASS field list (allow_incomplete) admits a zero-length tail.
             if (!parseDeclarator(NamePolicy::Required, /*parse_name_dims=*/true,
                                  /*allow_qualified=*/false,
-                                 "Expected parameter name.", pd)) {
+                                 "Expected parameter name.", pd,
+                                 /*zero_tail=*/allow_incomplete)) {
                 return false;
             }
             auto p = newNodeAt(parse::Kind::kParam, pd.file_id, pd.tok);
+            p->zero_tail_ok = allow_incomplete;
             p->name = std::move(pd.name);
             p->name_tok = pd.name_tok;
             p->is_mutable = is_mutable;

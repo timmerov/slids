@@ -219,11 +219,6 @@ int32 main() {
     delete snull;
     println(String + "survived null delete");
 
-    /* new T[0] — a zero-count array allocates, constructs nothing, frees. */
-    z = new Simple[0];
-    delete z;
-    println(String + "empty array ok");
-
     /* delete takes ANY pointer expression, not just a variable: a NON-variable
        lvalue (array element / tuple slot) is freed AND nulled back; an rvalue (a
        call return) is freed with nothing to null. */
@@ -400,6 +395,12 @@ int32 main() {
        form (the addr is already in hand) is a statement. */
     //-EXPECT-ERROR: must be a placement new
     //new Simple(1);
+
+    /* new T[0] — a CONSTANT zero count is a zero-length array, legal only as the
+       last field of a class. */
+    //-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+    //z = new Simple[0];
+    //delete z;
 
     return 0;
 }

@@ -180,6 +180,21 @@ Filled(int vals_[40] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1
                         20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
                         36, 37, 38, 39, 40)) { }
 
+/* a ZERO-LENGTH ARRAY as the LAST field names the memory past the class. it adds
+   nothing to sizeof (which still pads to the class's alignment), sits right after the
+   previous field aligned for its element, and indexes WITHOUT a bounds check.
+   construction, zero-fill and copy never touch it. only the OUTERMOST dimension may be
+   0, and a named constant may spell it. */
+Tail(
+    (const char)[] info_ = "tail",
+    intptr size_,
+    uint8 index_ = 1,
+    uint8 data_[0]
+) { }
+Tail2(int8 n_ = 3, int words_[0][4]) { }
+const intptr kNone = 0;
+Tail3(int16 n_, uint8 b_[kNone]) { }
+
 int32 main() {
 
     // every field default-initialized.
@@ -280,6 +295,28 @@ int32 main() {
         println(String + "del many = " + g_gone + " " + g_last_gone);
     }
 
+    // zero-length tails over a heap buffer. Tail: 8+8+1 = 17 padded to 24, data_ at 17.
+    // Tail2: 1 padded to 4, words_ at 4 (aligned for int). Tail3: 2.
+    {
+        uint8[] buf = new uint8[64];
+        for (intptr k = 0) (k < 64) { k += 1; } { buf[k] = 170; }
+        Tail^ t = new(buf) Tail;
+        t^.data_[0] = 7;
+        t^.data_[10] = 9;           // past sizeof: no bounds check
+        uint8[] d = t^.data_;       // decays like any array
+        println(String + "tail = " + sizeof(Tail) + " " + t^.info_ + " " + buf[16] + " "
+                  + buf[17] + " " + buf[27] + " " + d[10] + " " + buf[30]);
+        Tail u;
+        u.size_ = 5;
+        t^ = u;                     // the copy stops at the fields
+        println(String + "tail copy = " + t^.size_ + " " + buf[17] + " " + buf[27]);
+        Tail2^ w = new(buf) Tail2;
+        w^.words_[1][2] = 5;        // 4 + (1*4 + 2)*4 = 28
+        println(String + "tail2 = " + sizeof(Tail2) + " " + w^.n_ + " " + buf[28] + " "
+                  + sizeof(Tail3));
+        delete buf;
+    }
+
     return 0;
 }
 
@@ -361,3 +398,49 @@ int32 main() {
 //-EXPECT-ERROR: Array size must be an integer constant.
 //global intptr g_dimvar = 3;
 //BadDim(int a_[g_dimvar]) { }
+
+/* a zero-length array must be the LAST field... */
+//-EXPECT-ERROR: must be the last field
+//MidTail(uint8 d_[0], int n_) { }
+
+/* ...including once a re-open appends fields to an incomplete class. */
+//-EXPECT-ERROR: must be the last field
+//OpenTail(uint8 d_[0], ...) { }
+//OpenTail(int n_) { }
+
+/* only the OUTERMOST dimension may be 0. */
+//-EXPECT-ERROR: Only the outermost dimension of a zero-length array may be 0.
+//InnerZero(int w_[4][0]) { }
+
+/* nowhere but a class field: a local, a global, a parameter, a tuple slot, a named
+   constant that folds to 0, a `new` of zero elements. */
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//int zloc() { int z[0]; return 0; }
+
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//global uint8 g_z[0];
+
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//void zparam(uint8 z[0]) { }
+
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//global (int, uint8[0]) g_zt;
+
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//int zconst() { int z[kNone]; return sizeof(z); }
+
+//-EXPECT-ERROR: A zero-length array is allowed only as the last field of a class.
+//int znew() { int[] p = new int[0]; delete p; return 0; }
+
+/* a for over the tail: it has no length. */
+//-EXPECT-ERROR: A zero-length array has no length to loop over.
+//int zfor() { Tail t; for (b^ : t.data_) { b^ = 0; } return 0; }
+
+/* a class ending in a zero-length array is never a base: the derived fields would
+   lie on top of the tail... */
+//-EXPECT-ERROR: ends in a zero-length array and cannot be a base class
+//Tail : TailDer(int more_) { }
+
+/* ...nor a field of another class, last or not. */
+//-EXPECT-ERROR: ends in a zero-length array and cannot be a field of another class
+//WrapTail(int n_, Tail t_) { }

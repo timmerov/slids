@@ -2326,7 +2326,9 @@ void inferExpr(parse::Tree& tree, parse::Node& e,
             // A constant integer index is bounds-checked against a fixed-size
             // array; an iterator has no known length, so no check. char literals
             // carry their numeric codepoint as text (so a `char` index counts).
-            if (array
+            // A ZERO-LENGTH tail (`T x[0]`, a class's last field) names the memory past
+            // the class: like an iterator, it has no length to check against.
+            if (array && arrayFirstDim(base.inferred_type) > 0
                 && (index.kind == parse::Kind::kIntLiteral
                     || index.kind == parse::Kind::kUintLiteral
                     || index.kind == parse::Kind::kCharLiteral)) {
@@ -2728,6 +2730,15 @@ void inferExpr(parse::Tree& tree, parse::Node& e,
                     diagnostic::report(diag, {e.file_id, e.tok,
                         "An array size must be an integer; got "
                         + quoteType(size.inferred_type) + ".", {}});
+                }
+                // A CONSTANT zero count (a literal, or folded to one) is a zero-length
+                // array — legal only as a class's last field.
+                if ((size.kind == parse::Kind::kIntLiteral
+                     || size.kind == parse::Kind::kUintLiteral)
+                    && std::strtoll(size.text.c_str(), nullptr, 10) == 0) {
+                    diagnostic::report(diag, {size.file_id, size.tok,
+                        "A zero-length array is allowed only as the last field of a "
+                        "class.", {}});
                 }
             }
             if (e.children[1]) {
@@ -9312,6 +9323,13 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
                     : widen::internArray(at.elem,
                         std::vector<int>(at.dims.begin() + 1, at.dims.end()));
                 slots.assign(count, e);
+                // A ZERO-LENGTH tail names the memory past its class: no length.
+                if (count == 0) {
+                    diagnostic::report(diag, {it_ref.file_id, it_ref.tok,
+                        "A zero-length array has no length to loop over.", {}});
+                    classifyStmt(tree, *s.children[2], fn_return_type, diag);
+                    return;
+                }
             }
             // Both a tuple and an array (expression iterable) route here; name the
             // iterable correctly in diagnostics.
@@ -10099,6 +10117,91 @@ void explodeAggregateAug(parse::Tree& tree, parse::Node& s, widen::TypeRef fn_re
 // across scopes) sees the full signature. Members only; a function nested in a BODY
 // is handled by classifyFunctionBody's own pre-pass. ctor/dtor hooks (no entry) are
 // no-op'd by classifyFunctionSignature's resolved_entry_id guard.
+// THE ZERO-LENGTH TAIL — `T x[0]` (outermost dim 0), legal only as a class's LAST
+// field: it adds nothing to the size and names the memory past the class.
+bool isZeroTail(widen::TypeRef t) {
+    widen::TypeRef s = widen::strip(t);
+    return widen::form(s) == widen::Type::Form::kArray
+        && !widen::get(s).dims.empty() && widen::get(s).dims.front() == 0;
+}
+
+// A class whose layout ENDS in a zero-length tail (an imported opaque class's fields
+// are hidden — it never reports).
+bool endsInZeroTail(widen::TypeRef t) {
+    widen::TypeRef s = widen::strip(t);
+    if (widen::form(s) != widen::Type::Form::kSlid) return false;
+    std::vector<widen::TypeRef> const& slots = widen::get(s).slots;
+    return !slots.empty() && isZeroTail(slots.back());
+}
+
+// The first class held BY VALUE in `t` (itself, or an array / tuple of one,
+// recursively) that ends in a zero-length tail, else kNoType.
+widen::TypeRef byValueZeroTailClass(widen::TypeRef t) {
+    widen::TypeRef s = widen::strip(t);
+    switch (widen::form(s)) {
+        case widen::Type::Form::kSlid:
+            return endsInZeroTail(s) ? s : widen::kNoType;
+        case widen::Type::Form::kArray:
+            return byValueZeroTailClass(widen::get(s).elem);
+        case widen::Type::Form::kTuple: {
+            std::vector<widen::TypeRef> slots = widen::get(s).slots;
+            for (widen::TypeRef sl : slots) {
+                widen::TypeRef c = byValueZeroTailClass(sl);
+                if (c != widen::kNoType) return c;
+            }
+            return widen::kNoType;
+        }
+        // A pointer / iterator holds no storage of the class; the rest hold no class.
+        case widen::Type::Form::kPointer: case widen::Type::Form::kIterator:
+        case widen::Type::Form::kPrimitive: case widen::Type::Form::kVoid:
+        case widen::Type::Form::kAnyptr: case widen::Type::Form::kAlias:
+        case widen::Type::Form::kConst: case widen::Type::Form::kNone:
+        case widen::Type::Form::kTmplUse: case widen::Type::Form::kFunction:
+            return widen::kNoType;
+    }
+    return widen::kNoType;
+}
+
+// Check one class's layout against the zero-length-tail rules, once per class (every
+// opening runs the signature pre-pass): a tail must be the LAST field (re-open appends
+// included), and a class ending in one is never a base (a derived class's fields would
+// lie on top of the tail) nor held by value in another class's field. A refinement's
+// usurper (`$Name`, zero fields of its own) is the one derived class allowed.
+void checkZeroTailLayout(parse::Tree& tree, widen::TypeRef s, diagnostic::Sink& diag) {
+    static std::set<widen::TypeRef> checked;
+    if (!checked.insert(s).second) return;
+    auto it = tree.classes.find(s);
+    if (it == tree.classes.end()) return;
+    parse::ClassInfo const& info = it->second;
+    std::size_t n = info.field_types.size();
+    for (std::size_t i = 0; i < n && i < info.field_params.size(); i++) {
+        parse::Node const* p = info.field_params[i];
+        int file_id = p ? p->file_id : info.def_file_id;
+        int tok = p ? (p->name_tok >= 0 ? p->name_tok : p->tok) : info.def_tok;
+        widen::TypeRef ft = info.field_types[i];
+        if (isZeroTail(ft) && i + 1 != n) {
+            diagnostic::report(diag, {file_id, tok,
+                "A zero-length array must be the last field of class '" + info.name
+                + "'.", {}});
+        }
+        widen::TypeRef inner = byValueZeroTailClass(ft);
+        if (inner == widen::kNoType) continue;
+        auto iit = tree.classes.find(inner);
+        std::string iname = iit != tree.classes.end() ? iit->second.name
+                                                      : widen::get(inner).name;
+        if (info.field_names[i] == "_$base") {
+            if (!info.name.empty() && info.name[0] == '$') continue;   // usurper
+            diagnostic::report(diag, {info.def_file_id, info.def_tok,
+                "Class '" + iname + "' ends in a zero-length array and cannot be a "
+                "base class.", {}});
+        } else {
+            diagnostic::report(diag, {file_id, tok,
+                "Class '" + iname + "' ends in a zero-length array and cannot be a "
+                "field of another class.", {}});
+        }
+    }
+}
+
 // Infer typeless FIELD types from their (constfold-folded) default literals and
 // patch the class's kSlid layout slots. Mirrors classifyFunctionSignature for params,
 // but a field is a LAYOUT slot, so after inferring we re-intern the handle with the
@@ -10148,6 +10251,7 @@ void classifyClassSignature(parse::Tree& tree, widen::TypeRef classType,
         int def_id = widen::get(s).def_id;
         widen::internSlid(name, info.field_types, def_id);
     }
+    checkZeroTailLayout(tree, s, diag);
 }
 
 // THE OVERLOAD-SET DECLARATION CHECK — a default parameter makes a candidate's arity a

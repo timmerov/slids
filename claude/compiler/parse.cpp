@@ -304,6 +304,7 @@ std::unique_ptr<Node> cloneNode(Node const& n) {
     c->agg_conv_spill = n.agg_conv_spill;
     c->alias_literal = n.alias_literal;
     c->is_mutable = n.is_mutable;
+    c->zero_tail_ok = n.zero_tail_ok;
     c->tmpl_value_param = n.tmpl_value_param;
     c->is_virtual = n.is_virtual;
     c->out_of_line = n.out_of_line;

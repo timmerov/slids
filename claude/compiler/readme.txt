@@ -24,6 +24,14 @@ owns the struct layout (codegen GEPs fields by INDEX, sizes via the GEP-null /
 ptrtoint helper), name mangling happens at the parse->ast seam (desugar), and the
 per-class derived facts (needs_ctor/dtor) are computed in resolve.
 
+COMMAND LINE: compiler/help.txt IS the --help text. The Makefile wraps it in a raw
+string literal (build/compiler/help.inc, #included by main.cpp — editing help.txt
+rebuilds main.o). Its first paragraph doubles as the short usage printed (stderr,
+exit 1) on no arguments and after every usage error. Options and the source may come
+in any order; an unknown option, a missing option value, a second source, or no source
+is an error. `--instantiate` anywhere selects the stage. `-h` / `-?` / `--help` print
+help.txt (stdout, exit 0). `--type-selftest` stays hidden (argv[1] only).
+
 DESIGN PRINCIPLES
 
   * Stages = code (executive decisions). Products = data + ALL manipulation APIs.

@@ -115,14 +115,15 @@ stdc:malloc() and stdc:free().
 const intptr kHuge = 1024*1024;
 
 HugeHeader(
-    (const char)[] debug_info_,
-    intptr size_
+    (const char)[] debug_info_ = nullptr,
+    intptr size_ = 0,
+    uint8 user_data_[0]
 ) {
 }
 
 DoubleCircularList(
-    DoubleCircularList^ prev_,
-    DoubleCircularList^ next_
+    DoubleCircularList^ prev_ = nullptr,
+    DoubleCircularList^ next_ = nullptr
 ) {
     void init() {
         prev_ = ^self;
@@ -155,13 +156,13 @@ DoubleCircularList(
 }
 
 SmallBucket(
-    uint8 size_,
+    uint8 size_ = 0,
     DoubleCircularList free_banks_,
     DoubleCircularList full_banks_,
 
     /* debugging */
-    int64 nallocs_,
-    int64 nfrees_
+    int64 nallocs_ = 0,
+    int64 nfrees_ = 0
 ) {
     void init(uint8 size) {
         size_ = size;
@@ -173,7 +174,7 @@ SmallBucket(
 const int kNSmallBlocks32 = 252;
 const int kBitMapSize = 32;
 
-SmallHeader(
+SmallBank(
     DoubleCircularList chain_,
     uint8 bitmap_[kBitMapSize], /* 0=block used, 1=free. */
     uint8 size_, /* 32,64,128 */
@@ -182,9 +183,11 @@ SmallHeader(
     uint8 used_,
     uint8 free_,
     uint8 pad_[10],
-    uint8 index_ = 1
+    uint8 index_ = 1,
+    uint8 user_data_[0]
 ) {
     void init(uint8 size) {
+        /* initialize the fields. */
         size_ = size;
         step_ = size / 32;
         count_ uint8 = kNSmallBlocks32 * 32 / size;
@@ -202,17 +205,6 @@ SmallHeader(
         for (p^ : pad_) {
             p^ = 0;
         }
-        index_ = 1;
-    }
-}
-
-SmallBank(
-    SmallHeader hdr_,
-    uint8 blocks_[kNSmallBlocks32*32]
-) {
-    void init(uint8 size) {
-        /* finish initalizing the header. */
-        hdr_.init(size);
 
         /*
         initialize all of the block headers.
@@ -221,14 +213,19 @@ SmallBank(
         */
         for (
             uint8 idx = 1,
-            ptr = <uint8[]> ^hdr_.index_
+            ptr = <uint8[]> ^index_
         ) (idx <= kNSmallBlocks32) {
-            idx += hdr_.step_;
+            idx += step_;
             ptr += size;
         } {
             ptr^ = idx;
         }
     }
+}
+
+/* oddly, sizeof is not a constant. */
+intptr small_bank_size() {
+    return sizeof(SmallBank) + kNSmallBlocks32*32;
 }
 
 MemoryManager(
@@ -238,11 +235,12 @@ MemoryManager(
     SmallBucket small128_,
 
     /* debugging */
-    int64 nallocs_medium_,
-    int64 nfrees_medium_,
-    int64 nallocs_huge_,
-    int64 nfrees_huge_,
-    int64 dbg_errors_
+    bool show_exit_report_ = false,
+    int64 nallocs_medium_ = 0,
+    int64 nfrees_medium_ = 0,
+    int64 nallocs_huge_ = 0,
+    int64 nfrees_huge_ = 0,
+    int64 dbg_errors_ = 0
 ) {
     _() {
         small32_.init(32);
@@ -301,9 +299,12 @@ MemoryManager(
 
         /* allocate a new bank. */
         if (bank == nullptr) {
-            bank = <SmallBank^> <void^> stdc:malloc(sizeof(SmallBank));
+            /* placement new calls ctor. */
+            sz = small_bank_size();
+            tmp = stdc:malloc(sz);
+            bank = new(tmp) SmallBank;
             bank^.init(bucket^.size_);
-            bucket^.free_banks_.insert(^bank^.hdr_.chain_);
+            bucket^.free_banks_.insert(^bank^.chain_);
         }
 
         /*
@@ -312,7 +313,7 @@ MemoryManager(
         */
         idx = 0;
         for (i : 0..kBitMapSize) {
-            bm = bank^.hdr_.bitmap_[i];
+            bm = bank^.bitmap_[i];
             if (bm == 0) {
                 continue;
             }
@@ -320,25 +321,25 @@ MemoryManager(
                 bit uint8 = 1 << k;
                 if (bm & bit) {
                     idx = i * 8 + k;
-                    bank^.hdr_.bitmap_[i] &= ~bit;
+                    bank^.bitmap_[i] &= ~bit;
                     break outer;
                 }
             }
         } :outer;
 
         /* adjust counters. */
-        bank^.hdr_.used_++;
-        bank^.hdr_.free_--;
+        bank^.used_++;
+        bank^.free_--;
 
         /* switch chains when the block fills. */
-        if (bank^.hdr_.free_ == 0) {
-            bank^.hdr_.chain_.remove();
-            bucket^.full_banks_.insert(^bank^.hdr_.chain_);
+        if (bank^.free_ == 0) {
+            bank^.chain_.remove();
+            bucket^.full_banks_.insert(^bank^.chain_);
         }
 
         /* return pointer to user data. */
         offset = 32 * idx;
-        return ^bank^.blocks_[offset];
+        return ^bank^.user_data_[offset];
     }
 
     /* allocate a standard block. */
@@ -354,17 +355,20 @@ MemoryManager(
 
         /* allocate memory for the header. */
         full_size = sizeof(HugeHeader) + size;
-        hdr HugeHeader[] = stdc:malloc(full_size);
-        if (hdr == nullptr) {
+        tmp = stdc:malloc(full_size);
+        if (tmp == nullptr) {
             return nullptr;
         }
+
+        /* placement new calls the ctor. */
+        hdr = new(tmp) HugeHeader;
 
         /* populate the header. */
         hdr^.debug_info_ = nullptr;
         hdr^.size_ = size;
 
         /* return the user data. */
-        return <void^> ^hdr[1];
+        return <void^> ^hdr^.user_data_;
     }
 
     /* dispatch to the appropriate free function. */
@@ -416,28 +420,28 @@ MemoryManager(
         first = ptr - 32*idx;
 
         /* move to the header. */
-        raw_hdr = first - sizeof(SmallHeader);
+        raw_hdr = first - sizeof(SmallBank);
         bank = <SmallBank^> raw_hdr;
 
         /* set the free bit. */
         byte = idx / 8;
         rem = idx - 8 * byte;
         bit uint8 = 1 << rem;
-        bank^.hdr_.bitmap_[byte] |= bit;
+        bank^.bitmap_[byte] |= bit;
 
         /* get the bank's bucket. */
         bucket = from_bank(bank^);
         bucket^.nfrees_++;
 
         /* switch chains when a full block frees. */
-        if (bank^.hdr_.free_ == 0) {
-            bank^.hdr_.chain_.remove();
-            bucket^.free_banks_.insert(^bank^.hdr_.chain_);
+        if (bank^.free_ == 0) {
+            bank^.chain_.remove();
+            bucket^.free_banks_.insert(^bank^.chain_);
         }
 
         /* update the counters. */
-        bank^.hdr_.free_++;
-        bank^.hdr_.used_--;
+        bank^.free_++;
+        bank^.used_--;
     }
 
     /* free standard block. */
@@ -451,7 +455,7 @@ MemoryManager(
     SmallBucket^ from_bank(
         SmallBank^ bank
     ) {
-        switch (bank^.hdr_.size_) {
+        switch (bank^.size_) {
             32: { return ^small32_; }
             64: { return ^small64_; }
             128: { return ^small128_; }
@@ -459,6 +463,16 @@ MemoryManager(
         /* we're gonna crash. */
         dbg_errors_++;
         return nullptr;
+    }
+
+    void show_exit_report(bool enabled) {
+        show_exit_report_ = enabled;
+    }
+
+    void exit() {
+        if (show_exit_report_) {
+            print();
+        }
     }
 
     void print() {
@@ -516,6 +530,7 @@ void init() {
     if (g_mm) {
         return;
     }
+    /* placement new calls ctor. */
     sz = sizeof(MemoryManager);
     ptr = stdc:malloc(sz);
     g_mm = new(ptr) MemoryManager;
@@ -529,7 +544,7 @@ must be called manually if main is foreign.
 */
 void exit() {
     /* do nothing. */
-    g_mm^.print();
+    g_mm^.exit();
 }
 
 /* allocate raw memory. */
@@ -540,6 +555,10 @@ void^ alloc(intptr size) {
 /* free memory allocated by alloc. */
 void free(void^ ptr) {
     g_mm^.free(ptr);
+}
+
+void show_exit_report(bool enabled) {
+    g_mm^.show_exit_report(enabled);
 }
 
 }

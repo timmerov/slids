@@ -425,6 +425,8 @@ struct Node {
                                  // `void` signature is legal here (classify stamps it).
     bool is_mutable = false;     // kParam: declared with leading `mutable` — opts OUT
                                  // of the default const-pointee munge (mungeParamType)
+    bool zero_tail_ok = false;   // kParam: a CLASS FIELD — its outermost dim may be 0
+                                 // (the zero-length tail; must be the last field)
     bool tmpl_value_param = false;  // The convention of convenience, three roles:
                                  // kParam BEFORE munge — the pattern spelled this
                                  // param's type as a BARE template type parameter

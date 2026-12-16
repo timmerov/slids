@@ -1525,10 +1525,12 @@ void refreshEntries(parse::Tree& tree, std::vector<AliasRefresh> const& rs) {
 // its folded value). Descends tuple slots + array elements + sees through
 // ptr/iter/alias by handle-rebuild — so a dim in ANY type position (a tuple slot,
 // a nested array element) bakes, not just a single linear array spine. `idx`
-// advances through `des`.
+// advances through `des`. `zero_tail`: a class FIELD — the OUTERMOST dim (des[0])
+// may fold to 0 (the zero-length tail); any other zero is an error.
 widen::TypeRef bakeDimsWalk(widen::TypeRef t,
                             std::vector<std::unique_ptr<parse::Node>> const& des,
-                            std::size_t& idx, bool& failed, diagnostic::Sink& diag) {
+                            std::size_t& idx, bool& failed, diagnostic::Sink& diag,
+                            bool zero_tail = false) {
     using F = widen::Type::Form;
     switch (widen::form(t)) {
         case F::kArray: {
@@ -1544,7 +1546,13 @@ widen::TypeRef bakeDimsWalk(widen::TypeRef t,
                     diagnostic::report(diag, {d.file_id, d.tok,
                         "Array size must be an integer constant.", {}});
                     failed = true;
-                } else if (v <= 0) {
+                } else if (v == 0 && !(zero_tail && idx == 0)) {
+                    diagnostic::report(diag, {d.file_id, d.tok, zero_tail
+                        ? "Only the outermost dimension of a zero-length array may be 0."
+                        : "A zero-length array is allowed only as the last field of a "
+                          "class.", {}});
+                    failed = true;
+                } else if (v < 0) {
                     diagnostic::report(diag, {d.file_id, d.tok,
                         "Array size must be a positive integer constant.", {}});
                     failed = true;
@@ -1611,7 +1619,8 @@ void bakeNodeDims(parse::Node& n, parse::Tree& tree, bool final,
     std::size_t idx = 0;
     bool failed = false;
     widen::TypeRef old_type = n.return_type;
-    widen::TypeRef rebuilt = bakeDimsWalk(n.return_type, n.dim_exprs, idx, failed, diag);
+    widen::TypeRef rebuilt = bakeDimsWalk(n.return_type, n.dim_exprs, idx, failed, diag,
+                                          n.zero_tail_ok);
     if (!failed && rebuilt != old_type) {
         // A function's entry slids_type IS its return type, an alias's IS its target,
         // a var/param's IS its declared type — so the same entry update is correct

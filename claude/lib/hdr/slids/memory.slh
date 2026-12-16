@@ -33,5 +33,11 @@ void^ alloc(intptr size);
 /* free memory allocated by alloc. */
 void free(void^ ptr);
 
+/*
+debugging feature.
+dump information when program exits.
+*/
+void show_exit_report(bool enabled = true);
+
 }
 } /* slids:memory */

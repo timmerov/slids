@@ -31,3 +31,6 @@ filled = 1 40
 many gone = 40 0
 new many = 100
 del many = 100 40
+tail = 24 tail 1 7 9 9 170
+tail copy = 5 7 9
+tail2 = 4 3 5 2

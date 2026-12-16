@@ -1642,6 +1642,35 @@ RE-OPENING CLASSES + THE EXTERNAL FORM (landed; spans grammar / resolve; non-vir
   (REFINEMENTS, below). Canon test/class/reopen_cls.sl.
 
 
+ZERO-LENGTH TAIL FIELD (landed 2026-12-16; spans grammar / constfold / classify)
+
+  `T x[0]` — a zero OUTERMOST dim — as a class's LAST field (C's flexible array member):
+  a name for the memory past the class. It adds nothing to sizeof (which still pads to
+  the class's alignment); its offset is the end of the previous fields aligned for T
+  (LLVM's `[0 x T]` member does the layout). Construction, zero-fill and copy/move/swap
+  never touch it — the transfer funnels walk zero elements. Canon test/class/field.sl
+  (Tail / Tail2 / Tail3 + negatives); used by lib/src/memory.sl's HugeHeader / SmallBank.
+  - GRAMMAR: parseParamList passes zero_tail to parseDeclarator for a CLASS field list
+    (allow_incomplete) and stamps Node::zero_tail_ok on the kParam. parseNameDims ->
+    parseBracketGroup(allow_zero) accept a literal 0; parseNameDims rejects it past the
+    outermost dim (after the comma transpose). Every other site — locals, globals, params,
+    type positions, tuple slots, `new` element dims — rejects 0 at the bracket.
+  - CONSTFOLD: bakeDimsWalk(zero_tail = n.zero_tail_ok) admits a dim expr folding to 0
+    only at des[0]; otherwise the same two messages.
+  - CLASSIFY: checkZeroTailLayout (from classifyClassSignature, once per class type) —
+    the tail must be the last field (re-open appends included); a class ENDING in a tail
+    (endsInZeroTail; an imported opaque class's slots are hidden, so it never reports) may
+    not be a base (`_$base` slot; a refinement's `$Name` usurper is exempt) or be held by
+    value in any field (byValueZeroTailClass: through arrays / tuples). A constant index
+    into a tail is not bounds-checked; a for-loop over one errors (kForTupleStmt, count
+    0); `new T[0]` with a constant count errors (kNewExpr).
+  - Messages: "A zero-length array is allowed only as the last field of a class.",
+    "Only the outermost dimension of a zero-length array may be 0.", "A zero-length array
+    must be the last field of class 'X'.", "Class 'X' ends in a zero-length array and
+    cannot be a base class." / "...cannot be a field of another class.", "A zero-length
+    array has no length to loop over."
+
+
 FIELD ALIASES (landed 2026-10-23; spans grammar / resolve / constfold / classify)
 
   `alias name = field.path[k]` in a class (or class template) field list: a second name for

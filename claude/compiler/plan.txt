@@ -5123,6 +5123,33 @@ NAMED ARRAY SIZES FOR CLASS FIELDS AND GLOBALS (2026-12-15, from lib/src/memory.
   sized_ (file scope) and Space:ns_sized_ (namespace), last element via a run-time index.
   Built by hand against the installed library (lib/src/memory.sl does not compile).
 
+SLIDSC COMMAND LINE (2026-12-16)
+  - compiler/help.txt is the --help text, embedded at build time (Makefile -> help.inc).
+    -h / -? / --help print it; the short usage is its first paragraph.
+  - Options may precede the source (`slidsc [options] <source.sl>`); --instantiate is
+    recognized anywhere. Unknown options, missing option values, a second source and no
+    source are errors (previously silently ignored). --type-selftest stays hidden.
+  - run_tests.sh: FAIL lines and nonzero failure counts print red on a terminal.
+
+ZERO-LENGTH TAIL FIELD (2026-12-16, from lib/src/memory.sl HugeHeader / SmallBank
+`uint8 user_data_[0]` — "Array size must be a positive integer constant.")
+  - `T x[0]` (outermost dim 0, literal or folded named const) is legal only as a class's
+    LAST field: adds nothing to sizeof, offset = end of the previous fields aligned for
+    T, indexes unchecked, untouched by construction / zero-fill / copy. Rejected:
+    anywhere else (local, global, param, tuple slot, type position, constant `new T[0]`),
+    an inner 0 dim, a tail that is not last (re-opens included), a for-loop over a tail,
+    a class ending in one as a base or as a by-value field of another class (the
+    refinement usurper is exempt). Detail: readme-classes.txt ZERO-LENGTH TAIL FIELD.
+  - `new T[0]` with a constant count was a positive in test/pointer/new.sl; it is a
+    negative now (a constant zero count is a zero-length array).
+  - sizeof(Class) is not a constant expression (by design): memory.sl's
+    `const intptr kSmallBankSize = sizeof(SmallBank) + ...` does not fold.
+  Coverage: test/class/field.sl — Tail (sizeof 24, data_ at 17, unchecked index past
+  sizeof, decay, copy leaves the tail), Tail2 (`int words_[0][4]`, aligned), Tail3 (named
+  const 0); negatives for every rejection. test/tuple/array.sl's four zero-dim negatives
+  carry the new message; test/pointer/new.sl's zero-count case is a negative. Built by
+  hand against the installed library (lib/src/memory.sl:176 does not compile).
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).
