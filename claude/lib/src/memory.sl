@@ -234,7 +234,8 @@ MemoryManager(
 
     /* debugging */
     intptr count_news_,
-    intptr count_frees_
+    intptr count_frees_,
+    intptr count_errors_
 ) {
     _() {
         small32_.init(32);
@@ -246,6 +247,19 @@ MemoryManager(
 
     /* dispatch to the appropriate allocator. */
     void^ alloc(intptr size) {
+        /*
+        we steal a byte from the field that holds the size.
+        so we can't allocate more memory than will fit in 7 bytes.
+        */
+        if (size < 0) {
+            count_errors_++;
+            return nullptr;
+        }
+        if (size >= (1<<(7*8))) {
+            count_errors_++;
+            return nullptr;
+        }
+
         ++count_news_;
 
         /* allocate a small block. */
@@ -342,6 +356,19 @@ MemoryManager(
         if (ptr == nullptr) {
             return;
         }
+
+        /* check for bad pointer. */
+        intptr raw = ptr;
+        if (raw & 0x0F) {
+            /*
+            this pointer was definitely not returned by alloc.
+            we should really assert here.
+            but not brave enought. yet.
+            */
+            ++count_errors_;
+            return;
+        }
+
         ++count_frees_;
 
         /* free small blocks. */
@@ -399,13 +426,15 @@ MemoryManager(
 
     void print() {
         /* grab counts before dump changes them. */
-        count_news = count_news_;
-        count_frees = count_frees_;
+        news = count_news_;
+        frees = count_frees_;
+        errors = count_errors_;
 
-        dump(#count_news);
-        dump(#count_frees);
-        leaked = count_news - count_frees;
+        dump(#news);
+        dump(#frees);
+        leaked = news - frees;
         dump(#leaked);
+        dump(#errors);
     }
 }
 
@@ -434,7 +463,7 @@ must be called manually if main is foreign.
 */
 void exit() {
     /* do nothing. */
-    g_mm^.print();
+    //g_mm^.print();
 }
 
 /* allocate raw memory. */

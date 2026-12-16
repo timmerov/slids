@@ -98,6 +98,11 @@ GUTHRIE MEASUREMENTS (100 trials, counters in memory.sl, 2026-12-15)
       never bites).
     - load-bearing: the count word stays exactly 8 bytes, and no type needs 16-byte alignment
       (none does today; an int128 would break the rule).
+    - USED BY DELETE (LANDED 2026-12-15): codegen's delete of a destructor-bearing pointee
+      tests bit 3 — set: count at ptr-8, destroy that many, free ptr-8; clear: one object,
+      free ptr — whatever the operand's spelling (T^ / T[]). free() aborts on a pointer that
+      is not 16-aligned (delete has already stepped back over any count), so a pointer new
+      never returned fails at the free, not later. Dtors run before that check.
     - byte_size(nullptr): tbd.
 
   GROWING

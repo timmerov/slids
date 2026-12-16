@@ -964,12 +964,18 @@ CLASSES: NEW / DELETE / SIZEOF + .~() (landed this phase; spans every stage)
     array element / tuple slot / deref) codegen takes its address ONCE (emitLvalueAddr
     — so `delete arr[bump()]` runs the index once), frees, and stores null BACK
     through that address; an RVALUE (a call return / op result) is freed with no
-    null-back (a temporary has no storage). The free itself: single (T^) —
-    null-guarded dtor (free(null) is safe; the dtor on null derefs), then free; array
-    (T[]) of a hook class — read the count at ptr-8, run the dtor on each element in
-    REVERSE, free ptr-8; a primitive / trivial-class pointer is a plain free (gated on
-    typeNeedsHook(pointee)). This makes a class's dtor able to `delete` a field it owns
-    (RAII).
+    null-back (a temporary has no storage). The free itself, for a pointee that needs
+    destruction (typeNeedsHook || sizeIsDynamic || virtual): THE POINTER DECIDES, NOT
+    ITS SPELLING (2026-12-15). Null-guarded, then bit 3 of the address (the count rule,
+    plan-memory.txt: alloc's blocks are 16-aligned and new[]'s count is 8 bytes): SET —
+    an array, read the count at ptr-8, run the dtor on each element in REVERSE, free
+    ptr-8; CLEAR — one object, its dtor (vtable slot 0 for a virtual class), free ptr.
+    `T^` and `T[]` emit the same code, so `new T[n]` deleted through a `T^` and `new T`
+    through a `T[]` both destroy and free correctly. Any other low bits are not a
+    pointer new returned: slids:memory:free aborts on a non-16-aligned pointer (after
+    any dtors ran — the check lives in the allocator only). The stride is still the
+    static pointee's. A pointee that needs no destruction is a plain free (no count was
+    ever written). This makes a class's dtor able to `delete` a field it owns (RAII).
   * EXPLICIT DESTRUCTOR `lvalue.~()` — a kDtorCallStmt (grammar: `.` then `~` in the
     name-led lvalue chain — a destructor call, not a field). codegen runs
     emitDestructHooks on the receiver's address with NO free / no null (placement

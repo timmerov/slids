@@ -718,13 +718,24 @@ int32 main() {
 
     /* heap ARRAY of ctor class — `new T[n]` default-constructs each element (the
        count rides an 8-byte cookie), `delete` destructs each in reverse then frees.
-       Elements are default-constructed, so each c_ is 0. Note the iterator type
-       `CtorDtor[]` (NOT `CtorDtor^`): a single-ref + single-delete of an array
-       allocation mismatches the cookie. */
+       Elements are default-constructed, so each c_ is 0. */
     {
         println(String + "new[]/delete: expect ctors 0,0,0 then dtors 0,0,0.");
         CtorDtor[] pa = new CtorDtor[3];
         delete pa;
+    }
+
+    /* delete reads the POINTER, not its type: an allocation with a count sits 8 off
+       a 16-byte boundary. so an array deleted through a reference still destroys
+       every element and frees the whole block, and a single object deleted through
+       an iterator destroys just the one. */
+    {
+        println(String + "new[] deleted as T^: expect ctors 0,0 then dtors 0,0.");
+        CtorDtor^ pr = new CtorDtor[2];
+        delete pr;
+        println(String + "new deleted as T[]: expect ctor/dtor 61.");
+        CtorDtor[] pi = <CtorDtor[]> new CtorDtor(61);
+        delete pi;
     }
 
     /* placement new into a raw buffer + explicit obj^.~(); the buffer is freed

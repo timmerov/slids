@@ -258,6 +258,14 @@ CtorDtor:ctor: 0
 CtorDtor:dtor: 0
 CtorDtor:dtor: 0
 CtorDtor:dtor: 0
+new[] deleted as T^: expect ctors 0,0 then dtors 0,0.
+CtorDtor:ctor: 0
+CtorDtor:ctor: 0
+CtorDtor:dtor: 0
+CtorDtor:dtor: 0
+new deleted as T[]: expect ctor/dtor 61.
+CtorDtor:ctor: 61
+CtorDtor:dtor: 61
 placement new + obj^.~(): expect ctor/dtor 60.
 CtorDtor:ctor: 60
 CtorDtor:dtor: 60

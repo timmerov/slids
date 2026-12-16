@@ -5064,6 +5064,20 @@ NEW / DELETE CALL THE MEMORY MANAGER (2026-12-15; design plan-memory.txt)
   against libslids.o and run through memory.sl's MemoryManager. namespace.sl positive
   passes. Full suite not run.
 
+DELETE READS THE POINTER, NOT ITS TYPE (2026-12-15)
+  - Before: delete chose by spelling — T[] read a count at ptr-8, T^ destroyed one object.
+    `CtorDtor^ p = new CtorDtor[3]; delete p;` destroyed one element and freed an interior
+    pointer (crash); `new T` deleted through a `T[]` read a count never written.
+  - Now (the count rule, plan-memory.txt): for a destructor-bearing pointee, bit 3 of the
+    pointer selects array (count at ptr-8, reverse dtors, free ptr-8) or single (dtor —
+    vtable for a virtual class — free ptr). Both spellings emit the same code.
+  - Any other low bits: not new's pointer. Option 3 of three discussed: the ALLOCATOR
+    rejects it — lib/src/memory.sl free() aborts on a non-16-aligned pointer (delete has
+    stepped back over any count). Gap, accepted: dtors run before free's check.
+  Coverage: test/class/construct.sl (new[] deleted as T^, new deleted as T[]). Probes:
+  delete (a + 1) aborts; virtual-class arrays with and without a dtor. Full suite clean.
+  todo.txt's "array-new into a single ref" footgun item is removed (landed).
+
 LARGE ARRAYS: LOOPS + MEMCPY, NEVER AGGREGATE SSA VALUES (2026-12-15)
   - THE SYMPTOM. Once a named dim gave memory.sl's SmallBank its real uint8[8064] field,
     libslids' llc step went from instant to 8s (an 8064 probe: >1 min). Two causes: codegen

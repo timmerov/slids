@@ -3883,7 +3883,9 @@ STAGE FILES (.h / .cpp pairs)
             address; the cookie gate is delete's (`typeNeedsHook || sizeIsDynamic`) and
             delete's reverse loop steps through emitElemAddr too. delete of a
             class runs its complete dtor — see readme-classes.txt. kDeleteStmt: load the pointer, `call void
-            @<free>(ptr)`, store null back to its alloca. The compiler declares no C
+            @<free>(ptr)`, store null back to its alloca. For a pointee that needs
+            destruction, delete branches on bit 3 of the pointer (count present or not)
+            rather than on T^ vs T[] — readme-classes.txt DELETE. The compiler declares no C
             symbol itself any more (printing is a LIBRARY concern, lib/src/string.sl;
             malloc / free are the memory manager's, lib/src/memory.sl).
 

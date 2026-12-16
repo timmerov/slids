@@ -3316,8 +3316,7 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
             // A VIRTUAL pointee always dispatches its destructor through the vtable — the
             // runtime (most-derived) type may need destruction even when the static base
             // type does not, so force the dtor path on.
-            bool virtual_pointee = pf == widen::Type::Form::kPointer
-                && pointee != widen::kNoType
+            bool virtual_pointee = pointee != widen::kNoType
                 && widen::form(widen::strip(pointee)) == widen::Type::Form::kSlid
                 && g_vtable_syms.count(widen::classSymbol(widen::strip(pointee))) > 0;
             if (virtual_pointee) needs = true;
@@ -3334,18 +3333,36 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
             } else {
                 p = emitExpr(operand, syms, pool, out, diag, operand.inferred_type);
             }
-            if (pf == widen::Type::Form::kIterator && needs) {
-                // Array of a hook class: the element count is in an 8-byte cookie at
-                // ptr-8 (laid down by new[]). Destroy each element in REVERSE, then
-                // free the cookie (the original allocation). Null-guarded — free(null)
-                // is safe but reading ptr-8 is not.
+            if (needs) {
+                // THE POINTER SAYS WHICH IT IS, NOT ITS TYPE. alloc returns 16-aligned
+                // blocks, and new[] of a destructor-bearing element prepends an 8-byte
+                // COUNT, so its result sits 8 off a 16-byte boundary (plan-memory.txt,
+                // the count rule). Bit 3 of the pointer therefore selects: set -> an
+                // array (count at ptr-8: destroy `count` elements in REVERSE, free
+                // ptr-8); clear -> one object (its dtor — through the vtable for a
+                // virtual class — then free ptr). Either spelling (`T^` or `T[]`) takes
+                // either branch, so `new T[n]` deleted through a `T^`, and `new T`
+                // through a `T[]`, both destroy and free correctly. Any other low bits
+                // mean the pointer was never new's: slids:memory:free rejects it.
+                // Null-guarded — deleting null is legal and does nothing.
                 std::string nn = newTmp("dnn");
-                std::string dbody = newLabel("del_body");
+                std::string dchk = newLabel("del_chk");
+                std::string darr = newLabel("del_arr");
+                std::string done = newLabel("del_one");
                 std::string dend = newLabel("del_end");
                 out << "  " << nn << " = icmp ne ptr " << p << ", null\n";
-                out << "  br i1 " << nn << ", label %" << dbody << ", label %"
+                out << "  br i1 " << nn << ", label %" << dchk << ", label %"
                     << dend << "\n";
-                out << dbody << ":\n";
+                out << dchk << ":\n";
+                std::string pi = newTmp("dpi"), pb = newTmp("dbit"), isarr = newTmp("disarr");
+                out << "  " << pi << " = ptrtoint ptr " << p << " to i64\n";
+                out << "  " << pb << " = and i64 " << pi << ", 8\n";
+                out << "  " << isarr << " = icmp ne i64 " << pb << ", 0\n";
+                out << "  br i1 " << isarr << ", label %" << darr << ", label %"
+                    << done << "\n";
+
+                // -- the array: count at ptr-8.
+                out << darr << ":\n";
                 std::string hdr = newTmp("dhdr");
                 out << "  " << hdr << " = getelementptr i8, ptr " << p
                     << ", i64 -8\n";
@@ -3359,7 +3376,7 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 out << cnd << ":\n";
                 std::string i = newTmp("di");
                 std::string iprev = newTmp("diprev");
-                out << "  " << i << " = phi i64 [ " << cnt << ", %" << dbody
+                out << "  " << i << " = phi i64 [ " << cnt << ", %" << darr
                     << " ], [ " << iprev << ", %" << lt << " ]\n";
                 std::string cmp = newTmp("dcmp");
                 out << "  " << cmp << " = icmp ugt i64 " << i << ", 0\n";
@@ -3378,34 +3395,26 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 out << le << ":\n";
                 out << "  call void @" << g_free_sym << "(ptr " << hdr << ")\n";
                 out << "  br label %" << dend << "\n";
+
+                // -- one object.
+                out << done << ":\n";
+                if (virtual_pointee) {
+                    // Dispatch the destructor through vtable slot 0 (the complete
+                    // dtor of the runtime type), so deleting a base pointer runs the
+                    // most-derived destruction + chain.
+                    std::string vp = newTmp("dvptr");
+                    out << "  " << vp << " = load ptr, ptr " << p << "\n";
+                    std::string fp = newTmp("dvfn");
+                    out << "  " << fp << " = load ptr, ptr " << vp << "\n";
+                    out << "  call void " << fp << "(ptr " << p << ")\n";
+                } else {
+                    emitDestructHooks(p, pointee, out);
+                }
+                out << "  call void @" << g_free_sym << "(ptr " << p << ")\n";
+                out << "  br label %" << dend << "\n";
                 out << dend << ":\n";
             } else {
-                // Single object (T^): run the dtor before freeing. Null-guard the
-                // dtor — free(null) is a safe no-op, but running the dtor on null
-                // would deref it. (`delete p` on an already-null pointer is legal.)
-                if (pf == widen::Type::Form::kPointer && needs) {
-                    std::string nn = newTmp("dnn");
-                    std::string db = newLabel("del_body");
-                    std::string de = newLabel("del_end");
-                    out << "  " << nn << " = icmp ne ptr " << p << ", null\n";
-                    out << "  br i1 " << nn << ", label %" << db << ", label %"
-                        << de << "\n";
-                    out << db << ":\n";
-                    if (virtual_pointee) {
-                        // Dispatch the destructor through vtable slot 0 (the complete
-                        // dtor of the runtime type), so deleting a base pointer runs the
-                        // most-derived destruction + chain.
-                        std::string vp = newTmp("dvptr");
-                        out << "  " << vp << " = load ptr, ptr " << p << "\n";
-                        std::string fp = newTmp("dvfn");
-                        out << "  " << fp << " = load ptr, ptr " << vp << "\n";
-                        out << "  call void " << fp << "(ptr " << p << ")\n";
-                    } else {
-                        emitDestructHooks(p, pointee, out);
-                    }
-                    out << "  br label %" << de << "\n";
-                    out << de << ":\n";
-                }
+                // Nothing to destroy (and so no count was ever written): free it.
                 out << "  call void @" << g_free_sym << "(ptr " << p << ")\n";
             }
             // Null the operand back — only an lvalue has storage to null (an rvalue

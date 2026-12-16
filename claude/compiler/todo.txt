@@ -615,15 +615,6 @@ REACH GOALS
 
 ASPIRATIONAL FEATURES (someday; low priority, may never land)
 
-  * this is a footgun. c++ has a similar issue. it's a bit easier with slids.
-    ARRAY-NEW INTO A SINGLE REF, THEN SINGLE DELETE — `CtorDtor^ p = new CtorDtor[3];
-    delete p;` COMPILES (iterator->ref demotion is allowed) but CRASHES at runtime
-    (`munmap: invalid pointer`): the array alloc carries the 8-byte count cookie and
-    `delete` of a single ref frees the returned ptr, not ptr-8, and runs no per-elem
-    dtors. The correct `CtorDtor[] p = new CtorDtor[3]; delete p;` works (canon
-    construct.sl). Fix: reject `T^ = new T[n]` (or a single delete of a cookie'd
-    allocation) at compile time — a new[]/delete[] mismatch shouldn't reach codegen.
-
   * REOPEN ENUMS — re-`enum SameName ( ... )` to add members to an existing
     enum. TODAY (probed 2026-09-16) a reopening already COMPILES and MERGES
     (`enum E (kA, kB); enum E (kC);` — kA=0, kB=1 kept, kC reachable), and the
