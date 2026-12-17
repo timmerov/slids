@@ -17,12 +17,14 @@ puts it in scope.
 //import slids.algorithm;
 import slids.dump;
 import slids.map;
+import slids.memory;
 import slids.string;
 //import slids.vector;
 
 alias slids;
 
 int32 main() {
+
 /*
     /*
     it would be nice if this worked.
@@ -32,6 +34,11 @@ int32 main() {
     Format fmt(,Format:Option:kLeftJustify);
 */
     //println("Hello, World!");
+
+    leaked_ptr = new char[100]; leaked_ptr;
+
+    /* debug dump of memory manager usage. */
+    slids:memory:show_exit_report(true);
 
     return 0;
 }

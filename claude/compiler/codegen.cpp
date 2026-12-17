@@ -1682,8 +1682,10 @@ void emitAggregateSwap(std::string const& a, std::string const& b,
 // (float uses fadd/fsub + 1.0), and stores. Returns the new SSA value (callers that
 // discard it — every PPID bump does — ignore it). This is the per-leaf bump shared
 // by the scalar and the aggregate (leaf-walk) inc/dec.
-std::string emitLeafBump(std::string const& addr, widen::TypeRef leaf,
+std::string emitLeafBump(std::string const& addr, widen::TypeRef leaf_in,
                          std::string const& op, std::ostream& out) {
+    // Look through aliases / const: `alias S = char[]` steps like `char[]`.
+    widen::TypeRef leaf = widen::strip(leaf_in);
     if (isIteratorType(leaf)) {
         std::string cur = newTmp("itld");
         out << "  " << cur << " = load ptr, ptr " << addr << "\n";

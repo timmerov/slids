@@ -29,6 +29,7 @@ void exit();
 
 /* allocate raw memory. */
 void^ alloc(intptr size);
+void^ alloc(intptr size, (const char)[] debug_str);
 
 /* free memory allocated by alloc. */
 void free(void^ ptr);

@@ -13,7 +13,7 @@ import settings;
 int32 main(int32 argc, (const char[])[] argv) {
 
     /* debug dump of memory manager usage. */
-    slids:memory:show_exit_report(true);
+    //slids:memory:show_exit_report(true);
 
     g_settings.parse_command_line(argc, argv);
     g_runner.run();

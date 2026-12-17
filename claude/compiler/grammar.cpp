@@ -1467,7 +1467,41 @@ struct Parser {
             bool use_shape = peek().kind == token::Kind::kIdentifier
                 && peekKind(1) == token::Kind::kLt
                 && skipTypeArgGroup(1) != 1;
-            if (isTypeStart(peek().kind) || use_shape) {
+            // A `const` / `mutable` lead can only begin a type.
+            bool qual_lead = peek().kind == token::Kind::kConst
+                || peek().kind == token::Kind::kMutable;
+            // A `(`-led operand is a grouped / tuple TYPE (`(const char)[]`, `(int,int)`)
+            // or a parenthesized EXPRESSION (`(a+b)`, `(int = x)`, `((int,int) = t)`).
+            // When the first token past the leading `(`s is a type-only lead (`const`,
+            // `mutable`, a primitive keyword), read the TYPE speculatively: it is kept
+            // only if it parses cleanly and ends at sizeof's `)`; otherwise rewind and
+            // take the expression path. An identifier-led group stays an expression.
+            if (!qual_lead && peek().kind == token::Kind::kLParen) {
+                int o = 0;
+                while (peekKind(o) == token::Kind::kLParen) o++;
+                token::Kind k = peekKind(o);
+                if (isTypeStart(k) || k == token::Kind::kConst
+                    || k == token::Kind::kMutable) {
+                    int save_pos = pos;
+                    std::size_t save_diag = diag.records.size();
+                    Declarator d;
+                    bool ok = parseDeclarator(NamePolicy::Forbidden,
+                                              /*parse_name_dims=*/false,
+                                              /*allow_qualified=*/false, nullptr, d)
+                        && !fatal && diag.records.size() == save_diag
+                        && peek().kind == token::Kind::kRParen;
+                    if (ok) {
+                        advance();   // )
+                        node->return_type = widen::internOrNone(d.type);
+                        if (d.any_dim_expr) node->dim_exprs = std::move(d.dim_exprs);
+                        return node;
+                    }
+                    pos = save_pos;
+                    fatal = false;
+                    diag.records.resize(save_diag);
+                }
+            }
+            if (isTypeStart(peek().kind) || use_shape || qual_lead) {
                 Declarator d;
                 if (!parseDeclarator(NamePolicy::Forbidden, /*parse_name_dims=*/false,
                                      /*allow_qualified=*/false, nullptr, d)) {

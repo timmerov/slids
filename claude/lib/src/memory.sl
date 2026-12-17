@@ -111,6 +111,9 @@ stdc import {
     int32 printf(char[] fmt, int64 x);
 }
 
+/* useful alias. */
+alias StringLiteral = (const char)[];
+
 /*
 alloc requests larger than this will directly call
 stdc:malloc() and stdc:free().
@@ -118,7 +121,7 @@ stdc:malloc() and stdc:free().
 const intptr kHuge = 1*1024*1024;
 
 HugeHeader(
-    (const char)[] debug_info_ = nullptr,
+    StringLiteral debug_str_ = nullptr,
     intptr size_ = 0,
     uint8 user_data_[0]
 ) {
@@ -162,6 +165,7 @@ SmallBucket(
     uint8 size_ = 0,
     DoubleCircularList free_banks_,
     DoubleCircularList full_banks_,
+    SmallBank^ root_,
 
     /* debugging */
     int64 nallocs_ = 0,
@@ -172,12 +176,19 @@ SmallBucket(
         free_banks_.init();
         full_banks_.init();
     }
+
+    void print_leaks() {
+        for (bank = root_) (bank) { bank = bank^.next_; } {
+            bank^.print_leaks();
+        }
+    }
 }
 
 const int kNSmallBlocks32 = 252;
 const int kBitMapSize = 32;
 
 SmallBank(
+    SmallBank^ next_,
     DoubleCircularList chain_,
     uint8 bitmap_[kBitMapSize], /* 0=block used, 1=free. */
     uint8 size_, /* 32,64,128 */
@@ -185,7 +196,7 @@ SmallBank(
     uint8 count_, /* 252,126,63 */
     uint8 used_,
     uint8 free_,
-    uint8 pad_[10],
+    uint8 pad_[2],
     uint8 index_ = 1,
     uint8 user_data_[0]
 ) {
@@ -223,12 +234,33 @@ SmallBank(
         } {
             ptr^ = idx;
         }
+
+        /* clear all of the debug strings. */
+        dsp = <StringLiteral[]> ^user_data_[kNSmallBlocks32*32];
+        for (i : 0..kNSmallBlocks32) {
+            dsp++^ = nullptr;
+        }
+    }
+
+    void print_leaks() {
+        dsp = <StringLiteral[]> ^user_data_[kNSmallBlocks32*32];
+        for (i : 0..kBitMapSize) {
+            bm = bitmap_[i];
+            for (k = 0) (k < 8) { k += step_; } {
+                bit uint8 = 1 << k;
+                if ((bm & bit) == 0) {
+                    idx = 8 * i + k;
+                    stdc:printf(dsp[idx], 0);
+                    stdc:printf(":%d\n", size_);
+                }
+            }
+        }
     }
 }
 
 /* oddly, sizeof is not a constant. */
 intptr small_bank_size() {
-    return sizeof(SmallBank) + kNSmallBlocks32*32;
+    return sizeof(SmallBank) + kNSmallBlocks32*32 + kNSmallBlocks32*sizeof(StringLiteral);
 }
 
 MediumBucket(
@@ -328,7 +360,10 @@ MemoryManager(
     }
 
     /* dispatch to the appropriate allocator. */
-    void^ alloc(intptr size) {
+    void^ alloc(
+        intptr size,
+        StringLiteral debug_str
+    ) {
         /*
         we steal a byte from the field that holds the size.
         so we can't allocate more memory than will fit in 7 bytes.
@@ -344,13 +379,13 @@ MemoryManager(
 
         /* allocate a small block. */
         if (size < 32) {
-            return alloc_small(^small32_);
+            return alloc_small(^small32_, debug_str);
         }
         if (size < 64) {
-            return alloc_small(^small64_);
+            return alloc_small(^small64_, debug_str);
         }
         if (size < 128) {
-            return alloc_small(^small128_);
+            return alloc_small(^small128_, debug_str);
         }
 
         /* round up the size. */
@@ -358,16 +393,17 @@ MemoryManager(
 
         /* allocate a medium block. */
         if (size <= kHuge) {
-            return alloc_medium(size);
+            return alloc_medium(size, debug_str);
         }
 
         /* allocate a huge block. */
-        return alloc_huge(size);
+        return alloc_huge(size, debug_str);
     }
 
     /* allocate a small block from the bucket. */
     void^ alloc_small(
-        mutable SmallBucket^ bucket
+        mutable SmallBucket^ bucket,
+        StringLiteral debug_str
     ) {
         bucket^.nallocs_++;
 
@@ -382,6 +418,9 @@ MemoryManager(
             bank = new(tmp) SmallBank;
             bank^.init(bucket^.size_);
             bucket^.free_banks_.insert(^bank^.chain_);
+            /* keep list. */
+            bank^.next_ = bucket^.root_;
+            bucket^.root_ = bank;
         }
 
         /*
@@ -414,13 +453,21 @@ MemoryManager(
             bucket^.full_banks_.insert(^bank^.chain_);
         }
 
+        /* set the debug string */
+        dsp = <StringLiteral[]> ^bank^.user_data_[kNSmallBlocks32*32];
+        dsp += idx;
+        dsp^ = debug_str;
+
         /* return pointer to user data. */
         offset = 32 * idx;
         return ^bank^.user_data_[offset];
     }
 
     /* allocate a medium block. */
-    void^ alloc_medium(intptr size) {
+    void^ alloc_medium(
+        intptr size,
+        StringLiteral debug_str
+    ) {
         nallocs_medium_++;
 
         /*
@@ -456,7 +503,7 @@ MemoryManager(
                         break;
                     }
                 }
-                return alloc_medium_block(block, size);
+                return alloc_medium_block(block, size, debug_str);
             }
         }
 
@@ -477,7 +524,7 @@ MemoryManager(
             block_size = block^.next_size_;
             if (block_size >= size) {
                 if (block_size <= kHuge || block_size >= min_huge_size) {
-                    return alloc_medium_block(block, size);
+                    return alloc_medium_block(block, size, debug_str);
                 }
             }
             test = test^.next_;
@@ -506,16 +553,18 @@ MemoryManager(
         next_block^.next_size_ = 0;
 
         /* return a newly created block. */
-        return alloc_medium_block(block, size);
+        return alloc_medium_block(block, size, debug_str);
     }
 
     /* allocate this medium block. */
     void^ alloc_medium_block(
         mutable MediumHeader^ block,
-        intptr size
+        intptr size,
+        StringLiteral debug_str
     ) {
         /* remove from the free list. */
         block^.remove();
+        block^.debug_str_ = <DoubleCircularList^> <void^> debug_str;
 
         /* split the block. */
         block_size = block^.next_size_;
@@ -555,7 +604,10 @@ MemoryManager(
     }
 
     /* allocate a huge block. */
-    void^ alloc_huge(intptr size) {
+    void^ alloc_huge(
+        intptr size,
+        StringLiteral debug_str
+    ) {
         nallocs_huge_++;
 
         /* allocate memory for the header. */
@@ -569,7 +621,7 @@ MemoryManager(
         hdr = new(tmp) HugeHeader;
 
         /* populate the header. */
-        hdr^.debug_info_ = nullptr;
+        hdr^.debug_str_ = debug_str;
         hdr^.size_ = size;
 
         /* return the user data. */
@@ -787,6 +839,28 @@ MemoryManager(
         dump(#leaked_huge);
 
         dump(#errors);
+
+        if (leaked32 > 0) {
+            small32_.print_leaks();
+        }
+        if (leaked64 > 0) {
+            small64_.print_leaks();
+        }
+        if (leaked128 > 0) {
+            small128_.print_leaks();
+        }
+        if (leaked_medium > 0) {
+            print_leaks_medium();
+        }
+        if (leaked_huge > 0) {
+            print_leaks_huge();
+        }
+    }
+
+    void print_leaks_medium() {
+    }
+
+    void print_leaks_huge() {
     }
 }
 
@@ -821,7 +895,12 @@ void exit() {
 
 /* allocate raw memory. */
 void^ alloc(intptr size) {
-    return g_mm^.alloc(size);
+    return g_mm^.alloc(size, nullptr);
+}
+
+/* allocate raw memory. */
+void^ alloc(intptr size, StringLiteral debug_str) {
+    return g_mm^.alloc(size, debug_str);
 }
 
 /* free memory allocated by alloc. */
