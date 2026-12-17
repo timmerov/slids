@@ -59,6 +59,7 @@ claude says:
   classes (Phase 5).
 */
 
+import slids.memory;
 import slids.string;
 alias slids;
 
@@ -82,7 +83,18 @@ Plain(int a_ = 9, int b_ = 8) {
 // to null).
 int^ allocInt() { return new int; }
 
+// allocation SITES outside main: the leak report names the function — a namespace
+// function by its qualified name, a template method by its flavor.
+leakns {
+int64^ leak() { return new int64; }
+}
+LeakBox<T>(T v_) { T^ make() { return new T; } }
+
 int32 main() {
+    /* the memory manager's exit report: every count balances except the
+       deliberate leaks at the end of main, each listed with its allocation site. */
+    memory:show_exit_report(true);
+
     /* heap single: new T -> T^. */
     int^ ref = new int;
     ref^ = 42;
@@ -307,6 +319,30 @@ int32 main() {
     println(String + "init array= " + sinit[0].x_ + " " + sinit[1].x_ + " " + sinit[2].x_);  // 7 8 9
     delete sinit;
     println(String + "dtor 9 8 7 before");
+
+    /* deliberate LEAKS — one per allocation path. the exit report lists each by
+       its site string "file:line function type" and its block size. */
+    leak_int = new int;                         // small: single primitive
+    leak_int;
+    leak_cls = new Simple(5);                   // small: single class (ctor runs, no dtor)
+    leak_cls;
+    leak_arr = new int[3];                      // small: primitive array
+    leak_arr;
+    leak_carr = new Simple[2];                  // small: class array + 8-byte count cookie
+    leak_carr;
+    leak_parr = new Plain[2];                   // small: trivial class array, no cookie
+    leak_parr;
+    leak_med = new uint8[1000];                 // medium
+    leak_med;
+    leak_huge = new uint8[1_100_000];           // huge
+    leak_huge;
+    leak_fn = allocInt();                       // site in a plain function
+    leak_fn;
+    leak_ns = leakns:leak();                    // site in a namespace function
+    leak_ns;
+    LeakBox<int16> lbox;
+    leak_tmpl = lbox.make();                    // site in a template method
+    leak_tmpl;
 
     /* compile errors — each uncommented in isolation by the negative runner. */
 

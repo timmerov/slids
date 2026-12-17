@@ -148,3 +148,19 @@ gmix:dtor 13
 Tagged:dtor: 13
 Tagged:dtor: 13
 Query:dtor
+memory.sl:849: int64 nallocs32 = 354
+memory.sl:850: int64 nfrees32 = 354
+memory.sl:851: int64 leaked32 = 0
+memory.sl:854: int64 nallocs64 = 15
+memory.sl:855: int64 nfrees64 = 15
+memory.sl:856: int64 leaked64 = 0
+memory.sl:859: int64 nallocs128 = 2
+memory.sl:860: int64 nfrees128 = 2
+memory.sl:861: int64 leaked128 = 0
+memory.sl:864: int64 nallocs_medium = 0
+memory.sl:865: int64 nfrees_medium = 0
+memory.sl:866: int64 leaked_medium = 0
+memory.sl:869: int64 nallocs_huge = 0
+memory.sl:870: int64 nfrees_huge = 0
+memory.sl:871: int64 leaked_huge = 0
+memory.sl:873: int64 errors = 0

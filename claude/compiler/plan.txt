@@ -5150,6 +5150,41 @@ ZERO-LENGTH TAIL FIELD (2026-12-16, from lib/src/memory.sl HugeHeader / SmallBan
   carry the new message; test/pointer/new.sl's zero-count case is a negative. Built by
   hand against the installed library (lib/src/memory.sl:176 does not compile).
 
+ALLOCATION SITE STRINGS (2026-12-16; design plan-memory.txt section 9)
+  - every compiler-emitted allocation (the four new forms, a runtime-sized global's
+    construct thunk) calls slids:memory:alloc(intptr, (const char)[] site); the site is a
+    string-pool constant "file:line function type" (`new.sl:91 LeakBox<int16>:make
+    int16`, `vector.sl:164 slids:Vector<Row>:reserve int8[]`). Bare file names. The one-arg
+    alloc stays for foreign callers. codegen::run takes the token list (for lines).
+  - memory.sl (user's) stores the site per block and lists every leaked block by site and
+    size in show_exit_report.
+  - REVERTED the same day: matching a declaration to a definition modulo aliases (it made
+    memory.sl's `StringLiteral` definition the header's `(const char)[]` declaration) —
+    aliases are distinct overload types (test/function/overload_fn.sl aov). The mangler
+    still gives such a pair one symbol: todo.txt BUGS.
+  Coverage: test/pointer/new.sl — exit report on, one deliberate leak per alloc path
+  (single/array, primitive/class, cookie/no cookie, small/medium/huge) and sites in a
+  plain function, a namespace function and a template method. test/import/consumer.sl —
+  exit report balanced after runtime-sized globals' teardown. Both goldens carry
+  memory.sl's dump line numbers (churn accepted).
+
+SIZEOF OF A `(` / const-LED TYPE (2026-12-16, from memory.sl
+`sizeof((const char)[])` — "Expected expression.")
+  - sizeof took the type path only for a primitive keyword or `Name<`. Now a `const` /
+    `mutable` lead is a type, and a `(`-led operand whose first token past its `(`s is
+    const / mutable / a primitive keyword is read as a type speculatively (kept only if
+    clean and ending at sizeof's `)`), else re-read as an expression. `(Pod, int)`
+    (name-led tuple type) still reads as an expression.
+  Coverage: test/misc/sizeof.sl — grouped / const / tuple / tuple-array types, paren
+  value, conversions; negative for `(Pod, int)`.
+
+INCREMENT THROUGH AN ALIASED POINTER (2026-12-16, from memory.sl `dsp^++`)
+  - emitLeafBump tested the leaf's form without stripping aliases, so `p^++` on an
+    `alias S = char[]` element emitted `add ptr` (llc rejects). It strips first; covers the
+    statement, the store target, and every tuple / array leaf.
+  Coverage: test/expression/ppid.sl — `alias CStr = (const char)[]` as statement, store
+  target, tuple slot, array element.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

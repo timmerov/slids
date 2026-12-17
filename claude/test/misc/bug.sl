@@ -35,10 +35,8 @@ int32 main() {
 */
     //println("Hello, World!");
 
-    leaked_ptr = new char[100]; leaked_ptr;
-
     /* debug dump of memory manager usage. */
-    slids:memory:show_exit_report(true);
+    //slids:memory:show_exit_report(true);
 
     return 0;
 }

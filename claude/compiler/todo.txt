@@ -9,6 +9,12 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
+  * overloads that differ only by an alias get the SAME symbol: aliases are distinct
+    overload types (alias Integer = int32; aov(int32) and aov(Integer) are two functions,
+    test/function/overload_fn.sl), but the mangler strips aliases, so both mangle to one
+    symbol. harmless while both are private (internal); two HEADER-declared overloads that
+    differ only by an alias collide at link time.
+
   * sizeof of a global array is rejected: global int grid_[3]; sizeof(grid_) says "'grid_'
     is a namespace, not a value or a type." (a local array works).
 

@@ -38,7 +38,11 @@ claude says:
 - a kSizeofExpr. the grammar parses `sizeof` `(` then EITHER a type (the paren
   content starts with a type keyword -> parseType onto return_type) OR an
   expression (an identifier is ambiguous [alias vs variable] and is parsed as an
-  expression, like ##type). an ident naming a type (alias / enum, bare or
+  expression, like ##type). a `const` / `mutable` lead is a type outright; a `(`-led
+  operand whose first token past its `(`s is const / mutable / a primitive keyword is
+  read as a TYPE speculatively (kept only if it ends at sizeof's `)`), else it is an
+  expression — so `((int,int) = t)` stays a conversion and `(a)` a value. a `(`-led
+  type that starts with a NAME (`(Pod,int)`) is not supported. an ident naming a type (alias / enum, bare or
   qualified) is measured as that type; any other ident is a value, measured by
   its type. sizeof never evaluates its operand.
 - the size (widen::typeByteSize): a reference / iterator / nullptr is a pointer
@@ -197,6 +201,19 @@ int32 main() {
     intptr opq_a3 = sizeof(oarr3);
     println(String + "opqarr= " + opq_z + " " + opq_a1 + " " + opq_a3); // 24 24 72
 
+    /* a type spelled with a leading `const` or `(`: a grouped, qualified, or
+       tuple type. a `(`-led operand that does not end as a type at sizeof's `)` is
+       an expression — a parenthesized value or a conversion. */
+    int32 pa = 3;
+    (int, int) pt = (1, 2);
+    println(String + "grouped= " + sizeof((const char)[]));      // 8
+    println(String + "const= "   + sizeof(const int));           // 4
+    println(String + "tuple= "   + sizeof((int, int)));          // 8
+    println(String + "tuparr= "  + sizeof((int8, int64)[2]));    // 32
+    println(String + "paren= "   + sizeof((pa)));                // 4
+    println(String + "conv= "    + sizeof((int64 = pa)));        // 8
+    println(String + "tconv= "   + sizeof(((int, int) = pt)));   // 8
+
     /* compile errors — each uncommented in isolation by the negative runner. */
 
     //-EXPECT-ERROR: 'foo' is a function, not a value or a type
@@ -217,6 +234,10 @@ int32 main() {
     //-EXPECT-ERROR: not a constant expression
     //const intptr cs = sizeof(Simple);
     //println(String + "e= " + cs);
+
+    /* a `(`-led TUPLE type whose first slot is a NAME reads as an expression. */
+    //-EXPECT-ERROR: A type is not an expression
+    //println(String + "e= " + sizeof((Pod, int)));
 
     /* a value operand is unevaluated: sizeof reads only the TYPE, so an
        uninitialized local needs no definite assignment, and the use-before-init

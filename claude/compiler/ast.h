@@ -280,6 +280,7 @@ struct Tree {
     // free. Minted by desugar through the one Itanium encoder (slids:memory:alloc(intptr),
     // slids:memory:free(void^)); a TU need not import slids.memory to call them.
     std::string alloc_symbol;
+    std::string alloc_site_symbol;   // alloc(intptr, (const char)[] site): what new calls
     std::string free_symbol;
     // slids:memory:init() / exit(): a slids `main` calls init first and exit last.
     std::string init_symbol;

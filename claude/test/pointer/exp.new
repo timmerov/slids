@@ -62,3 +62,32 @@ Simple:dtor: 9
 Simple:dtor: 8
 Simple:dtor: 7
 dtor 9 8 7 before
+Simple:ctor: 5
+Simple:ctor: -2
+Simple:ctor: -2
+memory.sl:849: int64 nallocs32 = 155
+memory.sl:850: int64 nfrees32 = 147
+memory.sl:851: int64 leaked32 = 8
+memory.sl:854: int64 nallocs64 = 1
+memory.sl:855: int64 nfrees64 = 1
+memory.sl:856: int64 leaked64 = 0
+memory.sl:859: int64 nallocs128 = 0
+memory.sl:860: int64 nfrees128 = 0
+memory.sl:861: int64 leaked128 = 0
+memory.sl:864: int64 nallocs_medium = 1
+memory.sl:865: int64 nfrees_medium = 0
+memory.sl:866: int64 leaked_medium = 1
+memory.sl:869: int64 nallocs_huge = 1
+memory.sl:870: int64 nfrees_huge = 0
+memory.sl:871: int64 leaked_huge = 1
+memory.sl:873: int64 errors = 0
+new.sl:325 main int:32
+new.sl:327 main Simple:32
+new.sl:329 main int[]:32
+new.sl:331 main Simple[]:32
+new.sl:333 main Plain[]:32
+new.sl:84 allocInt int:32
+new.sl:89 leakns:leak int64:32
+new.sl:91 LeakBox<int16>:make int16:32
+new.sl:335 main uint8[]:1008
+new.sl:337 main uint8[]:1100000

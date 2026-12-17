@@ -2543,8 +2543,12 @@ STAGE FILES (.h / .cpp pairs)
             token text, scanned to the matching ')' by bracket depth) /
             ##date / ##time / ##type(x) (a kStringifyType node, child = the
             operand, lowered to a kStringLiteral in classify), sizeof(...) (a
-            kSizeofExpr — a type operand [paren content starts with a type keyword]
-            rides on return_type, else the operand is parsed as an expression for
+            kSizeofExpr — a type operand [paren content starts with a type keyword
+            or `const` / `mutable`; a `(`-led operand whose first token past its
+            `(`s is one of those is read as a TYPE speculatively — kept only if it
+            parses clean and ends at sizeof's `)`, else rewound to the expression
+            path, so `(int = x)` stays a conversion; a NAME-led tuple type
+            `(Pod,int)` is not supported] rides on return_type, else the operand is parsed as an expression for
             resolve to dispatch on; lowered to an intptr literal in constfold or
             classify), and new(...) (a kNewExpr — `new`, an optional `(addr)`
             placement prefix [newParenStartsPlacement disambiguates a `(`-led ELEMENT
@@ -3589,7 +3593,8 @@ STAGE FILES (.h / .cpp pairs)
             in the pre-list. An AGGREGATE operand (`++tuple`, `--arr`, an array-of-
             tuples element, even an array-of-iterators) needs NO new lowering — it
             rides the same read + kBumpExpr; codegen's kBumpExpr (emitLeafBump factored
-            out) GEP-walks the tuple/array leaves (emitAggBump, the emitNullLeaves
+            out; it strips aliases first, so an aliased iterator leaf steps an ELEMENT,
+            never an integer add) GEP-walks the tuple/array leaves (emitAggBump, the emitNullLeaves
             shape) and applies the per-leaf scalar/iterator step to each, so it works
             in every position above. classify gates it with isIncDecable (every leaf
             inc/dec-able). collectVarDecls (codegen) walks expression subtrees so a
@@ -3863,10 +3868,18 @@ STAGE FILES (.h / .cpp pairs)
             — and asserts on any state classify should have caught. The result
             is then flexed into dest via widen::convert.
             THE MEMORY MANAGER (2026-12-15): every allocation below calls
-            slids:memory:alloc(intptr) and every free slids:memory:free(void^) —
-            never C's malloc / free. The symbols are minted by desugar through the
+            slids:memory:alloc(intptr, (const char)[] site) and every free
+            slids:memory:free(void^) — never C's malloc / free. THE SITE (2026-12-16):
+            allocSiteArg passes `ptr @.str_N`, a string-pool constant (deduped by text)
+            "file:line function type" — the node's file (bare name) and token line,
+            the function being emitted (readableSymbol: its Itanium symbol demangled,
+            params dropped, `::` -> `:`, `$NN` decoded, a flavor's `.N` dropped:
+            `slids:Vector<Row>:reserve`), and the allocated type alias-stripped (`T`
+            for new T, `T[]` for new T[n]; a template's T spells its binding). A
+            runtime-sized global's thunk names `global <symbol>` at its initializer.
+            The one-arg alloc(intptr) stays in memory.slh for foreign callers. The symbols are minted by desugar through the
             one Itanium encoder (itaniumEncoding; memoryAllocSymbol / FreeSymbol /
-            InitSymbol / ExitSymbol -> ast::Tree, no entry needed, so a TU need not
+            InitSymbol / ExitSymbol, memoryAllocSiteSymbol -> ast::Tree, no entry needed, so a TU need not
             import slids.memory) and must match lib/hdr/slids/memory.slh. A slids
             `main` calls init right after `@__$layout_run` and pushes exit as the
             FIRST entry of its root DtorScope, so exit unwinds LAST on every exit —

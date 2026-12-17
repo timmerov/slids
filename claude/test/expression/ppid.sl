@@ -135,6 +135,8 @@ lvalue check rejects a bumped operand (would need the target lowering on both op
 import slids.string;
 alias slids;
 
+alias CStr = (const char)[];             // an ALIASED iterator, for the aliased-leaf bumps
+
 int32 show2(int32 a, int32 b) {
     println(String + "show " + a + " " + b);
     return 0;
@@ -508,6 +510,24 @@ int32 main() {
     int32 pbare = 42;
     pbare++ = 3;                                 // pbare = 3; pbare++ -> 4 (postfix NOT wasted)
     println(String + "bare= " + pbare);                                    // 4
+
+    /* an ALIASED leaf steps like its underlying type: an alias of an iterator steps
+       one ELEMENT, never an integer add — as a statement, a store target, a tuple
+       slot, and an array element. */
+    CStr cs = "wxyz";
+    CStr^ csp = ^cs;
+    csp^++;                                      // cs -> "xyz"
+    println(String + "alst= " + cs[0]);                                    // x
+    CStr csa[2];
+    CStr^ csq = ^csa[0];
+    csq^++ = "hello";                            // csa[0] = "hello"; csa[0]++ -> "ello"
+    println(String + "altg= " + csa[0][0]);                                // e
+    (CStr, int32) cst = ("pq", 1);
+    ++cst;                                       // slot 0 steps an element, slot 1 adds 1
+    println(String + "altup= " + cst[0][0] + " " + cst[1]);               // q 2
+    CStr cse[2] = ("mn", "rs");
+    ++cse;                                       // every element steps -> "n", "s"
+    println(String + "alarr= " + cse[0][0] + " " + cse[1][0]);            // n s
 
     //-EXPECT-ERROR: Constant 'K' cannot be incremented
     //const int32 K = 5;

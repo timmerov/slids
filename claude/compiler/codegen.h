@@ -10,6 +10,7 @@
 namespace ast { struct Node; struct Tree; }
 namespace diagnostic { struct Sink; }
 namespace strings { struct Pool; }
+namespace token { struct List; }
 
 namespace codegen {
 
@@ -39,6 +40,8 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                      diagnostic::Sink& diag,
                      widen::TypeRef dest_type);
 
-void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag);
+// `tokens`: the lexed source, for the file:line of each allocation's SITE string.
+void run(ast::Tree const& tree, token::List const& tokens, std::ostream& out,
+         diagnostic::Sink& diag);
 
 }  // namespace codegen

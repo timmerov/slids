@@ -732,7 +732,7 @@ int main(int argc, char** argv) {
     if (diagnostic::hasErrors(diag)) return bail();
 
     std::ostringstream codegen_buf;
-    codegen::run(ast_tree, codegen_buf, diag);
+    codegen::run(ast_tree, tokens, codegen_buf, diag);
 
     if (diagnostic::hasErrors(diag)) return bail();
 

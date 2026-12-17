@@ -32,6 +32,13 @@ Simple:ctor: -1
 simple_size = 16 16 16
 clsarr= 8 8 24
 opqarr= 24 24 72
+grouped= 8
+const= 4
+tuple= 8
+tuparr= 32
+paren= 4
+conv= 8
+tconv= 8
 uninit= 4
 uninit2= 4
 Simple:dtor: -1

@@ -120,13 +120,6 @@ stdc:malloc() and stdc:free().
 */
 const intptr kHuge = 1*1024*1024;
 
-HugeHeader(
-    StringLiteral debug_str_ = nullptr,
-    intptr size_ = 0,
-    uint8 user_data_[0]
-) {
-}
-
 DoubleCircularList(
     DoubleCircularList^ prev_ = nullptr,
     DoubleCircularList^ next_ = nullptr
@@ -165,7 +158,7 @@ SmallBucket(
     uint8 size_ = 0,
     DoubleCircularList free_banks_,
     DoubleCircularList full_banks_,
-    SmallBank^ root_,
+    SmallBank^ root_ = nullptr,
 
     /* debugging */
     int64 nallocs_ = 0,
@@ -188,8 +181,8 @@ const int kNSmallBlocks32 = 252;
 const int kBitMapSize = 32;
 
 SmallBank(
+    DoubleCircularList chain_, /* must be first. */
     SmallBank^ next_,
-    DoubleCircularList chain_,
     uint8 bitmap_[kBitMapSize], /* 0=block used, 1=free. */
     uint8 size_, /* 32,64,128 */
     uint8 step_, /* 1,2,4 */
@@ -289,7 +282,8 @@ MediumHeader(
     uint8 user_data_[0],
 
     alias debug_str_ = chain_.prev_,
-    alias free_ptr_ = chain_.next_
+    alias free_ptr_ = chain_.next_,
+    alias next_ = chain_.prev_
 ) {
     /*
     remove from the free list.
@@ -299,6 +293,22 @@ MediumHeader(
         chain_.remove();
         debug_str_ = nullptr;
         free_ptr_ = nullptr;
+    }
+
+    void print_leaks() {
+        block = ^self;
+        while() {
+            block_size = block^.next_size_;
+            if (block_size == 0) {
+                break;
+            }
+            if (block^.free_ptr_ == nullptr) {
+                ds = <StringLiteral> <void^> block^.debug_str_;
+                stdc:printf(ds, 0);
+                stdc:printf(":%d\n", block_size);
+            }
+            block = <MediumHeader^> ^block^.user_data_[block_size];
+        }
     }
 }
 
@@ -321,6 +331,14 @@ intptr medium_bank_size() {
     return size;
 }
 
+HugeHeader(
+    DoubleCircularList chain_,
+    StringLiteral debug_str_ = nullptr,
+    intptr size_ = 0,
+    uint8 user_data_[0]
+) {
+}
+
 MemoryManager(
     /* small banks. */
     SmallBucket small32_,
@@ -334,6 +352,10 @@ MemoryManager(
     128k, 256k, 512k
     */
     MediumBucket medium_[kNMediumBuckets],
+
+    /* lists of banks. */
+    MediumHeader^ medium_root_ = nullptr,
+    DoubleCircularList huge_blocks_,
 
     /* debugging. */
     bool show_exit_report_ = false,
@@ -355,6 +377,9 @@ MemoryManager(
             medium_[i].init(size);
             size *= 2;
         }
+
+        /* init the list of huge banks. */
+        huge_blocks_.init();
     }
     ~() {
     }
@@ -548,9 +573,12 @@ MemoryManager(
         bank += sizeof(MediumHeader) + new_size;
         next_block = new(bank) MediumHeader;
         next_block^.prev_size_ = new_size;
-        next_block^.debug_str_ = nullptr;
+        next_block^.next_ = <DoubleCircularList^> <void^> medium_root_;
         next_block^.free_ptr_ = nullptr;
         next_block^.next_size_ = 0;
+
+        /* save the bank in the list. */
+        medium_root_ = block;
 
         /* return a newly created block. */
         return alloc_medium_block(block, size, debug_str);
@@ -623,6 +651,9 @@ MemoryManager(
         /* populate the header. */
         hdr^.debug_str_ = debug_str;
         hdr^.size_ = size;
+
+        /* save it in the list. */
+        huge_blocks_.insert(^hdr^.chain_);
 
         /* return the user data. */
         return <void^> ^hdr^.user_data_;
@@ -745,6 +776,7 @@ MemoryManager(
         ++nfrees_huge_;
         huge = <HugeHeader[]> ptr;
         --huge;
+        huge^.chain_.remove();
         stdc:free(huge);
     }
 
@@ -858,9 +890,27 @@ MemoryManager(
     }
 
     void print_leaks_medium() {
+        for (bank = medium_root_) (bank) {
+            p = <intptr> bank;
+            p += medium_bank_size();
+            p -= sizeof(MediumHeader);
+            bank = <MediumHeader^> p;
+            bank = <MediumHeader^> <void^> bank^.next_;
+        } {
+            bank^.print_leaks();
+        }
     }
 
     void print_leaks_huge() {
+        for (
+            elem = huge_blocks_.next_
+        ) (elem != ^huge_blocks_) {
+            elem = elem^.next_;
+        } {
+            huge = <HugeHeader^> <void^> elem;
+            stdc:printf(huge^.debug_str_, 0);
+            stdc:printf(":%d\n", huge^.size_);
+        }
     }
 }
 
@@ -899,7 +949,7 @@ void^ alloc(intptr size) {
 }
 
 /* allocate raw memory. */
-void^ alloc(intptr size, StringLiteral debug_str) {
+void^ alloc(intptr size, (const char)[] debug_str) {
     return g_mm^.alloc(size, debug_str);
 }
 

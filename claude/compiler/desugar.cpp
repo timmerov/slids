@@ -536,6 +536,14 @@ std::string memoryAllocSymbol() {
     return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("alloc"),
                                   {widen::intern("intptr")});
 }
+// alloc with a SITE string: every compiler-emitted allocation passes a pointer to a
+// constant naming the site ("file.sl:12 Ns:fn Type"); memory.sl keeps it per block.
+std::string memoryAllocSiteSymbol() {
+    return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("alloc"),
+                                  {widen::intern("intptr"),
+                                   widen::internIterator(
+                                       widen::internConst(widen::intern("char")))});
+}
 std::string memoryFreeSymbol() {
     return "_Z" + itaniumEncoding({"slids", "memory"}, unqualifiedName("free"),
                                   {widen::internPointer(widen::intern("void"))});
@@ -3807,6 +3815,7 @@ void run(parse::Tree const& in, ast::Tree& out, diagnostic::Sink& diag) {
     int next_id = static_cast<int>(in.entries.size());
     g_in = &in;   // the symbol table, for the ast passes that mint calls from entry ids
     out.alloc_symbol = memoryAllocSymbol();
+    out.alloc_site_symbol = memoryAllocSiteSymbol();
     out.free_symbol = memoryFreeSymbol();
     out.init_symbol = memoryInitSymbol();
     out.exit_symbol = memoryExitSymbol();

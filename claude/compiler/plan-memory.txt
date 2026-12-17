@@ -257,7 +257,13 @@ GUTHRIE MEASUREMENTS (100 trials, counters in memory.sl, 2026-12-15)
   heap, delete finds the owner from the block, cross-thread frees through the atomic
   remote-free stack.
 
-9. LEAK TRACKING — REQUESTED, DESIGN PROPOSED (not ruled)
+9. LEAK TRACKING — SITE STRING LANDED 2026-12-16 (plan.txt ALLOCATION SITE STRINGS)
+
+  LANDED: the compiler half as proposed below (alloc(intptr, (const char)[] site), pooled
+  constants, bare file names — the OPEN question closed that way); memory.sl stores the site
+  per block (small: a 252-pointer array after each bank's data; medium: the in-use block's
+  chain prev_; huge: HugeHeader, huge blocks on a list) and the exit report lists each leak
+  by site and size. Not done: grouping by site pointer, the call-stack follow-up.
 
   GOAL (user): find memory leaks easily. Each allocation saves debugging information: a
   pointer to a statically constructed string naming the site — file, line, function, type:

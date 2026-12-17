@@ -1,6 +1,7 @@
 #include "codegen.h"
 
 #include <cassert>
+#include <cxxabi.h>
 #include <cctype>
 #include <cerrno>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include "ast.h"
 #include "diagnostic.h"
 #include "strings.h"
+#include "token.h"
 #include "widen.h"
 
 namespace codegen {
@@ -236,6 +238,71 @@ std::map<std::string, std::string> g_on_demand;
 // malloc / free.
 std::string g_alloc_sym;
 std::string g_free_sym;
+// alloc(intptr, (const char)[] site): every allocation the compiler emits passes a
+// SITE string — "file.sl:line function type" — a constant from the string pool (one
+// per distinct text), which the memory manager keeps per block for its leak report.
+std::string g_alloc_site_sym;
+token::List const* g_tokens = nullptr;
+std::string g_site_fn;   // the readable name of the function being emitted
+
+// The readable name of an emitted symbol: an Itanium symbol demangled, its parameter
+// list dropped, `::` spelled `:` (`slids:Vector<int>:reserve`). Anything else as is.
+std::string readableSymbol(std::string const& sym) {
+    int status = 0;
+    char* dm = abi::__cxa_demangle(sym.c_str(), nullptr, nullptr, &status);
+    if (status != 0 || !dm) return sym;
+    std::string s = dm;
+    std::free(dm);
+    if (!s.empty() && s.back() == ')') {
+        int depth = 0;
+        for (std::size_t i = s.size(); i-- > 0;) {
+            if (s[i] == ')') depth++;
+            else if (s[i] == '(' && --depth == 0) { s.erase(i); break; }
+        }
+    }
+    // A class symbol encodes non-identifier characters as `$<code>` (`Vector$60Row$62`)
+    // and may carry a `.<def_id>` suffix after a flavor's `>`: decode / drop both.
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); i++) {
+        if (s[i] == ':' && i + 1 < s.size() && s[i + 1] == ':') { out += ':'; i++; continue; }
+        if (s[i] == '$' && i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1]))) {
+            std::size_t j = i + 1;
+            int code = 0;
+            while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j])) && code < 256)
+                code = code * 10 + (s[j++] - '0');
+            out += static_cast<char>(code);
+            i = j - 1;
+            continue;
+        }
+        if (s[i] == '.' && !out.empty() && out.back() == '>'
+            && i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1]))) {
+            while (i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1]))) i++;
+            continue;
+        }
+        out += s[i];
+    }
+    return out;
+}
+
+// The SITE argument of one allocation: `ptr @.str_N` naming where (the node's file
+// and line), in what (the function being emitted, or `what` when given), and the
+// allocated type.
+std::string allocSiteArg(int file_id, int tok, std::string const& what,
+                         widen::TypeRef type, strings::Pool& pool) {
+    std::string where = "?";
+    if (g_tokens && tok >= 0 && tok < static_cast<int>(g_tokens->tokens.size())) {
+        token::Token const& t = g_tokens->tokens[tok];
+        int fid = file_id >= 0 ? file_id : t.file_id;
+        std::string path = (fid >= 0 && fid < static_cast<int>(g_tokens->files.size()))
+            ? g_tokens->files[fid].path : std::string("?");
+        std::size_t slash = path.find_last_of('/');
+        if (slash != std::string::npos) path = path.substr(slash + 1);
+        where = path + ":" + std::to_string(t.line);
+    }
+    std::string text = where + " " + (what.empty() ? g_site_fn : what) + " "
+        + widen::spell(widen::deepAliasStrip(type));   // a template's `T` as its binding
+    return "ptr @.str_" + std::to_string(strings::add(pool, text));
+}
 // slids:memory:init() / exit(): a slids `main` calls init first and exit last.
 std::string g_init_sym;
 std::string g_exit_sym;
@@ -1977,6 +2044,9 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
             // in place (field-init + ctor hook); its size is the runtime __$sizeof().
             widen::TypeRef es = widen::strip(expr.return_type);
             bool is_class = widen::form(es) == widen::Type::Form::kSlid;
+            // The SITE string's type: `T` for new T, `T[]` for new T[n].
+            widen::TypeRef site_ty = expr.children[0]
+                ? widen::internIterator(expr.return_type) : expr.return_type;
             std::string p;
             if (expr.children[1]) {            // placement: result is the address
                 ast::Node const& addr = *expr.children[1];
@@ -2033,7 +2103,8 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                             std::string tot = newTmp("ntot");
                             out << "  " << tot << " = add i64 8, " << db << "\n";
                             std::string mptr = newTmp("newarr");
-                            out << "  " << mptr << " = call ptr @" << g_alloc_sym << "(i64 " << tot
+                            out << "  " << mptr << " = call ptr @" << g_alloc_site_sym << "(i64 " << tot
+                                << ", " << allocSiteArg(expr.file_id, expr.tok, "", site_ty, pool)
                                 << ")\n";
                             out << "  store i64 " << n << ", ptr " << mptr << "\n";
                             p = newTmp("newdata");
@@ -2041,7 +2112,8 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                                 << ", i64 8\n";
                         } else {
                             p = newTmp("new");
-                            out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << db
+                            out << "  " << p << " = call ptr @" << g_alloc_site_sym << "(i64 " << db
+                                << ", " << allocSiteArg(expr.file_id, expr.tok, "", site_ty, pool)
                                 << ")\n";
                         }
                         if (whole_init) {
@@ -2111,7 +2183,8 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                         out << "  " << mul << " = mul i64 " << n << ", "
                             << elem_size << "\n";
                         p = newTmp("new");
-                        out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << mul
+                        out << "  " << p << " = call ptr @" << g_alloc_site_sym << "(i64 " << mul
+                            << ", " << allocSiteArg(expr.file_id, expr.tok, "", site_ty, pool)
                             << ")\n";
                         if (whole_init) {
                             // A POD array with a size-matched initializer: the bridge
@@ -2126,7 +2199,8 @@ std::string emitExpr(ast::Node const& expr, SymTab const& syms,
                     }
                 } else {
                     p = newTmp("new");
-                    out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << elem_size
+                    out << "  " << p << " = call ptr @" << g_alloc_site_sym << "(i64 " << elem_size
+                        << ", " << allocSiteArg(expr.file_id, expr.tok, "", site_ty, pool)
                         << ")\n";
                 }
             }
@@ -4052,6 +4126,7 @@ void emitFunction(ast::Node const& fn, strings::Pool& pool,
     std::string ret_llty = sret ? "void" : llvmForRef(fn.return_type);
     bool internal = fn.internal_def;
     bool is_main = emitSymbol(fn) == "main";
+    g_site_fn = readableSymbol(emitSymbol(fn));
     out << "define " << (internal ? "internal " : "")
         << ret_llty << " @" << emitSymbol(fn) << "(";
     bool need_comma = false;
@@ -4245,7 +4320,12 @@ void emitGlobalConstruct(ast::GlobalVar const& gv, strings::Pool& pool,
     if (widen::sizeIsDynamic(gv.type)) {
         std::string sz = emitSizeValue(gv.type, /*round16=*/false, out);
         std::string p = newTmp("gnew");
-        out << "  " << p << " = call ptr @" << g_alloc_sym << "(i64 " << sz << ")\n";
+        int site_file = gv.init ? gv.init->file_id : -1;
+        int site_tok = gv.init ? gv.init->tok : -1;
+        out << "  " << p << " = call ptr @" << g_alloc_site_sym << "(i64 " << sz << ", "
+            << allocSiteArg(site_file, site_tok, "global " + readableSymbol(gv.symbol),
+                            gv.type, pool)
+            << ")\n";
         out << "  store ptr " << p << ", ptr " << addr << "\n";
         addr = p;
     }
@@ -4278,7 +4358,9 @@ void emitGlobalDestruct(ast::GlobalVar const& gv, std::ostream& out) {
 
 }  // namespace
 
-void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
+void run(ast::Tree const& tree, token::List const& tokens, std::ostream& out,
+         diagnostic::Sink& diag) {
+    g_tokens = &tokens;
     strings::Pool pool;
     g_const_aggs.clear();
 
@@ -4291,6 +4373,7 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
     g_vtable_syms.clear();
     g_on_demand.clear();
     g_alloc_sym = tree.alloc_symbol;
+    g_alloc_site_sym = tree.alloc_site_symbol;
     g_free_sym = tree.free_symbol;
     g_init_sym = tree.init_symbol;
     g_exit_sym = tree.exit_symbol;
@@ -4692,7 +4775,8 @@ void run(ast::Tree const& tree, std::ostream& out, diagnostic::Sink& diag) {
         out << "@.agg_" << i << " = private unnamed_addr constant "
             << g_const_aggs[i].first << " " << g_const_aggs[i].second << "\n";
     if (!g_const_aggs.empty()) out << "\n";
-    if (!module_fns.count(g_alloc_sym)) out << "declare ptr @" << g_alloc_sym << "(i64)\n";
+    if (!module_fns.count(g_alloc_site_sym))
+        out << "declare ptr @" << g_alloc_site_sym << "(i64, ptr)\n";
     if (!module_fns.count(g_free_sym)) out << "declare void @" << g_free_sym << "(ptr)\n";
     if (g_has_main) {
         if (!module_fns.count(g_init_sym)) out << "declare void @" << g_init_sym << "()\n";

@@ -59,6 +59,7 @@ the ban is about the CLASS being declared in a header, not about which source fi
 is. neither file may add one.
 */
 
+import slids.memory;
 import slids.string;
 
 import library;
@@ -160,6 +161,10 @@ Brick(int a_ = 1, int b_ = 2) { }
 PackBox(Pack p_, int q_ = 9) { }
 
 int32 main() {
+    /* the memory manager's exit report runs after every global's dtor thunk: the
+       runtime-sized globals' heap objects (g_rope, g_ropes, ...) are allocated by
+       their construct thunks and freed by teardown, so every count balances. */
+    memory:show_exit_report(true);
 
     note();
     Util:tag();
