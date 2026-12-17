@@ -84,20 +84,20 @@ a leading header, HUGE bytes, and a trailing header.
 arenas are never freed.
 blocks within the arenas are collectively tracked by standard buckets.
 each bucket contains a doubly circularly linked list of free blocks.
-each bucket has a size: (possibly) 256, 512, 1024, ... 1M.
+each bucket has a size: (possibly) 128, 256, 512, 1024, ... 1M.
 every block in the bucket is at least that size.
 new finds the smallest non-empty bucket and removes the first block.
 the block is split if there's enough room for an inter-block header
-(32 bytes) plus a smallest size block (256 bytes).
+(32 bytes) plus a smallest size block (128 bytes).
 the split block is added to appropriate bucket.
 delete merges with the previous and next blocks if they are free.
 the old blocks are removed from their bucket.
 the new (possibly bigger) free block is added to the appropriate bucket.
 */
 
-
 import slids.dump;
 import slids.memory;
+import slids.string;
 
 /* slids:memory namespace */
 slids {
@@ -106,13 +106,16 @@ memory {
 stdc import {
     void^ malloc(intptr size);
     void free(void^ ptr);
+
+    /* for debugging. */
+    int32 printf(char[] fmt, int64 x);
 }
 
 /*
 alloc requests larger than this will directly call
 stdc:malloc() and stdc:free().
 */
-const intptr kHuge = 1024*1024;
+const intptr kHuge = 1*1024*1024;
 
 HugeHeader(
     (const char)[] debug_info_ = nullptr,
@@ -228,13 +231,79 @@ intptr small_bank_size() {
     return sizeof(SmallBank) + kNSmallBlocks32*32;
 }
 
+MediumBucket(
+    intptr size_ = 0,
+    DoubleCircularList free_blocks_
+) {
+    void init(intptr size) {
+        size_ = size;
+        free_blocks_.init();
+    }
+}
+
+/*
+medium bucket sizes:
+    128, 256, 512, 1k, 2k,
+    4k, 8k, 16k, 32k, 64k,
+    128k, 256k, 512k
+*/
+const int kSmallestMediumBucket = 128;
+const int kNMediumBuckets = 13;
+
+MediumHeader(
+    intptr prev_size_ = 0,
+    DoubleCircularList chain_,
+    intptr next_size_ = 0,
+    uint8 user_data_[0],
+
+    alias debug_str_ = chain_.prev_,
+    alias free_ptr_ = chain_.next_
+) {
+    /*
+    remove from the free list.
+    mark the block in use.
+    */
+    void remove() {
+        chain_.remove();
+        debug_str_ = nullptr;
+        free_ptr_ = nullptr;
+    }
+}
+
+/*
+this is the number of huge sized blocks we can put into
+a medium sized bank.
+*/
+const int kHugeBlocksInMediumBank = 8;
+
+intptr medium_bank_size() {
+    /*
+    Nx:
+        medium header
+        huge block
+    trailing medium header
+    */
+    intptr size = sizeof(MediumHeader) + kHuge;
+    size *= kHugeBlocksInMediumBank;
+    size += sizeof(MediumHeader);
+    return size;
+}
+
 MemoryManager(
-    /* small banks */
+    /* small banks. */
     SmallBucket small32_,
     SmallBucket small64_,
     SmallBucket small128_,
 
-    /* debugging */
+    /*
+    medium buckets.
+    128, 256, 512, 1k, 2k,
+    4k, 8k, 16k, 32k, 64k,
+    128k, 256k, 512k
+    */
+    MediumBucket medium_[kNMediumBuckets],
+
+    /* debugging. */
     bool show_exit_report_ = false,
     int64 nallocs_medium_ = 0,
     int64 nfrees_medium_ = 0,
@@ -243,9 +312,17 @@ MemoryManager(
     int64 dbg_errors_ = 0
 ) {
     _() {
+        /* initialize the small buckets. */
         small32_.init(32);
         small64_.init(64);
         small128_.init(128);
+
+        /* initialize the medium buckets. */
+        intptr size = kSmallestMediumBucket;
+        for (i : 0..kNMediumBuckets) {
+            medium_[i].init(size);
+            size *= 2;
+        }
     }
     ~() {
     }
@@ -279,13 +356,13 @@ MemoryManager(
         /* round up the size. */
         size = (size + 0x0F) & ~0x0F;
 
-        /* allocate a huge block. */
-        if (size > kHuge) {
-            return alloc_huge(size);
+        /* allocate a medium block. */
+        if (size <= kHuge) {
+            return alloc_medium(size);
         }
 
-        /* allocate a standard block. */
-        return alloc_medium(size);
+        /* allocate a huge block. */
+        return alloc_huge(size);
     }
 
     /* allocate a small block from the bucket. */
@@ -342,11 +419,139 @@ MemoryManager(
         return ^bank^.user_data_[offset];
     }
 
-    /* allocate a standard block. */
+    /* allocate a medium block. */
     void^ alloc_medium(intptr size) {
         nallocs_medium_++;
-        nallocs_huge_--;
-        return alloc_huge(size);
+
+        /*
+        sometimes a free block is bigger than huge.
+        we must be able to split it.
+        in which case it must be at least this big.
+        */
+        min_huge_size = size + sizeof(MediumHeader) + kSmallestMediumBucket;
+
+        /* find an available block. */
+        MediumHeader^ block = nullptr;
+        MediumBucket^ bucket = nullptr;
+        for (i : 0..kNMediumBuckets) {
+            bucket = ^medium_[i];
+            bucket_size = bucket^.size_;
+            if (size > bucket_size) {
+                continue;
+            }
+            first = bucket^.free_blocks_.first();
+            if (first) {
+                block = to_medium_header(first);
+
+                /*
+                ensure a huge block can be split.
+                otherwise the allocated block will be larger than huge.
+                and impropoerly free'd with stdc:free.
+                which would be bad.
+                bail and fallback to searching.
+                */
+                block_size = block^.next_size_;
+                if (block_size > kHuge) {
+                    if (block_size < min_huge_size) {
+                        break;
+                    }
+                }
+                return alloc_medium_block(block, size);
+            }
+        }
+
+        /* find the maybe bucket. */
+        for (i : 1..kNMediumBuckets) {
+            bucket = ^medium_[i];
+            if (bucket^.size_ > size) {
+                bucket = ^medium_[i-1];
+                break;
+            }
+        }
+
+        /* search for a big enough block. */
+        stop = ^bucket^.free_blocks_;
+        test = bucket^.free_blocks_.next_;
+        while (test != stop) {
+            block = to_medium_header(test);
+            block_size = block^.next_size_;
+            if (block_size >= size) {
+                if (block_size <= kHuge || block_size >= min_huge_size) {
+                    return alloc_medium_block(block, size);
+                }
+            }
+            test = test^.next_;
+        }
+
+        /* allocate a new medium bank. */
+        bank_size = medium_bank_size();
+        bank = <uint8[]> stdc:malloc(bank_size);
+        if (bank == nullptr) {
+            return nullptr;
+        }
+
+        /* write the previous header. */
+        new_size = bank_size - 2*sizeof(MediumHeader);
+        block = new(bank) MediumHeader;
+        block^.prev_size_ = 0;
+        block^.next_size_ = new_size;
+        bucket^.free_blocks_.insert(^block^.chain_);
+
+        /* write the trailing header. */
+        bank += sizeof(MediumHeader) + new_size;
+        next_block = new(bank) MediumHeader;
+        next_block^.prev_size_ = new_size;
+        next_block^.debug_str_ = nullptr;
+        next_block^.free_ptr_ = nullptr;
+        next_block^.next_size_ = 0;
+
+        /* return a newly created block. */
+        return alloc_medium_block(block, size);
+    }
+
+    /* allocate this medium block. */
+    void^ alloc_medium_block(
+        mutable MediumHeader^ block,
+        intptr size
+    ) {
+        /* remove from the free list. */
+        block^.remove();
+
+        /* split the block. */
+        block_size = block^.next_size_;
+        split_size = size + sizeof(MediumHeader) + kSmallestMediumBucket;
+        if (block_size >= split_size) {
+            split_block(block, size);
+        }
+
+        /* return pointer to the user data. */
+        return ^block^.user_data_;
+    }
+
+    void split_block(
+        mutable MediumHeader^ block,
+        intptr size
+    ) {
+        /* size of new block. */
+        new_size = block^.next_size_ - size - sizeof(MediumHeader);
+
+        /* adjust this block header. */
+        block^.next_size_ = size;
+
+        /* create the new header. */
+        uint8[] p = block^.user_data_;
+        p += size;
+        new_block = new(p) MediumHeader;
+        new_block^.prev_size_ = size;
+        new_block^.next_size_ = new_size;
+
+        /* adjust the trailing header. */
+        p += sizeof(MediumHeader) + new_size;
+        trail_block = <MediumHeader^> p;
+        trail_block^.prev_size_ = new_size;
+
+        /* add the new block to the appropriate bucket. */
+        add_medium_block_to_bucket(new_block);
     }
 
     /* allocate a huge block. */
@@ -389,7 +594,7 @@ MemoryManager(
             return;
         }
 
-        /* free small blocks. */
+        /* free small block. */
         small = <uint8[]> ptr;
         --small;
         if (small^ > 0) {
@@ -397,17 +602,16 @@ MemoryManager(
             return;
         }
 
-        /* free huge blocks. */
-        huge = <HugeHeader[]> ptr;
-        --huge;
-        if (huge^.size_ > kHuge) {
-            ++nfrees_huge_;
-            stdc:free(huge);
+        /* free medium block. */
+        medium = <MediumHeader[]> ptr;
+        --medium;
+        if (medium^.next_size_ <= kHuge) {
+            free_medium(medium);
             return;
         }
 
-        /* free standard blocks. */
-        free_medium(ptr);
+        /* free huge block. */
+        free_huge(ptr);
     }
 
     /* free a small block. */
@@ -430,7 +634,7 @@ MemoryManager(
         bank^.bitmap_[byte] |= bit;
 
         /* get the bank's bucket. */
-        bucket = from_bank(bank^);
+        bucket = bank_to_bucket(bank^);
         bucket^.nfrees_++;
 
         /* switch chains when a full block frees. */
@@ -444,15 +648,56 @@ MemoryManager(
         bank^.used_--;
     }
 
-    /* free standard block. */
-    void free_medium(void^ ptr) {
+    /* free medium block. */
+    void free_medium(
+        mutable MediumHeader^ block
+    ) {
+        ++nfrees_medium_;
+
+        /* find the previous block. */
+        intptr p = block;
+        p -= sizeof(MediumHeader) + block^.prev_size_;
+        prev_block = <MediumHeader^> p;
+
+        /* find the next block. */
+        p = block;
+        p += sizeof(MediumHeader) + block^.next_size_;
+        next_block = <MediumHeader^> p;
+
+        /* merge with the previous free block. */
+        if (block^.prev_size_ && prev_block^.free_ptr_) {
+            new_size = prev_block^.next_size_ + sizeof(MediumHeader) + block^.next_size_;
+            prev_block^.remove();
+            prev_block^.next_size_ = new_size;
+            next_block^.prev_size_ = new_size;
+            block = prev_block;
+        }
+
+        /* merge with the next free block. */
+        if (next_block^.next_size_ && next_block^.free_ptr_) {
+            new_size = block^.next_size_ + sizeof(MediumHeader) + next_block^.next_size_;
+            next_block^.remove();
+            block^.next_size_ = new_size;
+            p = next_block;
+            p += sizeof(MediumHeader) + next_block^.next_size_;
+            far_block = <MediumHeader^> p;
+            far_block^.prev_size_ = new_size;
+        }
+
+        /* add the block to the appropriate bucket. */
+        add_medium_block_to_bucket(block);
+    }
+
+    /* free huge block. */
+    void free_huge(void ^ptr) {
+        ++nfrees_huge_;
         huge = <HugeHeader[]> ptr;
         --huge;
-        ++nfrees_medium_;
         stdc:free(huge);
     }
 
-    SmallBucket^ from_bank(
+    /* find the right small bucket for the small bank. */
+    SmallBucket^ bank_to_bucket(
         SmallBank^ bank
     ) {
         switch (bank^.size_) {
@@ -463,6 +708,33 @@ MemoryManager(
         /* we're gonna crash. */
         dbg_errors_++;
         return nullptr;
+    }
+
+    /* convert a chain pointer to the medium header enclosing it. */
+    MediumHeader^ to_medium_header(
+        DoubleCircularList^ chain
+    ) {
+        intptr p = chain;
+        p -= sizeof(intptr);
+        block = <MediumHeader^> p;
+        return block;
+    }
+
+    /* add a newly freed medium block to the appropriate bucket. */
+    void add_medium_block_to_bucket(
+        mutable MediumHeader^ block
+    ) {
+        block_size = block^.next_size_;
+        for (i : 1..kNMediumBuckets) {
+            bucket = ^medium_[i];
+            if (bucket^.size_ > block_size) {
+                bucket = ^medium_[i-1];
+                bucket^.free_blocks_.insert(^block^.chain_);
+                return;
+            }
+        }
+        bucket = ^medium_[kNMediumBuckets-1];
+        bucket^.free_blocks_.insert(^block^.chain_);
     }
 
     void show_exit_report(bool enabled) {
