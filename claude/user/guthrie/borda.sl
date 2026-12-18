@@ -144,8 +144,6 @@ ElectoralMethod : BordaMethod() {
             if (a == winner_) {
                 continue;
             }
-            //dump(#a);
-            //lp.debug_ = (a == 4);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -308,9 +306,6 @@ ElectoralMethod : BordaMethod() {
 
             /* find a solution. */
             lp.solve();
-            if (lp.debug_) {
-                problem_case();
-            }
             if (a_beats_w) {
                 lp.solve_integral(min_angels);
             } else {

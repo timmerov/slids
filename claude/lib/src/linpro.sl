@@ -1174,8 +1174,8 @@ LP(
         }
 
         /* check if z hit the threshold. */
+        z = rows_[0].constant_.ivalue();
         if (threshold >= 0) {
-            z = rows_[0].constant_.ivalue();
             if (z >= threshold) {
                 state_ = kInfeasible;
                 return;
@@ -1187,8 +1187,67 @@ LP(
             return;
         }
 
+        /*
+        this is a quickie hack to see if there's a minimal solution.
+        add row: S >= ceil(Z)
+        */
+        pivot_S_to_column();
+        s = Var(1);
+        vi = ^vars_[1];
+        row = (Expr=s) + vi^.lo_ + gte + z;
+        add_row(row);
+        solve();
+
+        /* done if integral or infeasible. */
+        if (state_ != kSolvedFractional) {
+            return;
+        }
+
         /* try cuts and branches. */
         solve_cut_and_branch(threshold);
+    }
+
+    void pivot_S_to_column() {
+        /* done quickly if S owns a column. */
+        ncols int = rows_[0].terms_.size();
+        for (i : 0..ncols) {
+            term = ^rows_[0].terms_[i];
+            if (term^.var_idx_ == 1) {
+                return;
+            }
+        }
+
+        /* find the S row. */
+        nrows int = rows_.size();
+        row_idx = -1;
+        for (i : 1..nrows) {
+            row = ^rows_[i];
+            if (row^.owner_ == 1) {
+                row_idx = i;
+                break;
+            }
+        }
+        if (row_idx < 0) {
+            println("Error: No row is owned by S.");
+        }
+
+        /* find a column with a non-zero term. */
+        ncols int = rows_[0].terms_.size();
+        col_idx = -1;
+        for (i : 0..ncols) {
+            term = ^rows_[0].terms_[i];
+            if (term^.coeff_.numer_) {
+                col_idx = i;
+                break;
+            }
+        }
+        if (col_idx < 0) {
+            println("Error: S row has no non-zero term.");
+            return;
+        }
+
+        /* pivot S to the column. */
+        pivot(row_idx, col_idx);
     }
 
     void solve_cut_and_branch(int threshold) {
