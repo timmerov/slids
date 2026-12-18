@@ -1399,6 +1399,12 @@ LP(
             dump(#vars_[frac_row^.owner_].name_);
             print();
         }
+        if (debug_) {
+            var = ^vars_[frac_row^.owner_];
+            println(String + var^.name_ + "=" + frac_konst
+                + " depth=" + depth_ + " Z=" + rows_[0].constant_.fvalue()
+                + " lo=" + var^.lo_ + " cap=" + var^.cap_);
+        }
 
         /* stop when we hit the parent's best possible result. */
         stop_value = rows_[0].constant_.ivalue();
@@ -1503,6 +1509,11 @@ LP(
                     threshold = z + 1;
                 }
             }
+        }
+
+        if (debug_) {
+            println(String + " ceil=" + lp_ceil.state_ + " Z=" + lp_ceil.rows_[0].constant_.fvalue()
+                + " floor=" + lp_floor.state_ + " Z=" + lp_floor.rows_[0].constant_.fvalue());
         }
 
         /* decide which to check first: ceil or floor. */
@@ -1757,8 +1768,12 @@ LP(
                 if (row^.constant_.denom_ == 1) {
                     continue;
                 }
-                /* not user variable. */
+                /* skip S (and Z) */
                 owner = row^.owner_;
+                if (owner <= 1) {
+                    continue;
+                }
+                /* not user variable. */
                 var = ^vars_[owner];
                 if (var^.user_ == false) {
                     continue;

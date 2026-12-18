@@ -220,7 +220,8 @@ ElectoralMethod : StarMethod() {
                     continue;
                 }
                 //dump(#b);
-                //lp.verbose_ = (a == 1 && b == 4);
+                //lp.verbose_ = (a == 1 && b == 2);
+                //lp.debug_ = (a == 1 && b == 2);
 
                 /*
                 ==tsc==
@@ -404,10 +405,12 @@ ElectoralMethod : StarMethod() {
                         hero = a;
                         herob = b;
                         min_angels = lp.get_minimum();
+                        //dump(#min_angels);
                     } else {
                         villain = a;
                         villainb = b;
                         min_minions = lp.get_minimum();
+                        //dump(#min_minions);
                     }
                 }
             }

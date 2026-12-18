@@ -70,6 +70,7 @@ linear programming solver.
 */
 LP(
     bool verbose_ = false,
+    bool debug_ = false,
     ...
 ) {
     _(); ~();
