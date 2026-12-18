@@ -307,9 +307,10 @@ ElectoralMethod : BordaMethod() {
             }
 
             /* find a solution. */
-            if (lp.debug_) { lp.print(); }
             lp.solve();
-            if (lp.debug_) { lp.print(); }
+            if (lp.debug_) {
+                problem_case();
+            }
             if (a_beats_w) {
                 lp.solve_integral(min_angels);
             } else {
@@ -351,6 +352,24 @@ ElectoralMethod : BordaMethod() {
 
             ++nheroes_;
             nangels_ += min_angels;
+        }
+
+        void problem_case() {
+            var = lp.get_cost_var();
+            bounds = lp.get_bounds(var);
+            name = lp.get_name(var);
+            println(name^ + ": " + bounds[0] + "," + bounds[1]);
+            for (minion : honest_minions) {
+                bounds = lp.get_bounds(minion^.var_);
+                name = lp.get_name(minion^.var_);
+                println(name^ + ": " + bounds[0] + "," + bounds[1]);
+            }
+            for (var : strategic_minions) {
+                bounds = lp.get_bounds(var^);
+                name = lp.get_name(var^);
+                println(name^ + ": " + bounds[0] + "," + bounds[1]);
+            }
+            lp.print();
         }
     }
 

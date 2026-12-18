@@ -150,9 +150,12 @@ LP(
 
     /* return the integral value of the user variable. */
     int get_value(Var^ var);
-}
 
-/* ==tsc== for debugging and development. */
-void LP_run_test();
+    /* return the (lo,hi) bounds of the user variable. */
+    (int, int) get_bounds(Var^ var);
+
+    /* return the name of the user variable. */
+    String^ get_name(Var^ var);
+}
 
 } /*slids*/

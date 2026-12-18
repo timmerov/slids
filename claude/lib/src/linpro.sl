@@ -125,6 +125,15 @@ when there's an integral solution
     strip non-user rows.
     zero coefficients.
     set flags and return.
+
+depth needs to be limited.
+depth 6500 or so exceeds the stack and crashes.
+which is kinda impressive really.
+we can reach that value with normal sized problems.
+one of the problems shows up with borda.
+we have a set of numbers that you can increase one by +1.
+and the others will absorb the change with no change to Z.
+it doesn't stop until they all reach their caps.
 */
 
 import+ slids.algorithm;
@@ -2536,6 +2545,30 @@ LP(
         return vi^.lo_;
     }
 
+    /* return the (lo,hi) bounds of the variable. */
+    (int, int) get_bounds(Var^ var) {
+        idx = var^.idx_;
+        nvars int = vars_.size();
+        if (idx < 0 || idx >= nvars) {
+            return (-1, -1);
+        }
+        vi = ^vars_[idx];
+        lo = vi^.lo_;
+        hi = lo + vi^.cap_;
+        return (lo, hi);
+    }
+
+    /* return the name of the variable. */
+    String^ get_name(Var^ var) {
+        idx = var^.idx_;
+        nvars int = vars_.size();
+        if (idx < 0 || idx >= nvars) {
+            return nullptr;
+        }
+        vi = ^vars_[idx];
+        return ^vi^.name_;
+    }
+
     void set_solved_integral() {
         if (state_ != kSolvedFractional) {
             return;
@@ -2565,270 +2598,6 @@ LP(
             var^.cap_ = 0;
         }
     }
-}
-
-void LP_run_test() {
-    /*
-    println("creation:");
-    LP lp;
-    lp.print();
-
-    println("add costly vars Q,T,U,V,W,X,Y:");
-    q_expr LP:Expr = lp.add_var("Q", true);
-    //t_expr LP:Expr = lp.add_var("T", true);
-    //u_expr LP:Expr = lp.add_var("U", true);
-    v_expr LP:Expr = lp.add_var("V", true);
-    w_expr LP:Expr = lp.add_var("W", true);
-    x_expr LP:Expr = lp.add_var("X", true);
-    //y_expr LP:Expr = lp.add_var("Y", true);
-    lp.print();
-
-    println("add q == 2");
-    lp.add_row(q_expr + LP:eq + 2);
-    //println("add t == -3");
-    //lp.add_row(t_expr + LP:eq - 3);
-    //println("add 3u == 8");
-    //lp.add_row(u_expr * 3 + LP:eq + 8);
-    println("add v >= 4");
-    lp.add_row(v_expr + LP:gte + 4);
-    println("add w >= -5");
-    lp.add_row(w_expr + LP:gte - 5);
-    println("add x <= 6");
-    lp.add_row(x_expr + LP:lte + 6);
-    //println("add y <= -7");
-    //lp.add_row(y_expr + LP:lte - 7);
-    lp.print();
-
-    println("solved:");
-    lp.solve();
-    println(String + "state=" + lp.get_state_string());
-    lp.print();
-    */
-
-/* solve this:
-                           S   hABDDD   hBBDDD   hDDDDD   hEEEDD   sABCCD   sABDDD   sABECD   sABEDD   sACCCD   sADDDD   sAEECD   sAEEDD   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD   sDDDDD   sEEECD   sEEEDD
-0 : Z      =      0 +      1
-1 : R2     =      0 +      1                                     -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1
-2 : R23    =    187          -      1
-3 : R24    =    140                   -      1
-4 : R25    =    128                            -      1
-5 : R26    =     62                                     -      1
-6 = R27    =   -517          +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1 +      1
-7 : R28    =      0          -      1 +      1                   -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 +      1 +      1 +      1 +      1
-8 : R29    =    469          -      1                            -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                     +      1
-9 : R30    =     -5          -      1          +      1          -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                              +      1
-10: R31    =     -5          -      1                   +      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1                                                       +      1 +      1
-11: R32    =    464          -      1 -      1                   -      1 -      1 -      1 -      1 +      1                            -      1 -      1 -      1 -      1 +      1
-12: R33    =    -10          -      1 -      1 +      1          -      1 -      1 -      1 -      1          +      1                   -      1 -      1 -      1 -      1          +      1
-13: R34    =    -10          -      1 -      1          +      1 -      1 -      1 -      1 -      1                   +      1 +      1 -      1 -      1 -      1 -      1                   +      1 +      1
-14: R35    =    483                                     -      1 +      1          -      1 -      1 +      1          -      1 -      1 +      1          -      1 -      1 +      1          -      1 -      1
-15: R36    =      0          +      1 +      1 +      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1          +      1 -      1 -      1
-16: R37    =   -484          +      1 +      1 +      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1 -      1 +      1
-         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
-hi:    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
-lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
-*/
-    LP lp;
-    /* honest minions. */
-    hABDDD LP:Expr = lp.add_var("hABDDD", false);
-    hBBDDD LP:Expr = lp.add_var("hBBDDD", false);
-    hDDDDD LP:Expr = lp.add_var("hDDDDD", false);
-    hEEEDD LP:Expr = lp.add_var("hEEEDD", false);
-    /* strategic minions. */
-    sABCCD LP:Expr = lp.add_var("sABCCD", true);
-    sABDDD LP:Expr = lp.add_var("sABDDD", true);
-    sABECD LP:Expr = lp.add_var("sABECD", true);
-    sABEDD LP:Expr = lp.add_var("sABEDD", true);
-    sACCCD LP:Expr = lp.add_var("sACCCD", true);
-    sADDDD LP:Expr = lp.add_var("sADDDD", true);
-    sAEECD LP:Expr = lp.add_var("sAEECD", true);
-    sAEEDD LP:Expr = lp.add_var("sAEEDD", true);
-    sBBCCD LP:Expr = lp.add_var("sBBCCD", true);
-    sBBDDD LP:Expr = lp.add_var("sBBDDD", true);
-    sBBECD LP:Expr = lp.add_var("sBBECD", true);
-    sBBEDD LP:Expr = lp.add_var("sBBEDD", true);
-    sCCCCD LP:Expr = lp.add_var("sCCCCD", true);
-    sDDDDD LP:Expr = lp.add_var("sDDDDD", true);
-    sEEECD LP:Expr = lp.add_var("sEEECD", true);
-    sEEEDD LP:Expr = lp.add_var("sEEEDD", true);
-    /* add equations. */
-    /* honest minion bound checks for all rounds. */
-    lp.add_row(LP:Expr + 187 - hABDDD + LP:gte + 0);
-    lp.add_row(LP:Expr + 140 - hBBDDD + LP:gte + 0);
-    lp.add_row(LP:Expr + 128 - hDDDDD + LP:gte + 0);
-    lp.add_row(LP:Expr + 62 - hEEEDD + LP:gte + 0);
-    /* instant runoff vote counts. */
-    lp.add_row(LP:Expr + 0 - 517
-        + hABDDD + hBBDDD + hDDDDD + hEEEDD
-        + sABCCD + sABDDD + sABECD + sABEDD
-        + sACCCD + sADDDD + sAEECD + sAEEDD
-        + sBBCCD + sBBDDD + sBBECD + sBBEDD
-        + sCCCCD + sDDDDD + sEEECD + sEEEDD
-        + LP:eq + 0);
-    lp.add_row(LP:Expr + 0
-        - hABDDD + hBBDDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        - sACCCD - sADDDD - sAEECD - sAEEDD
-        + sBBCCD + sBBDDD + sBBECD + sBBEDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 469
-        - hABDDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        - sACCCD - sADDDD - sAEECD - sAEEDD
-        + sCCCCD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0 - 5
-        - hABDDD + hDDDDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        - sACCCD - sADDDD - sAEECD - sAEEDD
-        + sDDDDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0 - 5
-        - hABDDD + hEEEDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        - sACCCD - sADDDD - sAEECD - sAEEDD
-        + sEEECD + sEEEDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 464
-        - hABDDD - hBBDDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        + sACCCD
-        - sBBCCD - sBBDDD - sBBECD - sBBEDD
-        + sCCCCD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0 - 10
-        - hABDDD - hBBDDD + hDDDDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        + sADDDD
-        - sBBCCD - sBBDDD - sBBECD - sBBEDD
-        + sDDDDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0 - 10
-        - hABDDD - hBBDDD + hEEEDD
-        - sABCCD - sABDDD - sABECD - sABEDD
-        + sAEECD + sAEEDD
-        - sBBCCD - sBBDDD - sBBECD - sBBEDD
-        + sEEECD + sEEEDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 483
-        - hEEEDD
-        + sABCCD - sABECD - sABEDD
-        + sACCCD - sAEECD - sAEEDD
-        + sBBCCD - sBBECD - sBBEDD
-        + sCCCCD - sEEECD - sEEEDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0
-        + hABDDD + hBBDDD + hDDDDD - hEEEDD
-        + sABDDD - sABECD - sABEDD
-        + sADDDD - sAEECD - sAEEDD
-        + sBBDDD - sBBECD - sBBEDD
-        + sDDDDD - sEEECD - sEEEDD
-        + LP:gte + 0);
-    lp.add_row(LP:Expr + 0 - 484
-        + hABDDD + hBBDDD + hDDDDD + hEEEDD
-        - sABCCD + sABDDD - sABECD + sABEDD
-        - sACCCD + sADDDD - sAEECD + sAEEDD
-        - sBBCCD + sBBDDD - sBBECD + sBBEDD
-        - sCCCCD + sDDDDD - sEEECD + sEEEDD
-        + LP:gte + 0);
-    println("start:");
-    lp.print();
-/*
-         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
-hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
-lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
-*/
-    lp.simplify_equals_rows();
-    println("simplify_equals_rows:");
-    lp.print();
-/*
-                           S   hBBDDD   hDDDDD   hEEEDD   sABCCD   sABDDD   sABECD   sABEDD   sACCCD   sADDDD   sAEECD   sAEEDD   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD   sDDDDD   sEEECD   sEEEDD
-...
-6 : hABDDD =    517          -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1 -      1
-...
-         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
-hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf      0    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
-lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
-*/
-    println("simplify_bounds:");
-    lp.simplify_bounds();
-    lp.print();
-/*
-linpro.sl:1089: int pivot_row_idx = 10
-linpro.sl:1104: int pivot_col_idx = 18
-linpro.sl:1089: int pivot_row_idx = 7
-linpro.sl:1104: int pivot_col_idx = 12
-linpro.sl:1089: int pivot_row_idx = 9
-linpro.sl:1104: int pivot_col_idx = 17
-linpro.sl:1089: int pivot_row_idx = 12
-linpro.sl:1104: int pivot_col_idx = 17
-linpro.sl:1089: int pivot_row_idx = 13
-linpro.sl:1104: int pivot_col_idx = 9
-linpro.sl:1089: int pivot_row_idx = 12
-linpro.sl:1104: int pivot_col_idx = 10
-linpro.sl:1089: int pivot_row_idx = 16
-linpro.sl:1104: int pivot_col_idx = 11
-linpro.sl:1089: int pivot_row_idx = 12
-linpro.sl:1104: int pivot_col_idx = 10
-linpro.sl:1089: int pivot_row_idx = 13
-linpro.sl:1104: int pivot_col_idx = 19
-linpro.sl:1089: int pivot_row_idx = -1
-*/
-/*
-    println("pivot 2,1");
-    lp.pivot(2, 1);
-    lp.print();
-
-    println("pivot 3,2");
-    lp.pivot(3, 2);
-    lp.print();
-
-    println("pivot 4,3");
-    lp.pivot(4, 3);
-    lp.print();
-
-    println("pivot 7,12");
-    lp.pivot(7, 12);
-    lp.print();
-
-    println("pivot 1,1");
-    lp.pivot(1, 1);
-    lp.print();
-
-    println("pivot 5,0");
-    lp.pivot(5, 0);
-    lp.print();
-
-    println("pivot 9,17");
-    lp.pivot(9, 17);
-    lp.print();
-*/
-    lp.solve();
-    println("solve:");
-    lp.print();
-/*
-                         R26       R2      R24      R25   sABCCD   sABDDD   sABECD   sABEDD   sACCCD      R34   sAEECD      R37   sBBCCD   sBBDDD   sBBECD   sBBEDD   sCCCCD      R33      R31   sADDDD
-0 : Z      = 161.33 +   1.00 +   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
-1 : R23    = 161.33                   -   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
-2 : hBBDDD = 140.00                   -   1.00
-3 : hDDDDD = 128.00                            -   1.00
-4 : hEEEDD =  62.00 -   1.00
-5 : S      = 161.33 +   1.00 +   1.00          +   1.00 +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33                   +   1.00 +   1.00 +   1.00 +   1.00 +   0.33 +   0.33
-6 : hABDDD =  25.67                   +   1.00          -   1.00 -   1.00 -   1.00 -   1.00 -   0.33 -   0.33                   -   1.00 -   1.00 -   1.00 -   1.00 -   0.33 -   0.33
-7 : R28    =  41.83                   -   1.50                                              -   0.17 -   0.17                   +   1.50 +   1.50 +   1.50 +   1.50 +   0.33 +   0.33 +   0.50 -   0.50
-8 : R29    = 370.83                   -   0.50                                              -   0.17 -   0.17                   +   0.50 +   0.50 +   0.50 +   0.50 +   1.33 +   0.33 +   0.50 -   0.50
-9 : R30    =  72.50                   -   0.50                                              -   0.50 -   0.50                   +   0.50 +   0.50 +   0.50 +   0.50          +   1.00 +   0.50 -   1.50
-10: sEEECD =  16.50                                     -   1.00          -   1.00          -   1.00          -   1.00 -   0.50 -   1.00          -   1.00          -   1.00
-11: R32    = 298.33                                                                         +   1.33 +   0.33                                                       +   1.33 +   0.33
-12: sDDDDD =  47.67                            +   1.00                                     -   0.33 -   0.33                                                       -   0.33 +   0.67          -   1.00
-13: sEEEDD =  24.67 +   1.00          +   0.50          +   1.00          +   1.00          +   1.17 +   0.17 +   1.00 +   0.50 +   0.50 -   0.50 +   0.50 -   0.50 +   0.67 -   0.33 +   0.50 +   0.50
-14: R35    = 307.33                                     +   1.00          -   1.00 -   1.00 +   1.33 -   0.67                   +   1.00          -   1.00 -   1.00 +   1.33 +   0.33
-15: R36    = 165.67                                     -   1.00          -   2.00 -   2.00 -   0.33 -   1.33                   -   1.00          -   2.00 -   2.00 -   0.33 +   0.67
-16: sAEEDD =  72.50                   -   0.50                                              -   0.50 +   0.50 -   1.00          +   0.50 +   0.50 +   0.50 +   0.50                   -   0.50 -   0.50
-         Z      S hABDDD hBBDDD hDDDDD hEEEDD sABCCD sABDDD sABECD sABEDD sACCCD sADDDD sAEECD sAEEDD sBBCCD sBBDDD sBBECD sBBEDD sCCCCD sDDDDD sEEECD sEEEDD     R2    R23    R24    R25    R26    R27    R28    R29    R30    R31    R32    R33    R34    R35    R36    R37
-hi:    inf    inf    187    140    128     62    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf      0    inf    inf    inf    inf    inf    inf    inf    inf    inf    inf
-lo:      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0      0
-*/
 }
 
 } /*slids*/
