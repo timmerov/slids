@@ -4,18 +4,10 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 
 /*
 borda count electoral method.
-
-claude says these seeds hang:
-13629 16494 24038
-and this one is long:
-18030
-
-and seed 1 prints:
-Borda: B needs 0 voters to vote strategically
-which is wrong and should be investigated.
 */
 
 import+ slids.algorithm;
+import slids.dump;
 import slids.string;
 import+ slids.vector;
 import borda;
@@ -152,6 +144,8 @@ ElectoralMethod : BordaMethod() {
             if (a == winner_) {
                 continue;
             }
+            //dump(#a);
+            //lp.debug_ = (a == 4);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -313,7 +307,9 @@ ElectoralMethod : BordaMethod() {
             }
 
             /* find a solution. */
+            if (lp.debug_) { lp.print(); }
             lp.solve();
+            if (lp.debug_) { lp.print(); }
             if (a_beats_w) {
                 lp.solve_integral(min_angels);
             } else {

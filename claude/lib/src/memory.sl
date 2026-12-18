@@ -93,6 +93,9 @@ the split block is added to appropriate bucket.
 delete merges with the previous and next blocks if they are free.
 the old blocks are removed from their bucket.
 the new (possibly bigger) free block is added to the appropriate bucket.
+
+note:
+i'm a bit inconsistent about calling placement new and dtor.
 */
 
 import slids.dump;
@@ -173,6 +176,15 @@ SmallBucket(
     void print_leaks() {
         for (bank = root_) (bank) { bank = bank^.next_; } {
             bank^.print_leaks();
+        }
+    }
+
+    void free_banks() {
+        SmallBank^ next = nullptr;
+        for (bank = root_) (bank) { bank = next; } {
+            next = bank^.next_;
+            bank^.~();
+            stdc:free(bank);
         }
     }
 }
@@ -357,8 +369,11 @@ MemoryManager(
     MediumHeader^ medium_root_ = nullptr,
     DoubleCircularList huge_blocks_,
 
-    /* debugging. */
+    /* configuration. */
+    bool free_manager_memory_ = true,
     bool show_exit_report_ = false,
+
+    /* debugging. */
     int64 nallocs_medium_ = 0,
     int64 nfrees_medium_ = 0,
     int64 nallocs_huge_ = 0,
@@ -825,9 +840,58 @@ MemoryManager(
         show_exit_report_ = enabled;
     }
 
+    void free_manager_memory(bool enabled) {
+        free_manager_memory_ = enabled;
+    }
+
     void exit() {
         if (show_exit_report_) {
             print();
+        }
+        if (free_manager_memory_) {
+            free_banks_all();
+        }
+    }
+
+    /*
+    free all of the small and medium banks.
+    free any huge blocks the author didn't.
+    */
+    void free_banks_all() {
+        small32_.free_banks();
+        small64_.free_banks();
+        small128_.free_banks();
+        free_banks_medium();
+        free_banks_huge();
+    }
+
+    void free_banks_medium() {
+        MediumHeader^ next = nullptr;
+        for (bank = medium_root_) (bank) {
+            bank = next;
+        } {
+            p = <intptr> bank;
+            p += medium_bank_size();
+            p -= sizeof(MediumHeader);
+            next = <MediumHeader^> p;
+            next = <MediumHeader^> <void^> next^.next_;
+
+            bank^.~();
+            stdc:free(bank);
+        }
+    }
+
+    void free_banks_huge() {
+        DoubleCircularList^ next = nullptr;
+        for (
+            elem = huge_blocks_.next_
+        ) (elem != ^huge_blocks_) {
+            elem = next;
+        } {
+            next = elem^.next_;
+            huge = <HugeHeader^> <void^> elem;
+            huge^.~();
+            stdc:free(huge);
         }
     }
 
@@ -939,8 +1003,12 @@ automatically if main is a slids function.
 must be called manually if main is foreign.
 */
 void exit() {
-    /* do nothing. */
     g_mm^.exit();
+
+    /* free the memory manager memory. */
+    g_mm^.~();
+    stdc:free(g_mm);
+    g_mm = nullptr;
 }
 
 /* allocate raw memory. */
@@ -960,6 +1028,10 @@ void free(void^ ptr) {
 
 void show_exit_report(bool enabled) {
     g_mm^.show_exit_report(enabled);
+}
+
+void free_manager_memory(bool enabled) {
+    g_mm^.free_manager_memory(enabled);
 }
 
 }

@@ -65,22 +65,22 @@ dtor 9 8 7 before
 Simple:ctor: 5
 Simple:ctor: -2
 Simple:ctor: -2
-memory.sl:849: int64 nallocs32 = 155
-memory.sl:850: int64 nfrees32 = 147
-memory.sl:851: int64 leaked32 = 8
-memory.sl:854: int64 nallocs64 = 1
-memory.sl:855: int64 nfrees64 = 1
-memory.sl:856: int64 leaked64 = 0
-memory.sl:859: int64 nallocs128 = 0
-memory.sl:860: int64 nfrees128 = 0
-memory.sl:861: int64 leaked128 = 0
-memory.sl:864: int64 nallocs_medium = 1
-memory.sl:865: int64 nfrees_medium = 0
-memory.sl:866: int64 leaked_medium = 1
-memory.sl:869: int64 nallocs_huge = 1
-memory.sl:870: int64 nfrees_huge = 0
-memory.sl:871: int64 leaked_huge = 1
-memory.sl:873: int64 errors = 0
+memory.sl:913: int64 nallocs32 = 155
+memory.sl:914: int64 nfrees32 = 147
+memory.sl:915: int64 leaked32 = 8
+memory.sl:918: int64 nallocs64 = 1
+memory.sl:919: int64 nfrees64 = 1
+memory.sl:920: int64 leaked64 = 0
+memory.sl:923: int64 nallocs128 = 0
+memory.sl:924: int64 nfrees128 = 0
+memory.sl:925: int64 leaked128 = 0
+memory.sl:928: int64 nallocs_medium = 1
+memory.sl:929: int64 nfrees_medium = 0
+memory.sl:930: int64 leaked_medium = 1
+memory.sl:933: int64 nallocs_huge = 1
+memory.sl:934: int64 nfrees_huge = 0
+memory.sl:935: int64 leaked_huge = 1
+memory.sl:937: int64 errors = 0
 new.sl:325 main int:32
 new.sl:327 main Simple:32
 new.sl:329 main int[]:32

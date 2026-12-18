@@ -1403,7 +1403,8 @@ LP(
             var = ^vars_[frac_row^.owner_];
             println(String + var^.name_ + "=" + frac_konst
                 + " depth=" + depth_ + " Z=" + rows_[0].constant_.fvalue()
-                + " lo=" + var^.lo_ + " cap=" + var^.cap_);
+                + " lo=" + var^.lo_ + " cap=" + var^.cap_
+                + " threshold=" + threshold);
         }
 
         /* stop when we hit the parent's best possible result. */

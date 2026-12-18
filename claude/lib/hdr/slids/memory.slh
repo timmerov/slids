@@ -38,7 +38,15 @@ void free(void^ ptr);
 debugging feature.
 dump information when program exits.
 */
-void show_exit_report(bool enabled = true);
+void show_exit_report(bool enabled = false);
+
+/*
+configuration:
+free memory allocated by the memory manager at exit.
+if true then lint/valgrind will be happy.
+if false then exit will be slightly faster.
+*/
+void free_manager_memory(bool enabled = true);
 
 }
 } /* slids:memory */
