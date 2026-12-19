@@ -1190,6 +1190,7 @@ LP(
         /*
         this is a quickie hack to see if there's a minimal solution.
         add row: S >= ceil(Z)
+        keep boosting S until Z is integral.
         */
         while (rows_[0].constant_.denom_ != 1) {
             pivot_S_to_column();

@@ -28,7 +28,6 @@ seed 90843: SLOW  (> 15s)
 seed 93203: SLOW  (> 15s)
 seed 99259: SLOW  (> 15s)
 seed 13722: SLOW  (> 15s) coombs
-seed 73782: SLOW  (> 15s) borda
 seed 87350: SLOW  (> 15s) star
 
 one of claude's current favorite fuck-ups is to use default move
