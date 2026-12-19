@@ -10,14 +10,15 @@ well fark.
 gomory makes the coefficients explode.
 maybe not add them every time.
 seed_choice=
-seed 38244: SLOW  (> 15s)
+seed 32247: SLOW  (> 15s)
+seed 35118: SLOW  (> 15s)
 seed 40491: SLOW  (> 15s)
-seed 51311: SLOW  (> 15s)
-seed 52751: SLOW  (> 15s)
-seed 81760: SLOW  (> 15s)
+seed 54602: SEGV
+seed 62751: SLOW  (> 15s)
 seed 85761: SLOW  (> 15s)
+seed 86260: SLOW  (> 15s)
+seed 89439: SEGV
 seed 90843: SLOW  (> 15s)
-seed 99259: SEGV
 
 one of claude's current favorite fuck-ups is to use default move
 @Class_$move/copy/swap instead of calling the class's operator.

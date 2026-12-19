@@ -1319,6 +1319,11 @@ LP(
             dump(#frac_row_idx);
         }
 
+        stable = check_numeric_stability();
+        if (stable == false) {
+            return;
+        }
+
         /* insert a single gomory cut and re-solve. */
         frac_row = ^rows_[frac_row_idx];
         if (verbose_) {
@@ -1339,17 +1344,6 @@ LP(
                 dump(#frac.numer_);
                 dump(#frac.denom_);
                 dump(#vars_[term^.var_idx_].name_);
-            }
-
-            /*
-            gomory cuts make coefficients explode.
-            pick an arbitrary limit.
-            and don't cut if the denominator is too big.
-            */
-            const int kArbitraryLimit = 1 << 12;
-            if (frac.denom_ >= kArbitraryLimit) {
-                /* no cut. bail leaving lp as was. */
-                return;
             }
 
             var = Expr + Var(term^.var_idx_);
@@ -1455,6 +1449,32 @@ LP(
         if (verbose_) {
             dump(#state_);
         }
+    }
+
+    /*
+    gomory cuts make coefficients explode.
+    pick an arbitrary limit.
+    and don't cut if any numerator or denominator is too big.
+    */
+    bool check_numeric_stability() {
+        const int kArbitraryLimit = 1 << 12;
+        for (row : rows_) {
+            for (term : row^.terms_) {
+                if (term^.coeff_.denom_ >= kArbitraryLimit) {
+                    /* no cut. bail leaving lp as was. */
+                    return false;
+                }
+                if (term^.coeff_.numer_ >= kArbitraryLimit) {
+                    /* no cut. bail leaving lp as was. */
+                    return false;
+                }
+                if (term^.coeff_.numer_ <= - kArbitraryLimit) {
+                    /* no cut. bail leaving lp as was. */
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     void solve_branches(int threshold) {
