@@ -1191,16 +1191,18 @@ LP(
         this is a quickie hack to see if there's a minimal solution.
         add row: S >= ceil(Z)
         */
-        pivot_S_to_column();
-        s = Var(1);
-        vi = ^vars_[1];
-        row = (Expr=s) + vi^.lo_ + gte + z;
-        add_row(row);
-        solve();
+        while (rows_[0].constant_.denom_ != 1) {
+            pivot_S_to_column();
+            s = Var(1);
+            vi = ^vars_[1];
+            row = (Expr=s) + vi^.lo_ + gte + z;
+            add_row(row);
+            solve();
 
-        /* done if integral or infeasible. */
-        if (state_ != kSolvedFractional) {
-            return;
+            /* done if integral or infeasible. */
+            if (state_ != kSolvedFractional) {
+                return;
+            }
         }
 
         /* try cuts and branches. */
