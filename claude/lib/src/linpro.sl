@@ -1501,6 +1501,7 @@ LP(
         konst_floor int = math:floor(frac_konst);
         konst_ceil int = math:ceil(frac_konst);
         var_expr = Expr + Var(frac_row^.owner_);
+        row_var = ^vars_[frac_row^.owner_];
         if (verbose_) {
             dump(#threshold);
             dump(#depth_);
@@ -1508,10 +1509,9 @@ LP(
             print();
         }
         if (debug_) {
-            var = ^vars_[frac_row^.owner_];
-            println(String + var^.name_ + "=" + frac_konst
+            println(String + row_var^.name_ + "=" + frac_konst
                 + " depth=" + depth_ + " Z=" + rows_[0].constant_.fvalue()
-                + " lo=" + var^.lo_ + " cap=" + var^.cap_
+                + " lo=" + row_var^.lo_ + " cap=" + row_var^.cap_
                 + " threshold=" + threshold);
         }
 
@@ -1525,48 +1525,53 @@ LP(
         /*
         add a row to a copy of the matrix.
         var >= ceil(value)
+        check row var's cap.
         */
         lp_ceil = self;
-        ++lp_ceil.depth_;
-        pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
-        if (pivot_col_idx < 0) {
-            //println("Error: solve branch ceiling has no column to pivot.");
+        if (konst_ceil > row_var^.cap_) {
             lp_ceil.state_ = kInfeasible;
         } else {
-            lp_ceil.pivot(frac_row_idx, pivot_col_idx);
-            row = var_expr + gte + konst_ceil;
-            lp_ceil.add_row(row);
-            if (verbose_) {
-                println("ceil branch:");
-                lp_ceil.print();
-            }
-
-            /* solve it. */
-            lp_ceil.solve();
-            if (verbose_) {
-                println("ceil solve:");
-                lp_ceil.print();
-            }
-            if (verbose_) {
-                if (lp_ceil.is_solved()) {
-                    dump(#lp_ceil.depth_);
-                    z = lp_ceil.rows_[0].constant_;
-                    dump(#z.numer_);
-                    dump(#z.denom_);
+            ++lp_ceil.depth_;
+            pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
+            if (pivot_col_idx < 0) {
+                //println("Error: solve branch ceiling has no column to pivot.");
+                lp_ceil.state_ = kInfeasible;
+            } else {
+                lp_ceil.pivot(frac_row_idx, pivot_col_idx);
+                row = var_expr + gte + konst_ceil;
+                lp_ceil.add_row(row);
+                if (verbose_) {
+                    println("ceil branch:");
+                    lp_ceil.print();
                 }
-            }
 
-            /* short circuit an optimal solution. */
-            if (lp_ceil.state_ == kSolvedIntegral) {
-                z = lp_ceil.get_minimum();
-                if (z == stop_value) {
-                    self <-- lp_ceil;
-                    return;
+                /* solve it. */
+                lp_ceil.solve();
+                if (verbose_) {
+                    println("ceil solve:");
+                    lp_ceil.print();
                 }
-                /* update the threshold. */
-                if (threshold < 0 || z < threshold) {
-                    /* include this solution but exclude worse solutions. */
-                    threshold = z + 1;
+                if (verbose_) {
+                    if (lp_ceil.is_solved()) {
+                        dump(#lp_ceil.depth_);
+                        z = lp_ceil.rows_[0].constant_;
+                        dump(#z.numer_);
+                        dump(#z.denom_);
+                    }
+                }
+
+                /* short circuit an optimal solution. */
+                if (lp_ceil.state_ == kSolvedIntegral) {
+                    z = lp_ceil.get_minimum();
+                    if (z == stop_value) {
+                        self <-- lp_ceil;
+                        return;
+                    }
+                    /* update the threshold. */
+                    if (threshold < 0 || z < threshold) {
+                        /* include this solution but exclude worse solutions. */
+                        threshold = z + 1;
+                    }
                 }
             }
         }
@@ -1574,48 +1579,53 @@ LP(
         /*
         add a row to a copy of the matrix.
         var <= floor(value)
+        check row var's cap.
         */
         lp_floor = self;
-        ++lp_floor.depth_;
-        pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
-        if (pivot_col_idx < 0) {
-            //println("Error: solve branch floor has no column to pivot.");
+        if (konst_floor == row_var^.cap_) {
             lp_floor.state_ = kInfeasible;
         } else {
-            lp_floor.pivot(frac_row_idx, pivot_col_idx);
-            row = var_expr + lte + konst_floor;
-            lp_floor.add_row(row);
-            if (verbose_) {
-                println("floor branch:");
-                lp_floor.print();
-            }
-
-            /* solve it. */
-            lp_floor.solve();
-            if (verbose_) {
-                println("floor solve:");
-                lp_floor.print();
-            }
-            if (verbose_) {
-                if (lp_floor.is_solved()) {
-                    dump(#lp_floor.depth_);
-                    z = lp_floor.rows_[0].constant_;
-                    dump(#z.numer_);
-                    dump(#z.denom_);
+            ++lp_floor.depth_;
+            pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
+            if (pivot_col_idx < 0) {
+                //println("Error: solve branch floor has no column to pivot.");
+                lp_floor.state_ = kInfeasible;
+            } else {
+                lp_floor.pivot(frac_row_idx, pivot_col_idx);
+                row = var_expr + lte + konst_floor;
+                lp_floor.add_row(row);
+                if (verbose_) {
+                    println("floor branch:");
+                    lp_floor.print();
                 }
-            }
 
-            /* short circuit an optimal solution. */
-            if (lp_floor.state_ == kSolvedIntegral) {
-                z = lp_floor.get_minimum();
-                if (z == stop_value) {
-                    self <-- lp_floor;
-                    return;
+                /* solve it. */
+                lp_floor.solve();
+                if (verbose_) {
+                    println("floor solve:");
+                    lp_floor.print();
                 }
-                /* update the threshold. */
-                if (threshold < 0 || z < threshold) {
-                    /* include this solution but exclude worse solutions. */
-                    threshold = z + 1;
+                if (verbose_) {
+                    if (lp_floor.is_solved()) {
+                        dump(#lp_floor.depth_);
+                        z = lp_floor.rows_[0].constant_;
+                        dump(#z.numer_);
+                        dump(#z.denom_);
+                    }
+                }
+
+                /* short circuit an optimal solution. */
+                if (lp_floor.state_ == kSolvedIntegral) {
+                    z = lp_floor.get_minimum();
+                    if (z == stop_value) {
+                        self <-- lp_floor;
+                        return;
+                    }
+                    /* update the threshold. */
+                    if (threshold < 0 || z < threshold) {
+                        /* include this solution but exclude worse solutions. */
+                        threshold = z + 1;
+                    }
                 }
             }
         }
