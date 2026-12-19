@@ -15,3 +15,16 @@ To update, copy slids.xml again and restart Kate.
 To uninstall:
 
     rm ~/.local/share/org.kde.syntax-highlighting/syntax/slids.xml
+
+
+configure kate:
+ask claude to find the settings.
+color theme: oblivion
+hide toolbars and side bars.
+hide the scroll bar preview.
+set font size to +1. i think it's 12.
+disable auto-complete and spelling correction.
+set indentation to normal - twice.
+the file type setting overrides the global setting.
+presumably that's in the xml.
+disable auto adding close parentheses.

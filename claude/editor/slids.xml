@@ -4,7 +4,7 @@
      Install: copy to ~/.local/share/org.kde.syntax-highlighting/syntax/ and restart Kate. -->
 <language name="Slids" version="1" kateversion="5.62" section="Sources"
           extensions="*.sl;*.slh;*.sli" mimetype="" priority="20"
-          casesensitive="1" indenter="cstyle">
+          casesensitive="1" indenter="normal">
   <highlighting>
 
     <list name="controlflow">
