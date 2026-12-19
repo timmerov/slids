@@ -221,7 +221,7 @@ ElectoralMethod : StarMethod() {
                 }
                 //dump(#b);
                 //lp.verbose_ = (a == 1 && b == 2);
-                //lp.debug_ = (a == 1 && b == 2);
+                //lp.debug_ = (a == 3 && b == 0);
 
                 /*
                 ==tsc==
@@ -389,9 +389,9 @@ ElectoralMethod : StarMethod() {
                 }
 
                 /* find a solution. */
-                if (lp.verbose_) { println(##line); lp.print(); }
+                if (lp.debug_) { println(##line); lp.print(); }
                 lp.solve();
-                if (lp.verbose_) { println(##line); lp.print(); }
+                if (lp.debug_) { println(##line); lp.print(); }
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);
                 } else {

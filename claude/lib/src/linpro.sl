@@ -1174,8 +1174,8 @@ LP(
         }
 
         /* check if z hit the threshold. */
-        z = rows_[0].constant_.ivalue();
         if (threshold >= 0) {
+            z = rows_[0].constant_.ivalue();
             if (z >= threshold) {
                 state_ = kInfeasible;
                 return;
@@ -1193,6 +1193,13 @@ LP(
         keep boosting S until Z is integral.
         */
         while (rows_[0].constant_.denom_ != 1) {
+            z = rows_[0].constant_.ivalue();
+            if (threshold >= 0 && z >= threshold) {
+                state_ = kInfeasible;
+                return;
+            }
+            zk = rows_[0].constant_;
+
             pivot_S_to_column();
             s = Var(1);
             vi = ^vars_[1];
@@ -1203,6 +1210,16 @@ LP(
             /* done if integral or infeasible. */
             if (state_ != kSolvedFractional) {
                 return;
+            }
+
+            new_z = rows_[0].constant_.ivalue();
+            if (new_z <= z) {
+                new_zk = rows_[0].constant_;
+                if (new_zk.denom_ != 1) {
+                    println(String + "Error: z=" + zk.numer_ + "/" + zk.denom_
+                        + "  -->  z=" + new_zk.numer_ + "/" + new_zk.denom_);
+                }
+                break;
             }
         }
 
@@ -2165,7 +2182,8 @@ LP(
     simplify bounds until we can't.
     */
     void simplify_bounds() {
-        while() {
+        /* limit the number of sweeps. */
+        for (i : 0..20) {
             if (state_ == kInfeasible) {
                 break;
             }
