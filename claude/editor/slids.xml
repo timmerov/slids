@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<!-- Kate / KSyntaxHighlighting definition for the Slids language.
+     Install: copy to ~/.local/share/org.kde.syntax-highlighting/syntax/ and restart Kate. -->
+<language name="Slids" version="1" kateversion="5.62" section="Sources"
+          extensions="*.sl;*.slh;*.sli" mimetype="" priority="20"
+          casesensitive="1" indenter="cstyle">
+  <highlighting>
+
+    <list name="controlflow">
+      <item>if</item>
+      <item>else</item>
+      <item>while</item>
+      <item>for</item>
+      <item>switch</item>
+      <item>default</item>
+      <item>return</item>
+    </list>
+
+    <list name="jumps">
+      <item>break</item>
+      <item>continue</item>
+    </list>
+
+    <list name="keywords">
+      <item>alias</item>
+      <item>const</item>
+      <item>delete</item>
+      <item>enum</item>
+      <item>global</item>
+      <item>mutable</item>
+      <item>new</item>
+      <item>op</item>
+      <item>self</item>
+      <item>sizeof</item>
+      <item>virtual</item>
+    </list>
+
+    <list name="types">
+      <item>int</item>
+      <item>int8</item>
+      <item>int16</item>
+      <item>int32</item>
+      <item>int64</item>
+      <item>uint</item>
+      <item>uint8</item>
+      <item>uint16</item>
+      <item>uint32</item>
+      <item>uint64</item>
+      <item>char</item>
+      <item>intptr</item>
+      <item>float</item>
+      <item>float32</item>
+      <item>float64</item>
+      <item>bool</item>
+      <item>void</item>
+    </list>
+
+    <list name="constants">
+      <item>true</item>
+      <item>false</item>
+      <item>nullptr</item>
+    </list>
+
+    <contexts>
+
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <DetectSpaces/>
+        <IncludeRules context="FindComments"/>
+
+        <!-- words: every rule here consumes a whole identifier -->
+        <keyword String="controlflow" attribute="Control Flow" context="#stay"/>
+        <keyword String="jumps" attribute="Control Flow" context="JumpTarget"/>
+        <keyword String="keywords" attribute="Keyword" context="#stay"/>
+        <keyword String="types" attribute="Data Type" context="#stay"/>
+        <keyword String="constants" attribute="Constant" context="#stay"/>
+        <RegExpr String="\bimport\b\+?" attribute="Import" context="Import"/>
+        <RegExpr String="\b[A-Z][A-Za-z0-9_]*" attribute="User Type" context="#stay"/>
+        <RegExpr String="\b[a-z_][A-Za-z0-9_]*(?=\s*\()" attribute="Function" context="#stay"/>
+        <DetectIdentifier/>
+
+        <!-- numbers: `0..10` is a range, so a '.' followed by '.' is not a fraction -->
+        <RegExpr String="0[xX][0-9A-Fa-f_]+" attribute="Hex" context="#stay"/>
+        <RegExpr String="0[bB][01_]+" attribute="Binary" context="#stay"/>
+        <RegExpr String="[0-9][0-9_]*(?:\.(?!\.)[0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?|[eE][+-]?[0-9][0-9_]*)" attribute="Float" context="#stay"/>
+        <RegExpr String="[0-9][0-9_]*" attribute="Decimal" context="#stay"/>
+
+        <DetectChar char="&quot;" attribute="String" context="String"/>
+        <DetectChar char="'" attribute="Char" context="Char"/>
+
+        <RegExpr String="##\s*(?:type|name|line|file|func|date|time)\b" attribute="Stringification" context="#stay"/>
+        <RegExpr String="#[A-Za-z_][A-Za-z0-9_]*" attribute="Stringification" context="#stay"/>
+
+        <DetectChar char="{" attribute="Symbol" context="#stay" beginRegion="Brace"/>
+        <DetectChar char="}" attribute="Symbol" context="AfterBrace" endRegion="Brace"/>
+        <AnyChar String="()[];,#" attribute="Symbol" context="#stay"/>
+        <AnyChar String="+-*/%=&lt;&gt;!&amp;|^~.:" attribute="Operator" context="#stay"/>
+      </context>
+
+      <!-- `} :outer;` names the block just closed -->
+      <context name="AfterBrace" attribute="Normal Text" lineEndContext="#pop" fallthroughContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String=":\s*[A-Za-z_][A-Za-z0-9_]*(?=\s*;)" attribute="Label" context="#pop"/>
+      </context>
+
+      <!-- `break outer;` / `continue outer;` -->
+      <context name="JumpTarget" attribute="Normal Text" lineEndContext="#pop" fallthroughContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?=\s*;)" attribute="Label" context="#pop"/>
+      </context>
+
+      <!-- `import slids.vector;` / `import+ name;` -->
+      <context name="Import" attribute="Normal Text" lineEndContext="#pop" fallthroughContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*" attribute="Module" context="#pop"/>
+      </context>
+
+      <context name="String" attribute="String" lineEndContext="#pop">
+        <LineContinue attribute="Escape" context="#stay"/>
+        <RegExpr String="\\[nt0\\&quot;]" attribute="Escape" context="#stay"/>
+        <RegExpr String="\\." attribute="Error" context="#stay"/>
+        <DetectChar char="&quot;" attribute="String" context="#pop"/>
+      </context>
+
+      <context name="Char" attribute="Char" lineEndContext="#pop">
+        <RegExpr String="\\." attribute="Escape" context="#stay"/>
+        <DetectChar char="'" attribute="Char" context="#pop"/>
+      </context>
+
+      <context name="FindComments" attribute="Normal Text" lineEndContext="#stay">
+        <StringDetect String="//-EXPECT-ERROR:" attribute="Test Marker" context="LineComment"/>
+        <Detect2Chars char="/" char1="/" attribute="Comment" context="LineComment"/>
+        <Detect2Chars char="/" char1="*" attribute="Comment" context="BlockComment" beginRegion="Comment"/>
+        <Detect2Chars char="*" char1="/" attribute="Error" context="#stay"/>
+      </context>
+
+      <!-- The lexer honors block comment tokens inside a line comment: one closed on
+           the same line returns here, one left open runs on past the newline. -->
+      <context name="LineComment" attribute="Comment" lineEndContext="#pop">
+        <LineContinue attribute="Comment" context="#stay"/>
+        <RegExpr String="/\*(?=.*\*/)" attribute="Comment" context="BlockComment" beginRegion="Comment"/>
+        <Detect2Chars char="/" char1="*" attribute="Comment" context="#pop!BlockComment" beginRegion="Comment"/>
+        <Detect2Chars char="*" char1="/" attribute="Error" context="#stay"/>
+        <DetectSpaces/>
+        <IncludeRules context="##Alerts"/>
+        <DetectIdentifier/>
+      </context>
+
+      <!-- block comments nest -->
+      <context name="BlockComment" attribute="Comment" lineEndContext="#stay">
+        <DetectSpaces/>
+        <Detect2Chars char="/" char1="*" attribute="Comment" context="BlockComment" beginRegion="Comment"/>
+        <Detect2Chars char="*" char1="/" attribute="Comment" context="#pop" endRegion="Comment"/>
+        <IncludeRules context="##Alerts"/>
+        <DetectIdentifier/>
+      </context>
+
+    </contexts>
+
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Control Flow" defStyleNum="dsControlFlow" spellChecking="0"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword" spellChecking="0"/>
+      <itemData name="Data Type" defStyleNum="dsDataType" spellChecking="0"/>
+      <itemData name="User Type" defStyleNum="dsBuiltIn" spellChecking="0"/>
+      <itemData name="Constant" defStyleNum="dsConstant" spellChecking="0"/>
+      <itemData name="Function" defStyleNum="dsFunction" spellChecking="0"/>
+      <itemData name="Label" defStyleNum="dsOthers" spellChecking="0"/>
+      <itemData name="Import" defStyleNum="dsImport" spellChecking="0"/>
+      <itemData name="Module" defStyleNum="dsImport" spellChecking="0"/>
+      <itemData name="Decimal" defStyleNum="dsDecVal" spellChecking="0"/>
+      <itemData name="Hex" defStyleNum="dsBaseN" spellChecking="0"/>
+      <itemData name="Binary" defStyleNum="dsBaseN" spellChecking="0"/>
+      <itemData name="Float" defStyleNum="dsFloat" spellChecking="0"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Char" defStyleNum="dsChar" spellChecking="0"/>
+      <itemData name="Escape" defStyleNum="dsSpecialChar" spellChecking="0"/>
+      <itemData name="Stringification" defStyleNum="dsPreprocessor" spellChecking="0"/>
+      <itemData name="Symbol" defStyleNum="dsNormal" spellChecking="0"/>
+      <itemData name="Operator" defStyleNum="dsOperator" spellChecking="0"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="Test Marker" defStyleNum="dsAnnotation" spellChecking="0"/>
+      <itemData name="Error" defStyleNum="dsError" spellChecking="0"/>
+    </itemDatas>
+
+  </highlighting>
+  <general>
+    <comments>
+      <comment name="singleLine" start="//"/>
+      <comment name="multiLine" start="/*" end="*/" region="Comment"/>
+    </comments>
+    <keywords casesensitive="1"/>
+  </general>
+</language>

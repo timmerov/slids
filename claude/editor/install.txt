@@ -1,0 +1,17 @@
+Kate syntax highlighting for Slids (*.sl, *.slh, *.sli)
+
+Install, from the directory that contains editor/:
+
+    mkdir -p ~/.local/share/org.kde.syntax-highlighting/syntax
+    cp editor/slids.xml ~/.local/share/org.kde.syntax-highlighting/syntax/
+
+Then restart Kate.
+
+Other languages also use the .sl extension. If Kate picks the wrong one,
+choose Slids under Tools > Highlighting > Sources.
+
+To update, copy slids.xml again and restart Kate.
+
+To uninstall:
+
+    rm ~/.local/share/org.kde.syntax-highlighting/syntax/slids.xml
