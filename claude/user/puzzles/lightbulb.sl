@@ -83,7 +83,11 @@ LightBulb(
         bounce between cache2 and cache1.
         updating floor as we go.
         stop when we hit the top floor.
+
+        while we are here, count the maximum number of drops.
         **/
+        int max_drops = 0;
+        int running_drops = 0;
         int floor = 0;
         int last_printed_floor = 0;
         int top_floor = n_floors_ - 1;
@@ -92,6 +96,15 @@ LightBulb(
             if (floor < 0 || floor > top_floor) {
                 break;
             }
+            /*
+            if the first egg breaks here.
+            now we have to drop the second egg from every floor
+            between the last known good floor and here.
+            */
+            ++running_drops;
+            drops = running_drops + (floor - last_printed_floor);
+            max_drops = math:max(max_drops, drops);
+            /* print the floor number. */
             ss += String + " " + floor;
             last_printed_floor = floor;
 
@@ -99,6 +112,15 @@ LightBulb(
             if (floor < 0 || floor > top_floor) {
                 break;
             }
+            /*
+            if the first egg breaks here.
+            now we have to drop the second egg from every floor
+            between the last known good floor and here.
+            */
+            ++running_drops;
+            drops = running_drops + (floor - last_printed_floor);
+            max_drops = math:max(max_drops, drops);
+            /* print the floor number. */
             ss += String + " " + floor;
             last_printed_floor = floor;
         }
@@ -109,6 +131,7 @@ LightBulb(
         println(String + "Drop bulbs in pairs in the order specified.");
         println(String + "If the first breaks, descend to the lowest unknown floor and drop the second.");
         println(String + "When you have a broken bulb, test all unknown floors in ascending order.");
+        println(String + "Maximum number of drops: " + max_drops);
     }
 
     void print_caches() {
