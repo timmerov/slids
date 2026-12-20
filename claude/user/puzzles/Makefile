@@ -20,6 +20,7 @@ SAMPLES = \
 	ace \
 	coinflips \
 	gambler \
+	lightbulb \
 	standing
 
 .PHONY: all clean $(SAMPLES)
