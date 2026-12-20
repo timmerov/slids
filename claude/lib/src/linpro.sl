@@ -1582,7 +1582,7 @@ LP(
         check row var's cap.
         */
         lp_floor = self;
-        if (konst_floor == row_var^.cap_) {
+        if (konst_floor > row_var^.cap_) {
             lp_floor.state_ = kInfeasible;
         } else {
             ++lp_floor.depth_;
@@ -1592,7 +1592,14 @@ LP(
                 lp_floor.state_ = kInfeasible;
             } else {
                 lp_floor.pivot(frac_row_idx, pivot_col_idx);
-                row = var_expr + lte + konst_floor;
+                Expr row = var_expr;
+                /* use equality if the floor is the cap. */
+                if (konst_floor == row_var^.cap_) {
+                    row += eq;
+                } else {
+                    row += lte;
+                }
+                row += konst_floor;
                 lp_floor.add_row(row);
                 if (verbose_) {
                     println("floor branch:");
