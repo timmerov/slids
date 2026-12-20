@@ -593,7 +593,7 @@ compare at most count characters. return:
     -1: sa < sb
 */
 int strcmp(char[] sa, char[] sb, intptr count) {
-    for () (count > 0) {--count;} {
+    for (count : count..>0) {
         ca = sa++^;
         cb = sb++^;
         if (ca > cb) {
@@ -615,20 +615,16 @@ void strfill(
     char ch,
     intptr count
 ) {
-    for() (count > 0) {
-        ++s; --count;
-    } {
-        s^ = ch;
+    for(count : count..>0) {
+        s++^ = ch;
     }
 }
 
 /* formatted strings. */
 String : Format() {
     /* constructor/destructor */
-    _() {
-    }
-    ~() {
-    }
+    _() { }
+    ~() { }
 
     /*
     format a string.

@@ -174,7 +174,8 @@ Phase 2 — declarations + flow (LANDED)
     (update reads body-out ∩ continue_accum), possibly-zero (after = S), update
     may not break/continue/return, continue -> update in codegen. The RANGED for
     also landed (`for (var : start .. [cmp] end [op step]) {body}`, cmp
-    `< <= > >= !=` default `<`, op `+ - * / << >>` default `+1`, operands are
+    `< <= > >= !=` default `<`, op `+ - * / << >>` default `+1` (since 2026-12-20
+    `-1` under `>` / `>=`), operands are
     unary-expressions): desugars in the grammar to a kForLongStmt with synthesized
     `_$end`/`_$step`; explicit-type var; empty-range compile error ("Invalid
     range." on `..`) when start+end are constant and start-cmp-end is false; no
@@ -5184,6 +5185,14 @@ INCREMENT THROUGH AN ALIASED POINTER (2026-12-16, from memory.sl `dsp^++`)
     statement, the store target, and every tuple / array leaf.
   Coverage: test/expression/ppid.sl — `alias CStr = (const char)[]` as statement, store
   target, tuple slot, array element.
+
+DEFAULT RANGE STEP FOLLOWS THE COMPARATOR (2026-12-20; canon line in forrange.sl)
+  - an omitted step is -1 under `>` / `>=`, else +1 (`!=` included): `10..>0`. An explicit
+    step always wins. One term in grammar's parseRangeFor, which picks the op; the null
+    step child means magnitude 1, so the default SUBTRACTS 1 and unsigned / char vars work.
+  - a FLOAT range with no step was rejected in either direction (the default step was an
+    int literal). lowerForRanged now mints a float-kinded 1.0, beside the char-kinded one.
+  Coverage: test/flow/forrange.sl — down_default_*, up_default_float, down_explicit_up.
 
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's

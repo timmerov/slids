@@ -142,7 +142,7 @@ ElectoralMethod : GuthrieMethod() {
                     }
                 }
                 /* search backwards. */
-                for (i : (ncandidates-1)..>=0 -1) {
+                for (i : (ncandidates-1)..>=0) {
                     which = candidate^.rankings_[i];
                     bit = (uint64=1) << which;
                     if (elligible & bit) {

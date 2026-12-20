@@ -57,7 +57,7 @@ ElectoralMethod : InstantRunoffMethod() {
         }
 
         /* repeat until we have a winner. */
-        for (nc : ncandidates..>0-1) {
+        for (nc : ncandidates..>0) {
             /* clear the vote counts. */
             for (i : 0..ncandidates) {
                 counts[i] = 0;

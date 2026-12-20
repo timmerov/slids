@@ -233,11 +233,7 @@ Vector<T>(
         grow(size_ + 1);
 
         /* move existing elements */
-        for (
-            intptr i = size_ - 1
-        ) (i > index) {
-            --i;
-        } {
+        for (i : (size_-1)..>index) {
             self[i] <-- self[i-1];
         }
 

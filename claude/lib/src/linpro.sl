@@ -2238,7 +2238,7 @@ LP(
         changed = false;
         /* backwards because we may remove a row. */
         nrows int = rows_.size();
-        for (ir : (nrows-1)..>0 -1) {
+        for (ir : (nrows-1)..>0) {
             if (state_ == kInfeasible) {
                 break;
             }
@@ -2254,7 +2254,7 @@ LP(
 
     void remove_tight_columns() {
         ncols int = rows_[0].terms_.size();
-        for (col_idx : (ncols-1)..>=0 -1) {
+        for (col_idx : (ncols-1)..>=0) {
             term = ^rows_[0].terms_[col_idx];
             var = ^vars_[term^.var_idx_];
             if (var^.cap_ != 0) {

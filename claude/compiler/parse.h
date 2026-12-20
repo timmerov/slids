@@ -119,9 +119,10 @@ enum class Kind {
                    // the short ranged form, kept intact through resolve/constfold/
                    // classify (which UNDERSTAND it in scope) and lowered to a
                    // kForLongStmt by desugar. children[0] = loop-var decl (init =
-                   // start), [1] = end expr, [2] = step expr (or null => +1),
+                   // start), [1] = end expr, [2] = step expr (or null => 1),
                    // [3] = body (kBlockStmt). text = cmp ("<"/"<="/">"/">="/"!="),
-                   // name = op ("+"/"-"/"*"/"/"/"<<"/">>"). range_dotdot_tok = the
+                   // name = op ("+"/"-"/"*"/"/"/"<<"/">>"; when omitted, "-"
+                   // for ">"/">=", else "+"). range_dotdot_tok = the
                    // `..` token (empty-range caret); label = the loop's `:label`.
     kBreakStmt,    // break; — exits the nearest enclosing loop OR switch.
     kContinueStmt, // continue; — jumps to the nearest enclosing loop's test

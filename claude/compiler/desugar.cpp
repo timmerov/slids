@@ -986,7 +986,8 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
     auto end_init = copyNode(*p.children[1], tree, next_id);
     auto end_decl = helperDecl("_$end", end_id, std::move(end_init));
 
-    // varlist[2] (optional): `_$step = <step>` — fresh id. A null step means +1.
+    // varlist[2] (optional): `_$step = <step>` — fresh id. A null step means 1 (the op
+    // carries the direction).
     int step_id = -1;
     std::unique_ptr<ast::Node> step_decl;
     if (p.children[2]) {
@@ -1008,18 +1009,21 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
     // update block: `{ var = var op step }`; step = _$step ident or the literal 1.
     // A CHAR loop var (a char range / a char-underlying enum) takes a CHAR-kinded
     // step literal: the increment is char arithmetic (the fold-absorption rule),
-    // and codegen's literal-fit rejects an INT literal against char storage.
+    // and codegen's literal-fit rejects an INT literal against char storage. A
+    // FLOAT loop var likewise takes a float-kinded one.
     std::unique_ptr<ast::Node> step_val;
     if (step_id >= 0) {
         step_val = ident("_$step", step_id);
     } else {
         widen::TypeKind tk;
-        bool char_var = widen::classify(T, tk)
-            && tk.cat == widen::Category::kChar;
+        bool known = widen::classify(T, tk);
+        bool char_var = known && tk.cat == widen::Category::kChar;
+        bool float_var = known && tk.cat == widen::Category::kFloat;
         step_val = std::make_unique<ast::Node>();
-        step_val->kind = char_var ? ast::Kind::kCharLiteral
-                                  : ast::Kind::kIntLiteral;
-        step_val->text = "1";
+        step_val->kind = char_var  ? ast::Kind::kCharLiteral
+                       : float_var ? ast::Kind::kFloatLiteral
+                                   : ast::Kind::kIntLiteral;
+        step_val->text = float_var ? "1.0" : "1";
         step_val->inferred_type = T;
         step_val->file_id = file; step_val->tok = tok;
     }

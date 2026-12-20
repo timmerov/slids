@@ -1403,7 +1403,7 @@ TestRunner() {
         for (a : 0..(n-1)) {
             metha = methods_[a];
             s = String + " " + sfmt*metha^.name_ + ":";
-            for (b : (n-1)..>a -1) {
+            for (b : (n-1)..>a) {
                 count float = correlation_.count(a, b);
                 pct = 100.0 * count / ntrials;
                 s += nfmt*pct + "%";

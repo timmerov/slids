@@ -2474,7 +2474,10 @@ STAGE FILES (.h / .cpp pairs)
             typed-decl shape) is inferred / reused at resolve. The for forms then
             dispatch on what follows the `[type] var`: ':' then an operand, then
             '..' -> ranged form (`for (var : start .. [cmp] end [op step]) {body}`,
-            cmp `< <= > >= !=` default `<`, op `+ - * / << >>` default `+1`,
+            cmp `< <= > >= !=` default `<`, op `+ - * / << >>`; an omitted step
+            is `-1` under `>` / `>=`, else `+1` — grammar sets the node's op and
+            leaves the step child null, meaning magnitude 1 (lowerForRanged mints it
+            char- or float-kinded to match the loop var). The
             operands are unary-expressions; `==` and `% & | ^ && || ^^` are
             rejected here as invalid range comparator / step operators), emitted as
             a kForRangedStmt that survives to desugar (which lowers it to a

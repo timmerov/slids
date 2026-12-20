@@ -182,9 +182,9 @@ bool permute(Vector<int>^ order, int n = -1) {
     if (n < 0) {
         n = (int=order^.size());
     }
-    for (i : (n-2)..>=0 -1) {
+    for (i : (n-2)..>=0) {
         if (order^[i] < order^[i+1]) {
-            for (k : (n-1)..>i -1) {
+            for (k : (n-1)..>i) {
                 if (order^[k] > order^[i]) {
                     order^[k] <--> order^[i];
                     for (p=i+1, q=n-1) (p < q) {++p; --q;} {
@@ -241,7 +241,7 @@ Rankings rankings_to_last_first_schedule(
     schedule.reserve(nr);
     elligible uint = (1<<nr) - 1;
     for (i : 0..nr) {
-        for (k : (nr-1)..>=0 -1) {
+        for (k : (nr-1)..>=0) {
             which = rankings^[k];
             uint bit = 1 << which;
             if (bit & elligible) {

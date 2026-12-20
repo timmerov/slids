@@ -17,8 +17,8 @@ a range is:
 
 start, end, step are range-expressions compatible with var.
 cmp is optional, < (default) > <= >= !=
-op step are optional, default +1.
-op is + - * / << >>
+step is optional. default is +1 except for > >=. then it's -1.
+op is optional. valid operations: + - * / << >>
 
 a range-expression is a unary-expression.
 for documentation purposes, it's a constant, a variable,
@@ -520,6 +520,99 @@ int range_shadow() {
     return s;
 }
 
+/* the DEFAULT STEP counts DOWN for `>` — digits pin the order: 4,3,2,1. */
+int down_default_gt(int n) {
+    int s = 0;
+    for (int i : n..>0) {
+        s = s * 10 + i;
+    }
+    return s;
+}
+
+/* ...and for `>=`, which includes the end: 4,3,2. */
+int down_default_ge(int n) {
+    int s = 0;
+    for (int i : n..>=2) {
+        s = s * 10 + i;
+    }
+    return s;
+}
+
+/* constant descending bounds pass the empty-range check. */
+int down_default_const() {
+    int s = 0;
+    for (int i : 5..>0) {
+        s = s * 10 + i;
+    }
+    return s;
+}
+
+/* a typeless loop var. */
+int down_default_typeless(int n) {
+    int s = 0;
+    for (i : n..>=1) {
+        s = s * 10 + i;
+    }
+    return s;
+}
+
+/* unsigned: the default SUBTRACTS 1, it never forms a -1. */
+int down_default_unsigned(uint n) {
+    int c = 0;
+    for (uint i : n..>0) {
+        c = c + 1;
+    }
+    return c;
+}
+
+/* char: 'e','d','c','b'. */
+int down_default_char() {
+    int c = 0;
+    for (char ch : 'e'..>'a') {
+        c = c + 1;
+    }
+    return c;
+}
+
+/* float: 2.5, 1.5, 0.5. */
+int down_default_float() {
+    int c = 0;
+    for (float f : 2.5..>0.0) {
+        c = c + 1;
+    }
+    return c;
+}
+
+/* the ascending float default: 0.0, 1.0, 2.0. */
+int up_default_float() {
+    int c = 0;
+    for (float f : 0.0..3.0) {
+        c = c + 1;
+    }
+    return c;
+}
+
+/* a negative end is an operand, not a step: 3 down to -3. */
+int down_default_negative_end() {
+    int c = 0;
+    for (int i : 3..>=-3) {
+        c = c + 1;
+    }
+    return c;
+}
+
+/* an explicit step wins over the default: `+1` under `>` counts UP. */
+int down_explicit_up(int n) {
+    int s = 0;
+    for (int i : n..>0+1) {
+        if (i == n + 3) {
+            break;
+        }
+        s = s * 10 + i;
+    }
+    return s;
+}
+
 int32 main() {
     println(String + "sum_range(5) = " + sum_range(5));        // 10
     println(String + "sum_incl(5) = " + sum_incl(5));          // 15
@@ -564,6 +657,16 @@ int32 main() {
     println(String + "nested_range_array() = " + nested_range_array());  // 18
     println(String + "range_switch() = " + range_switch());              // 2
     println(String + "range_shadow() = " + range_shadow());              // 18
+    println(String + "down_default_gt(4) = " + down_default_gt(4));  // 4321
+    println(String + "down_default_ge(4) = " + down_default_ge(4));  // 432
+    println(String + "down_default_const() = " + down_default_const());  // 54321
+    println(String + "down_default_typeless(4) = " + down_default_typeless(4));  // 4321
+    println(String + "down_default_unsigned(4) = " + down_default_unsigned(4));  // 4
+    println(String + "down_default_char() = " + down_default_char());  // 4
+    println(String + "down_default_float() = " + down_default_float());  // 3
+    println(String + "up_default_float() = " + up_default_float());  // 3
+    println(String + "down_default_negative_end() = " + down_default_negative_end());  // 7
+    println(String + "down_explicit_up(4) = " + down_explicit_up(4));  // 456
     return 0;
 }
 

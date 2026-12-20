@@ -3927,7 +3927,9 @@ struct Parser {
         // clauses. The `_$end`/`_$step` bound and step locals are NOT synthesized
         // here — desugar mints them with fresh ids while lowering to kForLongStmt,
         // so the old name-reuse `_$end` clobber can't arise. A missing step op
-        // defaults to `+` (a +1 step); a null step child carries that default.
+        // defaults to the direction the comparator counts: `-` (a -1 step) for
+        // `>` / `>=`, else `+` (a +1 step). A null step child means magnitude 1.
+        if (op.empty()) op = (cmp[0] == '>') ? "-" : "+";
         auto vd = newNodeAt(parse::Kind::kVarDeclStmt, v_file, v_tok);
         vd->name = vname; vd->name_tok = vname_tok;
         vd->return_type = widen::internOrNone(vtype);
@@ -3937,10 +3939,10 @@ struct Parser {
 
         auto node = newNodeAt(parse::Kind::kForRangedStmt, stmt_file, stmt_tok);
         node->text = cmp;                          // comparison operator
-        node->name = op.empty() ? "+" : op;        // step operator (default +)
+        node->name = op;                          // step operator
         node->children.push_back(std::move(vd));   // [0] loop-var decl (init=start)
         node->children.push_back(std::move(end));  // [1] end expr
-        node->children.push_back(std::move(step)); // [2] step expr (null => +1)
+        node->children.push_back(std::move(step)); // [2] step expr (null => 1)
         node->children.push_back(std::move(body)); // [3] body block
         node->range_dotdot_tok = dotdot_tok;
         node->label = std::move(label);

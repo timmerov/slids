@@ -57,7 +57,7 @@ ElectoralMethod : CoombsMethod() {
         }
 
         /* repeat until we have a winner. */
-        for (nc : ncandidates..>1-1) {
+        for (nc : ncandidates..>1) {
             /* clear the vote counts. */
             for (i : 0..ncandidates) {
                 counts[i] = 0;
