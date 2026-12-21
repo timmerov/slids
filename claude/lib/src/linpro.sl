@@ -2715,6 +2715,99 @@ LP(
             var^.cap_ = 0;
         }
     }
+
+    /* experimental solver. */
+    void solve_experimental(int threshold) {
+
+        solve();
+        LP lp;
+        if (state_ == kSolvedFractional) {
+            //print();
+
+            /* brute force search for a lucky integral solution. */
+            s = ^vars_[1];
+            lo = rows_[0].constant_.ivalue();
+            hi = s^.lo_ + s^.cap_;
+            int iter = 0;
+            for (iter : lo..<=hi) {
+                //dump(#iter);
+                lp = self;
+                lp.pivot_S_to_column();
+                /* S == iter */
+                row = Expr + Var(1) + eq + iter;
+                lp.add_row(row);
+                lp.solve();
+                //dump(#lp.state_);
+                //lp.print();
+                if (lp.state_ == kSolvedIntegral) {
+                    break;
+                }
+            }
+
+            if (iter > lo) {
+                //println(##line);
+                lp = self;
+                lp.pivot_S_to_column();
+                row = Expr + Var(1) + lte + iter;
+                lp.add_row(row);
+                row = Expr + Var(1) + gte + lo;
+                lp.add_row(row);
+                lp.solve();
+                //println(##line);
+                lp.solve_integral();
+                //dump(#lp.state_);
+                //lp.print();
+            }
+
+            if (lp.state_ == kSolvedIntegral) {
+                self <-- lp;
+            } else {
+                state_ = kInfeasible;
+            }
+
+            /*
+            binary search with pivot-only solutions doesn't exactly work.
+            it find integral solutions by luck.
+            */
+            /*
+            s = ^vars_[1];
+            lo = rows_[0].constant_.ivalue();
+            hi = s^.lo_ + s^.cap_;
+            for (iter : 0..10) {
+                dump(#iter);
+                dump(#hi);
+                dump(#lo);
+                mid = (hi + lo) / 2;
+                if (mid == lo) {
+                    println(String + "solution is: " + hi);
+                    break;
+                }
+                dump(#mid);
+                lp = self;
+                lp.pivot_S_to_column();
+                /* S >= mid */
+                row = Expr + Var(1) + gte + mid;
+                lp.add_row(row);
+                /* S <= hi */
+                row = Expr + Var(1) + lt + hi;
+                lp.add_row(row);
+                lp.solve();
+                dump(#lp.state_);
+                lp.print();
+                if (lp.state_ == kSolvedIntegral) {
+                    z = lp.get_minimum();
+                    if (z > mid) {
+                        dump(#z);
+                        break;
+                    }
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            */
+        }
+    }
 }
 
 } /*slids*/

@@ -351,14 +351,25 @@ ElectoralMethod : InstantRunoffMethod() {
                     }
                 }
 
-                /* find a solution. */
-                //lp.print();
+                /*
+                find a solution.
+                this problem is somewhat notorious for being difficult for the
+                linear programming solver to solve.
+                so we'll use the slower (possibly) safer experimental method.
+                */
+                if (a_beats_w) {
+                    lp.solve_experimental(min_angels);
+                } else {
+                    lp.solve_experimental(min_minions);
+                }
+                /*
                 lp.solve();
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);
                 } else {
                     lp.solve_integral(min_minions);
                 }
+                */
 
                 /* every solution is better. save it. */
                 if (lp.get_state() == kSolvedIntegral) {

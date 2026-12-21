@@ -6,14 +6,6 @@ what test coverage gaps remain ?
 update readme*.txt, plan*.txt, and memories.
 remove landed items from todo.txt. update stale entries.
 
-well fark.
-gomory makes the coefficients explode.
-maybe not add them every time.
-seed_choice=
-seed 35118: SLOW  (> 15s) star
-seed 72200: SLOW  (> 15s) irv
-seed 89784: SLOW  (> 15s) irv
-
 one of claude's current favorite fuck-ups is to use default move
 @Class_$move/copy/swap instead of calling the class's operator.
 
@@ -54,6 +46,7 @@ globals with threads:
 global.self name(field list) { ctor dtor methods }
 allocates memory from the thread's heap.
 no locking needed.
+
 every thread has its own copy of the global.
 ...
 global.default name(field list) { dtor dtor methods }

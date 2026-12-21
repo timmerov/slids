@@ -221,7 +221,6 @@ ElectoralMethod : StarMethod() {
                 }
                 //dump(#b);
                 //lp.verbose_ = (a == 1 && b == 2);
-                //lp.debug_ = (a == 3 && b == 0);
 
                 /*
                 ==tsc==
@@ -388,16 +387,25 @@ ElectoralMethod : StarMethod() {
                     lp.add_row(row);
                 }
 
-                /* find a solution. */
-                if (lp.debug_) { println(##line); lp.print(); }
+                /*
+                find a solution.
+                this problem is somewhat notorious for being difficult for the
+                linear programming solver to solve.
+                so we'll use the slower (possibly) safer experimental method.
+                */
+                if (a_beats_w) {
+                    lp.solve_experimental(min_angels);
+                } else {
+                    lp.solve_experimental(min_minions);
+                }
+                /*
                 lp.solve();
-                if (lp.debug_) { println(##line); lp.print(); }
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);
                 } else {
                     lp.solve_integral(min_minions);
                 }
-                if (lp.verbose_) { println(##line); lp.print(); }
+                */
 
                 /* every solution is better. save it. */
                 if (lp.get_state() == kSolvedIntegral) {

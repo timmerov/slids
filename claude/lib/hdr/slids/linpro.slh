@@ -140,6 +140,9 @@ LP(
     */
     void solve_integral(int threshold = -1);
 
+    /* experimental solver. do not use. */
+    void solve_experimental(int threshold = -1);
+
     /* return the state of the solution. */
     enum State (kUnsolved, kSolvedFractional, kSolvedIntegral, kInfeasible);
     State const get_state();
