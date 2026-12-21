@@ -139,12 +139,8 @@ ElectoralMethod : InstantRunoffMethod() {
         bloc_map = ^g_runner.bloc_map_;
 
         LP lp;
-        Rankings order;
-        order.reserve(ncandidates);
         Rankings elimination_order;
         elimination_order.reserve(ncandidates);
-        BlocMapIters wa_blocs;
-        BlocMapIters aw_blocs;
 
         /*
         we're looking for the minimum number of strategic
@@ -152,26 +148,9 @@ ElectoralMethod : InstantRunoffMethod() {
         with a min/maxxing villain or hero candidate.
         */
         villain = -1;
-        villainb = -1;
         min_minions = -1;
         hero = -1;
-        herob = -1;
         min_angels = -1;
-
-        /* generate permutation orders. */
-        alias Orders = Vector<Rankings>;
-        Orders orders;
-        order.clear();
-        for (c : 0..ncandidates) {
-            order.append(c);
-        }
-        while() {
-            orders.append(order);
-            done = permute(order);
-            if (done) {
-                break;
-            }
-        }
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -186,209 +165,224 @@ ElectoralMethod : InstantRunoffMethod() {
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
-            /* separate blocs that prefer: W>A and A>W. */
-            wa_blocs.clear();
-            aw_blocs.clear();
-            for (it : bloc_map^) {
-                for (which : it^.rankings_) {
-                    if (which == winner_) {
-                        wa_blocs.append(it);
-                        break;
-                    }
-                    if (which == a) {
-                        aw_blocs.append(it);
-                        break;
-                    }
+            /*
+            the strategy:
+
+            A is the villain. B is the honest winner. 5 candidates.
+            pick an elimination order: BCDE
+            need variables for blocs of honest minions.
+            minion pool = honest minions + S.
+            need 4 strategic minions who vote ABCD in the first round.
+            A+B+C+D = S
+            must have votes[E] < votes[X] for X=ABCD.
+            then we need 3 strategic minions for the second round: A'B'C'.
+            X'>=X for X=ABC
+            A'+B'+C' = S
+            votes[D] < votes[X] for X=ABC
+            then we need 2 strategic minions for the third round: A''B''.
+            X''>=X' for X=AB
+            A''+B'' = S
+            votes[C] < votes[X] for X=AB
+            for the fourth and final round, all of the strategic minions are
+            voting for A.
+            votes[B] < votes[A]
+
+            we could handle majorities separately.
+            if X gets an early majority then they win.
+            we don't need to add the complication of A wins with majority in
+            an early round.
+            */
+
+            /* establish an elimination order. */
+            elimination_order.clear();
+            for (c : 0..ncandidates) {
+                if (c == a) {
+                    continue;
                 }
+                elimination_order.append(c);
             }
+            elimination_order.append(a);
 
-            /* find a B who loses to A in the final round. */
-            for (b : 0..ncandidates) {
-                if (b == a) {
-                    continue;
-                }
-                /* villains (W>A) can never win when B is W. */
-                if (a_beats_w == false && b == winner_) {
-                    continue;
-                }
-                //dump(#b);
+            for (iter = 0) () {iter++;} {
+                /* begin linear programming. */
+                lp.reset();
 
-                /* establish an elimination order. */
-                elimination_order.clear();
-                for (c : 0..ncandidates) {
-                    if (c == a || c == b) {
-                        continue;
-                    }
-                    elimination_order.append(c);
-                }
-                elimination_order.append(b);
-                elimination_order.append(a);
+                /* vote counts for every candidate in every round. */
+                votes_size = ncandidates * ncandidates;
+                Vector<LP:Expr> votes;
+                votes.reserve(votes_size);
+                votes.clear();
+                votes.resize(votes_size);
 
-                for (iter = 0) () {iter++;} {
-                    //dump(#iter);
-                    //lp.verbose_ = (a == 3 && b == 2 && iter==0);
+                /* merge honest minions ranking blocs into schedule blocks. */
+                ScheduleMap honest_minions;
 
-                    /* convert the bloc map to a schedule map. */
-                    void bloc_map_to_schedule(
-                        BlocMapIters^ bloc_map,
-                        ScheduleMap^ schedule_map
-                    ) {
-                        for (it : bloc_map^) {
-                            schedule = rankings_to_schedule(it^.rankings_, elimination_order);
-                            found_it = schedule_map^.find(schedule);
-                            if (found_it == schedule_map^.end()) {
+                /* do a bunch of things at once. */
+                LP:Expr pool;
+                for (it : bloc_map^) {
+                    schedule = rankings_to_schedule(it^.rankings_, elimination_order);
+                    for (which : it^.rankings_) {
+                        if (which == winner_) {
+                            /* non-minions always vote honestly. */
+                            for (round : 0..ncandidates) {
+                                c = schedule[round];
+                                idx = round * ncandidates + c;
+                                votes[idx] += it^.bloc_.size_;
+                            }
+                            break;
+                        }
+                        if (which == a) {
+                            /* merge honest minion blocs. */
+                            found_it = honest_minions.find(schedule);
+                            if (found_it == honest_minions.end()) {
                                 SizeVar sv;
                                 sv.size_ = it^.bloc_.size_;
-                                schedule_map^.insert(schedule, sv);
+                                honest_minions.insert(schedule, sv);
                             } else {
                                 found_it^.sv_.size_ += it^.bloc_.size_;
                             }
+                            break;
                         }
                     }
-                    /*
-                    wa_schedules holds this size of the bloc. no variable.
-                    aw_schedules holds the size of the bloc
-                    and the variable which is number of minions who vote honestly.
-                    */
-                    ScheduleMap wa_schedules;
-                    ScheduleMap aw_schedules;
-                    bloc_map_to_schedule(wa_blocs, wa_schedules);
-                    bloc_map_to_schedule(aw_blocs, aw_schedules);
+                }
 
-                    /*
-                    convert orders to schedule map.
-                    schedules holds the variable which is the number
-                    of minions who vote strategically.
-                    */
-                    void orders_to_schedule(
-                        Orders^ orders,
-                        ScheduleMap^ schedule_map
-                    ) {
-                        for (it : orders^) {
-                            schedule = rankings_to_schedule(it, elimination_order);
-                            found_it = schedule_map^.find(schedule);
-                            if (found_it == schedule_map^.end()) {
-                                schedule_map^.insert(schedule, SizeVar);
-                            }
+                /* create the honest minions. */
+                for (it : honest_minions) {
+                    /* honest minions are not costly and vote honestly. */
+                    name = String + "h" + it^.schedule_.to_string();
+                    var = lp.add_var(name, false);
+                    it^.sv_.var_ = var;
+                    for (round : 0..ncandidates) {
+                        which = it^.key_[round];
+                        idx = round * ncandidates + which;
+                        votes[idx] += var;
+                    }
+                    /* add the bloc to the pool. */
+                    pool += it^.sv_.size_;
+                    /* remove the honest minions from the pool. */
+                    pool -= var;
+                }
+
+                /* create strategic minion variables. */
+                Vector<LP:Expr> strategic_minions;
+                strategic_minions.reserve(votes_size);
+                strategic_minions.clear();
+                strategic_minions.resize(votes_size);
+                cost_var LP:Expr = lp.get_cost_var();
+                done_bits = 0;
+                for (round : 0..(ncandidates-1)) {
+                    eliminated = elimination_order[round];
+                    done_bits |= 1 << eliminated;
+                    for (c : 0..ncandidates) {
+                        bit = 1 << c;
+                        if (done_bits & bit) {
+                            continue;
+                        }
+                        /* create vars for strategic minions. some are costly. */
+                        ch char = 'A' + c;
+                        name = String + "s" + ch + round;
+                        is_costly = (round == 0);
+                        var LP:Expr = lp.add_var(name, is_costly);
+                        idx = round * ncandidates + c;
+                        strategic_minions[idx] = var;
+
+                        /* add votes from strategic minions. */
+                        votes[idx] += var;
+
+                        /* remove strategic minions from the pool - once. */
+                        if (is_costly) {
+                            pool -= var;
                         }
                     }
-                    ScheduleMap schedules;
-                    orders_to_schedule(orders, schedules);
+                }
 
-                    /* begin linear programming. */
-                    lp.reset();
-
-                    /*
-                    add variables.
-                    we want to minimize the number of strategic minions.
-                    honest minions are free ie no cost ie is_costly=false.
-                    */
-                    for (it : aw_schedules) {
-                        name = String + "h" + it^.schedule_.to_string();
-                        /* honest minion. */
-                        it^.sv_.var_ = lp.add_var(name, false);
-                    }
-                    for (it : schedules) {
-                        name = String + "s" + it^.schedule_.to_string();
-                        /* strategic minion. */
-                        it^.sv_.var_ = lp.add_var(name, true);
-                    }
-
-                    /*
-                    constraint: aw are limited by the bloc size.
-                    constraint: total minions defecting from all honest blocks
-                    equals total minions landing on all strategic blocks.
-                    */
-                    pool = 0;
-                    LP:Expr expr;
-                    for (it : aw_schedules) {
-                        /* constraint: honest minions <= bloc size. */
-                        row = LP:Expr + it^.sv_.var_ + LP:lte + it^.sv_.size_;
-                        lp.add_row(row);
-                        pool += it^.sv_.size_;
-                        expr += it^.sv_.var_;
-                    }
-                    for (it : schedules) {
-                        expr += it^.sv_.var_;
-                    }
-
-                    /* constraint: honest minions + strategic minions = pool size. */
-                    row = expr + LP:eq + pool;
+                /* constrain the number of honest minions. */
+                for (it : honest_minions) {
+                    var_expr LP:Expr = it^.sv_.var_;
+                    row = var_expr + LP:lte + it^.sv_.size_;
                     lp.add_row(row);
+                }
 
-                    /* for each round */
-                    elligible = (1<<ncandidates) - 1;
-                    for (round : 0..(ncandidates-1)) {
-                        /* vote totals */
-                        Vector<LP:Expr> votes;
-                        votes.resize(ncandidates);
-                        for (it : wa_schedules) {
-                            which = it^.schedule_[round];
-                            votes[which] += it^.sv_.size_;
-                        }
-                        for (it : aw_schedules) {
-                            which = it^.schedule_[round];
-                            votes[which] += it^.sv_.var_;
-                        }
-                        for (it : schedules) {
-                            which = it^.schedule_[round];
-                            /* minions land in this strategic bloc. */
-                            votes[which] += it^.sv_.var_;
-                        }
+                /* the pool constraint. */
+                row = pool + LP:eq + 0;
+                lp.add_row(row);
 
-                        /* remove the eliminated candidate. */
-                        eliminated = elimination_order[round];
-                        bit = 1 << eliminated;
-                        elligible &= ~bit;
-
-                        /* add the vote total equations. */
-                        for (i : 0..ncandidates) {
-                            bit = 1<<i;
-                            if (bit & elligible) {
-                                expr = votes[i] + gt_or_gte(i,eliminated) + votes[eliminated];
-                                lp.add_row(expr);
-                            }
+                /* constrain the strategic minions. */
+                done_bits = 1 << elimination_order[0];
+                for (round : 1..(ncandidates-1)) {
+                    LP:Expr sum;
+                    eliminated = elimination_order[round];
+                    done_bits |= 1 << eliminated;
+                    for (c : 0..ncandidates) {
+                        bit = 1 << c;
+                        if (done_bits & bit) {
+                            continue;
                         }
+                        /* add the strategic minion to the constraint. */
+                        idx = round * ncandidates + c;
+                        sum += strategic_minions[idx];
+
+                        /*
+                        votes for the eliminated candidate transfer to the others.
+                        their votes can never go down.
+                        */
+                        row = strategic_minions[idx] + LP:gte + strategic_minions[idx-ncandidates];
+                        lp.add_row(row);
                     }
+                    /* add the constraint. */
+                    row = sum + LP:eq + cost_var;
+                    lp.add_row(row);
+                }
 
-                    /* find a solution. */
-                    lp.check();
-                    if (lp.verbose_) { println(##line); lp.print(); }
-                    lp.solve();
+                /* count the votes in every round. */
+                done_bits = 0;
+                for (round : 0..(ncandidates-1)) {
+                    eliminated = elimination_order[round];
+                    done_bits |= 1 << eliminated;
+                    for (c : 0..ncandidates) {
+                        bit = 1 << c;
+                        if (done_bits & bit) {
+                            continue;
+                        }
+                        c_idx = round * ncandidates + c;
+                        e_idx = round * ncandidates + eliminated;
+                        row = LP:Expr + votes[c_idx] + gt_or_gte(c,eliminated) + votes[e_idx];
+                        lp.add_row(row);
+                    }
+                }
+
+                /* find a solution. */
+                //lp.print();
+                lp.solve();
+                if (a_beats_w) {
+                    lp.solve_integral(min_angels);
+                } else {
+                    lp.solve_integral(min_minions);
+                }
+
+                /* every solution is better. save it. */
+                if (lp.get_state() == kSolvedIntegral) {
                     if (a_beats_w) {
-                        lp.solve_integral(min_angels);
+                        hero = a;
+                        min_angels = lp.get_minimum();
                     } else {
-                        lp.solve_integral(min_minions);
+                        villain = a;
+                        min_minions = lp.get_minimum();
                     }
+                }
 
-                    /* every solution is better. save it. */
-                    if (lp.get_state() == kSolvedIntegral) {
-                        if (a_beats_w) {
-                            hero = a;
-                            herob = b;
-                            min_angels = lp.get_minimum();
-                        } else {
-                            villain = a;
-                            villainb = b;
-                            min_minions = lp.get_minimum();
-                        }
-                    }
-
-                    done = permute(elimination_order, ncandidates-2);
-                    if (done) {
-                        break;
-                    }
+                done = permute(elimination_order, ncandidates-1);
+                if (done) {
+                    break;
                 }
             }
         }
-        //dump(#villain);
 
         /* save stats for villains. */
         if (villain >= 0) {
             namev = candidates^[villain].name_;
-            nameb = candidates^[villainb].name_;
             println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to create a " + namev + " vs " + nameb + " final.");
+                + " strategic voters.");
 
             ++nvillains_;
             nminions_ += min_minions;
@@ -402,9 +396,8 @@ ElectoralMethod : InstantRunoffMethod() {
         /* save stats for heroes. */
         if (hero >= 0) {
             nameh = candidates^[hero].name_;
-            nameb = candidates^[herob].name_;
             println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to create a " + nameh + " vs " + nameb + " final.");
+                + " strategic voters.");
 
             ++nheroes_;
             nangels_ += min_angels;

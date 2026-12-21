@@ -28,3 +28,4 @@ set indentation to normal - twice.
 the file type setting overrides the global setting.
 presumably that's in the xml.
 disable auto adding close parentheses.
+set editing navigation auto-center to 5 lines.
