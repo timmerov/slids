@@ -139,6 +139,11 @@ ElectoralMethod : InstantRunoffMethod() {
         bloc_map = ^g_runner.bloc_map_;
 
         LP lp;
+        votes_size = ncandidates * ncandidates;
+        Vector<LP:Expr> votes;
+        votes.reserve(votes_size);
+        Vector<LP:Expr> strategic_minions;
+        strategic_minions.reserve(votes_size);
         Rankings elimination_order;
         elimination_order.reserve(ncandidates);
 
@@ -208,9 +213,6 @@ ElectoralMethod : InstantRunoffMethod() {
                 lp.reset();
 
                 /* vote counts for every candidate in every round. */
-                votes_size = ncandidates * ncandidates;
-                Vector<LP:Expr> votes;
-                votes.reserve(votes_size);
                 votes.clear();
                 votes.resize(votes_size);
 
@@ -264,8 +266,6 @@ ElectoralMethod : InstantRunoffMethod() {
                 }
 
                 /* create strategic minion variables. */
-                Vector<LP:Expr> strategic_minions;
-                strategic_minions.reserve(votes_size);
                 strategic_minions.clear();
                 strategic_minions.resize(votes_size);
                 cost_var LP:Expr = lp.get_cost_var();
