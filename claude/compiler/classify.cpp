@@ -138,7 +138,9 @@ widen::TypeRef constAwareLvalueType(parse::Tree& tree, parse::Node const& n) {
         // method's `_$recv` is plain `Class^` (never munged), and a const
         // method's is `(const Class)^`, so field writes through self hit
         // the wall exactly when the author promised they would.
-        return tree.entries[n.resolved_entry_id].slids_type;
+        // (A param a `return` hands back reads as declared — markReturnedParam.)
+        parse::Entry const& ent = tree.entries[n.resolved_entry_id];
+        return n.returned_param ? ent.unmunged_type : ent.slids_type;
     }
     if (n.kind == parse::Kind::kDerefExpr) {
         if (n.children.empty() || !n.children[0]) return widen::kNoType;
@@ -3032,6 +3034,8 @@ void inferExpr(parse::Tree& tree, parse::Node& e,
             e.inferred_type = e.usurped_type != widen::kNoType
                 ? e.usurped_type
                 : parse::entryType(tree, e.resolved_entry_id);
+            if (e.returned_param)
+                e.inferred_type = tree.entries[e.resolved_entry_id].unmunged_type;
             // The alias label is the type itself when it's a (scalar) alias —
             // drives binaryLabel's sticky-alias rule; the kAlias type is the
             // source of truth, this label is derived from it.
@@ -5679,6 +5683,40 @@ std::unique_ptr<parse::Node> classZeroValue(parse::Tree& tree, widen::TypeRef ty
     n->kind = parse::Kind::kIntLiteral;   // placeholder; the error short-circuits codegen
     n->text = "0";
     return n;
+}
+
+// A `return` may hand a pointer param back at the constness it was DECLARED with: the
+// implied const only promises that the body won't write through it. Mark the param the
+// returned pointer derives from — through casts, pointer arithmetic, and an address or
+// pointer read out of what it points to — so inferExpr reads it at its unmunged type. A
+// const the author WROTE is part of that type and still can't be dropped. A copy held in
+// a local is not followed.
+void markReturnedParam(parse::Tree const& tree, parse::Node& e, widen::TypeRef dest) {
+    if (e.kind == parse::Kind::kTupleExpr) {
+        widen::TypeRef d = widen::strip(dest);
+        if (widen::form(d) != widen::Type::Form::kTuple) return;
+        std::vector<widen::TypeRef> const& slots = widen::get(d).slots;
+        for (std::size_t i = 0; i < slots.size() && i < e.children.size(); ++i)
+            if (e.children[i]) markReturnedParam(tree, *e.children[i], slots[i]);
+        return;
+    }
+    if (!isPtrLikeType(dest)) return;
+    parse::Node* n = &e;
+    while (n->kind != parse::Kind::kIdentExpr) {
+        bool derives = n->kind == parse::Kind::kCastExpr
+            || n->kind == parse::Kind::kAddrOfExpr
+            || n->kind == parse::Kind::kDerefExpr
+            || n->kind == parse::Kind::kIndexExpr
+            || n->kind == parse::Kind::kFieldExpr
+            || (n->kind == parse::Kind::kBinaryExpr
+                && (n->text == "+" || n->text == "-"));
+        if (!derives) return;
+        if (n->children.empty() || !n->children[0]) return;
+        n = n->children[0].get();
+    }
+    if (n->resolved_entry_id >= 0
+        && tree.entries[n->resolved_entry_id].unmunged_type != widen::kNoType)
+        n->returned_param = true;
 }
 
 // The ONE assignment relation: may a source VALUE (`rhs`, already inferred by the
@@ -9033,6 +9071,7 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             }
             for (auto& ch : s.children) {
                 if (ch) {
+                    markReturnedParam(tree, *ch, fn_return_type);
                     inferExpr(tree, *ch, fn_return_type, diag);
                     checkValueAssign(tree, fn_return_type, *ch, diag);
                 }

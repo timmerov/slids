@@ -25,10 +25,15 @@ uses them), so this directory's instantiation stage must leave them out (else
 "multiple definition" at link); min<int>, clamp<int> and abs<int8> are not in
 libslids.o, so the stage must build them (else "undefined reference"). this
 pin holds only while linpro.sl keeps using abs<int> / max<int>.
+select returns one of two values: every primitive kind, pointers to const and to mutable, a tuple, String
+and a TU-local class. unlike ?: it is a call, so BOTH arguments are evaluated.
 DEFERRED (commented out in main):
 - countof(int[2][3]): algorithm.slh's `T=[N]` arm matches one dimension
   only, so a 2-D array falls into ClassSet and fails on size(). What it
   should return is undecided.
+- select of two live Strings leaves the picked one EMPTY: a return moves its value
+  even when that is the caller's object behind a reference. a compiler bug,
+  not select's: math:min / max / clamp are written the same way.
 */
 
 import+ slids.algorithm;
@@ -65,6 +70,14 @@ bool item_desc(Item^ a, Item^ b) {
 
 bool tracked_desc(Tracked^ a, Tracked^ b) {
     return b^.key_ < a^.key_;
+}
+
+/* counts calls: select evaluates both of its value arguments. */
+global int g_calls = 0;
+
+int counted(int x) {
+    ++g_calls;
+    return x;
 }
 
 void show_int5(int a[5]) {
@@ -229,6 +242,73 @@ int32 main() {
         println(String + "abs<int8>: " + math:abs(a8));
     }
 
+    println(String + "---select---");
+    {
+        int a = 3;
+        int b = 7;
+        println(String + "int: " + select(true, a, b) + " " + select(false, a, b));
+        println(String + "condition: " + select(a < b, a, b) + " " + select(b < a, a, b));
+        println(String + "literal: " + select(true, 1, 2) + " " + select(false, 1, 2));
+        println(String + "nested: " + select(a < b, select(false, 10, 20), 30));
+        int8 m = -128;
+        int8 n = 127;
+        println(String + "int8: " + select(true, m, n) + " " + select(false, m, n));
+        uint64 u = 18446744073709551615;
+        uint64 v = 1;
+        println(String + "uint64: " + select(true, u, v) + " " + select(false, u, v));
+        float64 f = 2.5;
+        float64 g = -1.25;
+        println(String + "float64: " + select(true, f, g) + " " + select(false, f, g));
+        println(String + "char: " + select(true, 'y', 'n') + select(false, 'y', 'n'));
+        println(String + "bool: " + select(true, true, false) + " " + select(false, true, false));
+
+        /* a pointer to const: the result refers to the picked variable. */
+        (const int)^ pa = ^a;
+        (const int)^ pb = ^b;
+        (const int)^ p = select(false, pa, pb);
+        println(String + "pointer: " + p^ + " " + (p == pb));
+        (const char)[] on = "on";
+        (const char)[] off = "off";
+        println(String + "char[]: " + select(true, on, off) + " " + select(false, on, off));
+        /* a pointer to mutable: writing through the result reaches the variable. */
+        int^ q = select(false, ^a, ^b);
+        println(String + "mutable pointer: " + q^ + " " + (q == ^b));
+        q^ = 8;
+        println(String + "written through: " + a + " " + b);
+
+        /* a call, not ?: - both arguments are evaluated. */
+        int c = select(true, counted(5), counted(6));
+        println(String + "both evaluated: " + c + " " + g_calls);
+    }
+    {
+        (int, char) t = (1, 'a');
+        (int, char) u = (2, 'b');
+        w = select(false, t, u);
+        println(String + "tuple: " + w[0] + " " + w[1]);
+
+        String yes = "yes";
+        String no = "no";
+        String picked = select(true, yes, no);
+        println(String + "String: " + picked + " " + select(false, yes, no));
+        /* DEFERRED: select empties the caller's strings (see claude says). */
+        //println(String + "String kept: " + yes + " " + no);
+        println(String + "String temps: " + select(false, String + "a" + 1, String + "b" + 2));
+    }
+    {
+        Tracked x(11);
+        Tracked y(12);
+        Tracked z = select(false, x, y);
+        println(String + "Tracked: " + z.key_ + " kept " + x.key_ + " " + y.key_);
+        println(String + "live during: " + g_live);
+        const Tracked^ ccx = ^x;
+        const Tracked^ ccy = ^y;
+        println(String + "Tracked const: " + select(false, ccx^, ccy^).key_);
+        z = select(true, x, y);
+        println(String + "Tracked assigned: " + z.key_);
+        println(String + "live during: " + g_live);
+    }
+    println(String + "live at end: " + g_live);
+
     return 0;
 }
 
@@ -269,4 +349,24 @@ int32 main() {
 //void neg_sort_less_mismatch() {
 //    int arr[2] = (2, 1);
 //    quicksort(arr, ^item_desc);
+//}
+
+/* select's two values must be the same type. */
+//-EXPECT-ERROR: select
+//int neg_select_mixed() {
+//    String s = "a";
+//    return select(true, 1, s);
+//}
+
+/* the picked value is transferred out, so its class must allow that. */
+//-EXPECT-ERROR: Variables of type 'NoCopy' are not
+//NoCopy(int x_ = 0) {
+//    op=(NoCopy^ rhs) = delete;
+//    op<--(mutable NoCopy^ rhs) = delete;
+//}
+//int neg_select_nocopy() {
+//    NoCopy a;
+//    NoCopy b;
+//    NoCopy c = select(true, a, b);
+//    return c.x_;
 //}

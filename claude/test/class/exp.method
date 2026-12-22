@@ -49,5 +49,7 @@ FixedCopy: 11
 MoveOnly: 20 21
 FixedSum: 61
 Slot: 40 1
+Picker: 10 20 1
+Picker: 11 21 40
 Sibs:dtor: 106
 Method:dtor: 80

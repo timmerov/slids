@@ -396,6 +396,47 @@ void deletedMethods() {
     println(String + "Slot: " + ib.t_ + " " + sf.one());    // 40 1
 }
 
+/* RETURNING A POINTER PARAMETER from a method: as for a function, its implied const does
+   not stop it being handed back. a const method may do it too: the promise about self
+   says nothing about a param. */
+Picker(int hits_ = 0) {
+    int^ pick(bool b, int^ t, int^ f) {
+        ++hits_;
+        if (b) { return t; }
+        return f;
+    }
+    int^ const same(int^ p) { return p; }
+    int[] next(int[] prev) { return prev + 1; }
+    virtual int^ choose(int^ a, int^ b) { return a; }
+    virtual ~() { }
+    _() { }
+}
+Picker : LastPicker() {
+    virtual int^ choose(int^ a, int^ b) { return b; }
+    int^ late(int^ p);
+}
+int^ LastPicker:late(int^ p) { return p; }
+
+void returnedParams() {
+    int x = 1;
+    int y = 2;
+    int a[2] = (3, 4);
+    LastPicker k;
+    int^ p = k.pick(false, ^x, ^y);
+    p^ = 20;
+    p = k.same(^x);
+    p^ = 10;
+    println(String + "Picker: " + x + " " + y + " " + k.hits_);    // 10 20 1
+    int[] it = k.next(a);
+    it^ = 40;
+    Picker^ base = ^k;
+    p = base^.choose(^x, ^y);
+    p^ = 21;
+    p = k.late(^x);
+    p^ = 11;
+    println(String + "Picker: " + x + " " + y + " " + a[1]);       // 11 21 40
+}
+
 int32 main() {
 
     Method method1(76);
@@ -536,6 +577,7 @@ int32 main() {
     println(String + "QDef = " + qd.omit() + " " + qd.same());     // 4 41
 
     deletedMethods();
+    returnedParams();
 
     return 0;
 }
@@ -854,3 +896,20 @@ int32 main() {
 /* a free function is not a method. */
 //-EXPECT-ERROR: Only a method can be deleted.
 //void delFree() = delete;
+
+/* a method may return a pointer param, but still not write through it. */
+//-EXPECT-ERROR: Cannot write to a const value
+//PickWrite(int n_ = 0) {
+//    int^ f(int^ t) {
+//        t^ = 5;
+//        return t;
+//    }
+//}
+
+/* a const the author wrote is kept. */
+//-EXPECT-ERROR: Cannot drop 'const'
+//PickConst(int n_ = 0) { int^ f((const int)^ t) { return t; } }
+
+/* a const method still cannot hand out its own field: self is not a param. */
+//-EXPECT-ERROR: Cannot drop 'const'
+//PickSelf(int n_ = 0) { int^ const f() { return ^n_; } }

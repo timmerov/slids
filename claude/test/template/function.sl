@@ -243,16 +243,26 @@ T pad<T>(T a, T b = 3) {
 }
 
 /* the identity shape: value bindings, incl. a (substituted) const. A POINTER
-   binding cannot flow through it (canon B — the munge consts the param's
-   pointee, the return stays mutable); the read-only deref pins pointer
-   bindings instead, and cv_neg_ret pins the rejection. */
+   binding flows through it too: the param's pointee const is implied, and
+   returning is not a write (cv_neg_write pins that writing is). */
 T same<T>(T v) { return v; }
 int deref1<T>(T p) { return p^; }
 
-/* a bare-T body may not RETURN a pointer binding (the B ruling's negative). */
-//-EXPECT-ERROR: Cannot drop 'const'
-//S pident<S>(S v) { return v; }
-//int cv_neg_ret() { int z = 1; int^ zp = ^z; int^ r = pident(zp); return r^; }
+/* a T param bound to a pointer may be RETURNED as mutable (its const is only implied),
+   but not written through. */
+//-EXPECT-ERROR: Cannot write to a const value
+//S pwrite<S>(S v) {
+//    v^ = 5;
+//    return v;
+//}
+//int cv_neg_write() { int z = 1; int^ zp = ^z; int^ r = pwrite(zp); return r^; }
+
+/* returned pointer params: T itself, a T^, and a pick of two. */
+T^ sameref<T>(T^ v) { return v; }
+T pickone<T>(bool b, T t, T f) {
+    if (b) { return t; }
+    return f;
+}
 
 /* one argument binding T twice inside a composite: consistent bindings only. */
 T sumpair<T>( (T, T)^ p ) { return p^[0] + p^[1]; }
@@ -609,10 +619,29 @@ int32 main() {
     mutshow(^mo);
     mutshow<CvP^>(^mo);
 
-    /* `same<int^>` is STILL illegal — the munge stands on the const spelling. */
+    /* a pointer binding returns as declared: inferred, explicit, and through T^. */
+    int mzz = 4;
+    int mzy = 5;
+    int^ nr = same<int^>(^mzz);
+    nr^ = 6;
+    nr = same(^mzy);
+    nr^ = 7;
+    println(String + "nr = " + mzz + " " + mzy);        // 6 7
+    nr = sameref(^mzz);
+    nr^ = 8;
+    nr = pickone(false, ^mzz, ^mzy);
+    nr^ = 9;
+    println(String + "nr2 = " + mzz + " " + mzy);       // 8 9
+    (const int)^ ncp = ^mzz;
+    (const int)^ ncr = pickone(true, ncp, ncp);
+    println(String + "nr3 = " + ncr^);                  // 8 (const stays const)
+
+    /* a const binding is part of T: it does not return as mutable. */
     //-EXPECT-ERROR: Cannot drop 'const'
-    //int mzz = 4;
-    //int^ nr = same<int^>(^mzz); println(String + "nr = " + nr^);
+    //int mzx = 4;
+    //(const int)^ ncx = ^mzx;
+    //int^ nrx = same(ncx);
+    //println(String + "nrx = " + nrx^);
 
     /* the caller's const cannot flow into the mutable-converted param. */
     //-EXPECT-ERROR: Cannot pass a const value to a 'mutable' parameter

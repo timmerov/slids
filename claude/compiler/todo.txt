@@ -9,6 +9,17 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
+  * a type set name directly before >> is read as a type: T foo<T=!<PointerSet>>(T x)
+    says "'PointerSet' is a type set, not a type." a space avoids it: T=!<PointerSet> >.
+    parseTypeSetTerms (grammar.cpp) looks for `>` after the name but not `>>`.
+
+  * returning a class value always MOVES it, even when it is the caller's object:
+    Mv one(Mv^ x) { return x^; } empties the caller's variable, through a const pointer.
+    a T parameter bound to a class does the same: select(true, yes, no) on two Strings
+    leaves yes empty. math:min / max / clamp are written the same way. fix: move only the
+    function's own locals and by-value parameters; copy anything reached through a pointer.
+    then enable the DEFERRED String line in test/lib/algorithm.sl.
+
   * a class with NO FIELDS defined in a function body can't have a method:
     int32 main() { Local() { void w() {} } ... } says "Duplicate definition of 'w'."
     the class is registered twice. a deleted method there says "deleted twice". giving
@@ -133,6 +144,13 @@ BUGS
     the const argument can't go to the mutable parameter, so one overload should win.
 
 UNBLOCKED FEATURES
+
+  * a template's T parameter should be exactly T when T is a pointer. today Keep<int^>'s
+    void set(T v) { v_ = v; } fails with "Cannot drop 'const'": v is (const int)^ but the
+    field is int^. that's why Vector append/insert and Map insert need mutable T. with this
+    they could drop it, and would then accept const class values and (const X)^ elements.
+    int^ stays int^, (const int)^ stays (const int)^; class, tuple and array T unchanged.
+    cost: void poke<T>(T v) { v^ = 5; } would compile for int^.
 
   * sticky public has no test. reordering a TU's imports changes def_id numbering, so the
     cross-TU-coupled test/import files stop agreeing (Vegetable.4 plus three undefined
@@ -449,10 +467,6 @@ BLOCKED FEATURES
   * QUALIFIED-NAME COLLISIONS — DEFER ENTIRELY until a TRULY UNRESOLVABLE example
     surfaces. No case that normal
     scoping can't resolve deterministically has surfaced; revisit only when one does.
-
-  * T fn<T>(T t) { return t; } called as fn<Class^>(^c) fails "Cannot drop 'const'": the
-    bare-T convention consts the parameter's pointee, and the return type is mutable.
-    (fn<const Class^> and fn<(const Class)^> work.)
 
   * there are use cases for compare operators to return non-primitives.
     like vector compare that returns a vector of bools.

@@ -5211,6 +5211,19 @@ DELETED METHODS (2026-12-22; canon method.sl, inheritance.sl)
   overload_cls.sl (ranking, hiding). test/import — Vault (incomplete, hidden uncopyable
   field), Locked / Sealed (complete), the header-only rules.
 
+RETURNING A POINTER PARAMETER (2026-12-22, from lib algorithm.slh `select`)
+  - `int^ f(int^ t) { return t; }` was "Cannot drop 'const'". The implied param const only
+    bans writing through t, so a return hands it back as declared. All functions, methods
+    and templates; supersedes canon B (2026-07-26: a bare-T body can't return a mutable
+    pointer binding).
+  - decisions: no check at the call, so a const argument can come back mutable (user:
+    "i can live with the const-laundering hole"); a copy held in a local is not followed.
+  - not built: a T param being exactly T when T is a pointer, so templates could store it
+    without `mutable T` (todo.txt).
+  Detail: readme.txt RETURNING A PARAM.
+  Coverage: test/function/return_fn.sl, test/class/method.sl, test/template/function.sl,
+  test/template/method_tmpl.sl; test/lib/algorithm.sl (select).
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

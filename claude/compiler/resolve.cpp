@@ -9560,6 +9560,7 @@ void mungeParamType(parse::Tree& /*tree*/, parse::Node& p, diagnostic::Sink& dia
         // spells it (canon ruling 2026-07-26: `fn(int arr[3])` ->
         // `fn((const int) arr[3])`), so the wall's element step sees it.
         widen::TypeRef arr = p.return_type;
+        if (p.unmunged_type == widen::kNoType) p.unmunged_type = widen::internPointer(arr);
         if (!p.is_mutable && !already_const) arr = widen::deepConst(arr);
         p.return_type = widen::internPointer(arr);
         return;
@@ -9596,6 +9597,7 @@ void mungeParamType(parse::Tree& /*tree*/, parse::Node& p, diagnostic::Sink& dia
         // pointee whose slots are effectively `(const char)[]` — which is
         // what lets a literal-built `#x` tuple flow into a `dump` param
         // spelled with plain `char[]` slots.
+        if (p.unmunged_type == widen::kNoType) p.unmunged_type = p.return_type;
         widen::TypeRef cpointee =
             widen::internConst(widen::deepConst(widen::get(st).pointee));
         p.return_type = (f == F::kPointer) ? widen::internPointer(cpointee)
@@ -9627,6 +9629,7 @@ void resyncMungedParams(parse::Tree& tree, parse::Node& node) {
         if (p && p->resolved_entry_id >= 0
             && p->resolved_entry_id < static_cast<int>(tree.entries.size())) {
             tree.entries[p->resolved_entry_id].slids_type = p->return_type;
+            tree.entries[p->resolved_entry_id].unmunged_type = p->unmunged_type;
             if (p->tmpl_value_param
                 && widen::form(widen::strip(p->return_type))
                    == widen::Type::Form::kPointer) {

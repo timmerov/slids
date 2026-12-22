@@ -212,6 +212,21 @@ Coex(int c_ = 0) {
 //    ~<T>() { b_ = 0; }
 //}
 
+/* a returned pointer param, in a template method and in a class template's method. */
+RpJar(int j_ = 0) {
+    T pick<T>(bool b, T t, T f) {
+        if (b) { return t; }
+        return f;
+    }
+}
+RpBox<T>(T v_) {
+    T pick(bool b, T t, T f) {
+        if (b) { return t; }
+        return f;
+    }
+    T^ ref(T^ p) { return p; }
+}
+
 int32 main() {
 
     Jar j(4);
@@ -356,6 +371,27 @@ int32 main() {
     /* an EMPTY explicit type-list parses (the per-flavor repeal made `<>`
        a spelling) and binds nothing — the call falls to inference. */
     int em = j.scaled<>(1); println(String + "em = " + em);
+
+    /* returned pointer params: written through, they reach the caller's variables. */
+    int rpx = 1;
+    int rpy = 2;
+    RpJar rpj;
+    int^ rp = rpj.pick(true, ^rpx, ^rpy);
+    rp^ = 10;
+    RpBox<int^> rpb(^rpx);
+    rp = rpb.pick(false, ^rpx, ^rpy);
+    rp^ = 20;
+    println(String + "rp = " + rpx + " " + rpy + " " + rpb.v_^);    // 10 20 10
+    RpBox<int> rpi(0);
+    rp = rpi.ref(^rpx);
+    rp^ = 11;
+    println(String + "rp2 = " + rpx + " " + rpi.pick(true, 3, 4));  // 11 3
+
+    /* returned is not written: the implied const still holds in the body. */
+    //-EXPECT-ERROR: Cannot write to a const value
+    //RpBad(int j_ = 0) { T f<T>(T t) { t^ = 1; return t; } }
+    //RpBad rpbad;
+    //rp = rpbad.f(^rpx);
 
     return 0;
 }

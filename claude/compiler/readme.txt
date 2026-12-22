@@ -129,19 +129,30 @@ TYPE REPRESENTATION (the carrier; not a stage)
     is the witness; ##type spells `T` for every mutable binding since
     no munge rebuilds the type). A CONCRETE non-pointer param keeps
     the rejection. Without the keyword nothing changes: a POINTER
-    binding's pointee munges const (`fn<Cp^>` -> `(const Cp)^`) — and
-    BY CANON B (2026-07-26) a bare-T body therefore cannot RETURN a
-    MUTABLE pointer binding (`T tpick<T>(T a,T b) { return b; }`
-    rejects for `tpick<Bird^>`: the munged param cannot flow into the
-    mutable return; read-only bodies carry pointer demands, and
-    value/class bindings return by copy). An ALREADY-const pointer
-    binding is the exception that proves it (canon 2026-08-18): T
-    KEEPS a binding's buried const, so `same<(const int)^>` (either
-    spelling — a leading const on a type-arg applies the recursive
-    promise) returns with nothing to drop, while `same<int^>` stays
-    illegal; under `mutable T` there is no munge and any pointer
-    binding returns.
-    THE FLOW RULE is landed (same day; canon mutable.sl): a value flows
+    binding's pointee munges const (`fn<Cp^>` -> `(const Cp)^`), so the
+    body can't write through it or store it in a mutable slot, but it
+    may RETURN it (RETURNING A PARAM, below). An ALREADY-const pointer
+    binding keeps its const (canon 2026-08-18): T KEEPS a binding's
+    buried const, so `same<(const int)^>` (either spelling — a leading
+    const on a type-arg applies the recursive promise) returns a
+    `(const int)^`.
+    RETURNING A PARAM (2026-12-22; canon return_fn.sl, method.sl,
+    template/function.sl, method_tmpl.sl). The munge's const is IMPLIED:
+    it promises the body won't write through the param. Handing the
+    pointer back is not a write, so a `return` reads the param at its
+    DECLARED type: `int^ pick(bool b, int^ t, int^ f)` may `return t;`.
+    mungeParamType records the pre-munge type (Node / Entry
+    unmunged_type); classify's markReturnedParam flags the root ident of
+    the returned pointer (Node.returned_param), through casts, `+ -`,
+    `^` / deref / index / field chains, and per slot of a tuple literal.
+    Both readers of an ident's type honor the flag: inferExpr's ident arm
+    and constAwareLvalueType (which addresses consult). A const the author
+    WROTE is in the declared type, so the flow rule still catches it; a
+    copy in a local is not followed; self is not a param. Accepted hole:
+    a caller's const argument comes back mutable. Open hole: a param
+    reassigned in the body (`t = c; return t;`) returns at its declared
+    type, whatever it now points to.
+    THE FLOW RULE is landed (2026-07-26; canon mutable.sl): a value flows
     into a slot that PRESERVES or ADDS const, never one that DROPS it —
     at every position and depth (constWriteLayerOk, a positional
     lockstep walk; adding const at depth accepts C++'s obscure deep-add
@@ -2019,7 +2030,8 @@ each flavor is compiled ONCE per project, by the template's own source TU)
     class/tuple becomes `(const T)^` — the array-by-pointer model verbatim.
     The flag is IN/OUT (pattern-spelled-bare in, arm-FIRED out) so the
     entry sync can't confuse a class binding with a POINTER binding
-    (`T=int^` stays a by-value pointer with the ordinary const-pointee;
+    (`T=int^` stays a by-value pointer with the ordinary const-pointee,
+    returnable as T like any param;
     keying off the final form deref'd it — the landing's one real bug).
     `mutable T` (canon 2026-08-18) threads through this same arm: the
     "applies only to a pointer" gate exempts a conv-flagged param — a

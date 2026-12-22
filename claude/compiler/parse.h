@@ -427,6 +427,11 @@ struct Node {
                                  // `void` signature is legal here (classify stamps it).
     bool is_mutable = false;     // kParam: declared with leading `mutable` — opts OUT
                                  // of the default const-pointee munge (mungeParamType)
+    widen::TypeRef unmunged_type = widen::kNoType;  // kParam: the type before
+                                 // mungeParamType consted its pointee — what the param
+                                 // is when RETURNED (Entry::unmunged_type).
+    bool returned_param = false; // kIdentExpr: the param a `return` hands back
+                                 // (markReturnedParam) — reads at its unmunged type.
     bool zero_tail_ok = false;   // kParam: a CLASS FIELD — its outermost dim may be 0
                                  // (the zero-length tail; must be the last field)
     bool tmpl_value_param = false;  // The convention of convenience, three roles:
@@ -742,6 +747,11 @@ struct Entry {
                                   // munge's promise DURING body resolution (the
                                   // for-array element const) reads the flag, not
                                   // the not-yet-rewritten type.
+    widen::TypeRef unmunged_type = widen::kNoType;  // kLocalVar: a pointer / array
+                                  // PARAM's type as declared, without the implied const.
+                                  // That const promises the body won't write through the
+                                  // param; handing it back is not a write, so a `return`
+                                  // reads this type.
     bool tmpl_ref_param = false;  // kLocalVar: a template instance's BARE-T parameter
                                   // that munged to `(const T)^` (tmpl_value_param, class/
                                   // tuple binding). classify's ident arm auto-derefs

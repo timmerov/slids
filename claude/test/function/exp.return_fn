@@ -227,4 +227,12 @@ op1= 202
 dtor 202
 dtor 202
 dtor 201
+-- returned pointer params --
+pick= 100 200
+next= 10 21 22
+array= 31
+inside= 33 34 35
+tuple= 7 8
+void= 7 const= 8
+fnptr= 9
 -- done --

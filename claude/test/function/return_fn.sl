@@ -391,6 +391,66 @@ Chn(int v_) {
 (Op, Op) mkOpPair() { Op a(1); Op b(2); return (a, b); }
 Op pickOp(bool b)   { Op a(1); Op c(2); if (b) { return a; } return c; }
 
+/* RETURNING A POINTER PARAMETER. its const is IMPLIED: a promise that the body won't write
+   through it. handing it back is not a write, so it may be returned as mutable - directly,
+   through casts and arithmetic, or as an address inside what it points to. */
+RpLoc(int n_ = 0, int arr_[3]) { }
+
+int^ rpPick(bool b, int^ t, int^ f) {
+    if (b) { return t; }
+    return f;
+}
+int[] rpNext(int[] p) { return p + 1; }
+int^ rpNextRef(int^ p) { return <int[]> p + 1; }
+int^ rpField(RpLoc^ a) { return ^a^.n_; }
+int^ rpElem(RpLoc^ a, int i) { return ^a^.arr_[i]; }
+int[] rpDecay(RpLoc^ a) { return a^.arr_; }
+int^ rpArray(int a[3]) { return ^a[1]; }
+int^ rpInner(int^^ p) { return p^; }
+(int^, int^) rpSwapped(int^ a, int^ b) { return (b, a); }
+void^ rpVoid(int^ p) { return p; }
+(const int)^ rpConst((const int)^ p) { return p; }
+
+void returnedParams() {
+    println(String + "-- returned pointer params --");
+    int x = 1;
+    int y = 2;
+    int a[3] = (10, 11, 12);
+    RpLoc l(3, (4, 5, 6));
+    int^ p = rpPick(true, ^x, ^y);
+    p^ = 100;
+    p = rpPick(false, ^x, ^y);
+    p^ = 200;
+    println(String + "pick= " + x + " " + y);                      // 100 200
+    int[] it = rpNext(a);
+    it^ = 21;
+    p = rpNextRef(^a[1]);
+    p^ = 22;
+    println(String + "next= " + a[0] + " " + a[1] + " " + a[2]);   // 10 21 22
+    p = rpArray(a);
+    p^ = 31;
+    println(String + "array= " + a[1]);                            // 31
+    p = rpField(^l);
+    p^ = 33;
+    p = rpElem(^l, 1);
+    p^ = 35;
+    it = rpDecay(^l);
+    it^ = 34;
+    println(String + "inside= " + l.n_ + " " + l.arr_[0] + " " + l.arr_[1]);   // 33 34 35
+    int^ px = ^x;
+    p = rpInner(^px);
+    p^ = 7;
+    (int^, int^) t = rpSwapped(^x, ^y);
+    t[0]^ = 8;
+    println(String + "tuple= " + x + " " + y);                     // 7 8
+    int^ v = <int^> rpVoid(^x);
+    println(String + "void= " + v^ + " const= " + rpConst(^y)^);   // 7 8
+    fp = ^rpPick;                                           // through a function pointer
+    p = fp^(false, ^x, ^y);
+    p^ = 9;
+    println(String + "fnptr= " + y);                               // 9
+}
+
 int32 main() {
 
     /* POD aggregate — decl (build a new local), existing var, and inline use. */
@@ -665,6 +725,7 @@ int32 main() {
         Op op1 = pickOp(false);
         println(String + "op1= " + op1.v_);                             // 202
     }
+    returnedParams();
     println(String + "-- done --");
     return 0;
 }
@@ -678,3 +739,33 @@ int32 main() {
    the grounds that a live target has no fresh slot to build into — which is the reason for
    the ELIDE, not a reason to refuse the transfer. A hook-returning call in a CONDITION is
    supported too (lifted into the condition's seq, rebuilt per evaluation). */
+
+/* returning a pointer param does not lift the promise: the body still may not write it. */
+//-EXPECT-ERROR: Cannot write to a const value
+//int^ negRpWrite(int^ t) {
+//    t^ = 5;
+//    return t;
+//}
+
+/* a const the author WROTE is not implied, so it cannot be dropped... */
+//-EXPECT-ERROR: Cannot drop 'const'
+//int^ negRpWritten((const int)^ t) { return t; }
+
+/* ...at any depth. */
+//-EXPECT-ERROR: Cannot drop 'const'
+//char[] negRpDeep((const char)[]^ t) { return t^; }
+
+/* only a return hands it back: a copy in a mutable local, or a store, could be written. */
+//-EXPECT-ERROR: Cannot drop 'const'
+//int^ negRpLocal(int^ t) {
+//    int^ r = t;
+//    return r;
+//}
+
+/* a store. */
+//-EXPECT-ERROR: Cannot drop 'const'
+//RpKeep(int^ p_ = nullptr) { }
+//int^ negRpStore(mutable RpKeep^ k, int^ t) {
+//    k^.p_ = t;
+//    return t;
+//}

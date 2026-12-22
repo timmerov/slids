@@ -42,3 +42,27 @@ max<int>: 7
 min<int>: 3
 clamp<int>: 10
 abs<int8>: 6
+---select---
+int: 3 7
+condition: 3 7
+literal: 1 2
+nested: 20
+int8: -128 127
+uint64: 18446744073709551615 1
+float64: 2.5 -1.25
+char: yn
+bool: true false
+pointer: 7 true
+char[]: on off
+mutable pointer: 7 true
+written through: 3 8
+both evaluated: 5 2
+tuple: 2 b
+String: yes no
+String temps: b2
+Tracked: 12 kept 11 12
+live during: 3
+Tracked const: 12
+Tracked assigned: 11
+live during: 3
+live at end: 0

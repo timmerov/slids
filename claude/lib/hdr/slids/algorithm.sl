@@ -134,6 +134,17 @@ void quicksort<T,S>(
     }
 }
 
+/*
+select operator.
+since we don't have ?:.
+*/
+T select<T>(bool b, T if_true, T if_false) {
+    if (b) {
+        return if_true;
+    }
+    return if_false;
+}
+
 } /* slids */
 
 /* math namespace */
