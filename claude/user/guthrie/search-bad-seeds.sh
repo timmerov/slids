@@ -78,7 +78,8 @@ seeds() {
 # run one seed, classify, keep output only for a hit.
 run_one() {
     local seed=$1 out="$OUTDIR/seed$1.txt" rc tag
-    timeout "$TIMEOUT" "$BIN" ntrials=1 "seed_choice=$seed" "${extra[@]}" > "$out" 2>&1
+    # --foreground keeps the binary in our process group so control-c reaches it.
+    timeout --foreground "$TIMEOUT" "$BIN" ntrials=1 "seed_choice=$seed" "${extra[@]}" > "$out" 2>&1
     rc=$?
     case $rc in
         0)   rm -f "$out"; return 0 ;;
@@ -89,7 +90,25 @@ run_one() {
     echo "seed $seed: $tag" | tee -a "$hits"
 }
 
-trap 'echo "interrupted, killing runs" >&2; kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
+# control-c (or kill) stops every run.
+# the runs are background jobs: they ignore SIGINT.
+# so send SIGTERM to the whole process group, ignoring our own copy.
+# then remove the output of runs that were cut off: it is not a hit.
+interrupted() {
+    trap '' INT TERM
+    echo "interrupted, killing runs" >&2
+    kill -TERM 0
+    wait
+    local f n
+    for f in "$OUTDIR"/seed*.txt; do
+        [ -e "$f" ] || continue
+        n=${f##*/seed}
+        n=${n%.txt}
+        grep -q "^seed $n:" "$hits" || rm -f "$f"
+    done
+    exit 130
+}
+trap interrupted INT TERM
 
 echo "sweeping seeds ${specs[*]} with $JOBS jobs, limit $TIMEOUT, ntrials=1 -> $OUTDIR/"
 total=0

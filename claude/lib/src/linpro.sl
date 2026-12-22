@@ -2193,26 +2193,81 @@ LP(
             }
             row^.is_equals_ = false;
 
-            /* find a pivot column. */
-            ncols int = row^.terms_.size();
-            col_idx = -1;
-            for (col_idx : 0..ncols) {
-                term = ^row^.terms_[col_idx];
-                if (term^.coeff_.numer_ == 0) {
-                    continue;
-                }
-                /* pivot the row and colunn. */
-                var_idx = row^.owner_;
-                pivot(row_idx, col_idx);
-                adjust_var_bounds(var_idx, -1, 0);
-                remove_column(col_idx);
-                break;
-            }
-            if (col_idx == ncols) {
+            /*
+            find a pivot column.
+            we need to make sure we don't invalidate the z row.
+            */
+            col_idx = find_z_safe_column(row);
+            if (col_idx < 0) {
                 namer = ^vars_[row^.owner_].name_;
                 println(String + "Error: Equals row " + namer^ + " has no column to pivot to.");
+                continue;
+            }
+
+            /* pivot the row and colunn. */
+            var_idx = row^.owner_;
+            pivot(row_idx, col_idx);
+            adjust_var_bounds(var_idx, -1, 0);
+            remove_column(col_idx);
+        }
+    }
+
+    /*
+    like find best positive column.
+    but we can accept negative coefficients.
+
+    claude says we have some gaps.
+    1. every ratio is negative.
+    we can work with this.
+    but the case didn't come up in testing.
+    2. every row coefficient is zero.
+    which means R = k.
+    k = 0: delete row. continue.
+    k > 0: infeasible.
+    k < 0: infeasible but currently accepted.
+    this case is probably an error on the author's part.
+    but it's possible that other equals rows might legitimately change this one to this case.
+    */
+    int find_z_safe_column(Row^ row) {
+        ncols int = row^.terms_.size();
+        pivot_col_idx = -1;
+        pivot_owner = -1;
+        float64 min_ratio = 0.0;
+        for (col_idx : 0..ncols) {
+            /* the row's coefficient must not be zero. */
+            term = ^row^.terms_[col_idx];
+            if (term^.coeff_.numer_ == 0) {
+                continue;
+            }
+            termz = ^rows_[0].terms_[col_idx];
+            konst = term^.coeff_.fvalue();
+            konstz = termz^.coeff_.fvalue();
+            ratio = konstz / konst;
+            owner = term^.var_idx_;
+
+            /* for now, the coefficients must be the same sign. */
+            if (ratio < 0.0) {
+                continue;
+            }
+
+            /* check if we found a better match. */
+            save_it = false;
+            if (pivot_col_idx < 0) {
+                save_it = true;
+            } else if (ratio < min_ratio) {
+                save_it = true;
+            } else if (ratio == min_ratio) {
+                if (owner < pivot_owner) {
+                    save_it = true;
+                }
+            }
+            if (save_it) {
+                pivot_col_idx = col_idx;
+                pivot_owner = owner;
+                min_ratio = ratio;
             }
         }
+        return pivot_col_idx;
     }
 
     /*
