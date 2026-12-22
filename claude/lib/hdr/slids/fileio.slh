@@ -64,6 +64,12 @@ File(...) {
 
     /* close the file. */
     void close();
+
+    /* not copyable. */
+    op=(File^ rhs);
+
+    /* move operator. */
+    op<--(mutable File^ rhs);
 }
 
 }

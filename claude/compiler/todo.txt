@@ -352,6 +352,22 @@ UNBLOCKED FEATURES
   * writing x before its old value is ever read is a compile error. relax it: maybe
     allow overwriting x when its initializer was a simple expression, like `x = 0;`.
 
+  * NON-COPYABLE CLASS — `= delete` on a non-virtual method with no base counterpart.
+    lib File (fileio.slh) owns a FILE pointer, so a copy closes it twice. today
+    `op=(File^ rhs) = delete;` says "A pure method ('= delete') must be virtual."
+    the workaround declares op= and never defines it: a copy is a LINK error naming
+    slids.File__$copy, not a compile error at the copy. one TU can't tell "never
+    defined" from "defined in another .sl", so only a header spelling can catch it.
+    - meaning: the method does not exist in this class. any use is a compile error at
+      the use site.
+    - a class with a deleted op= field gets a deleted synthesized op=, not an error at
+      the class definition. same for tuples and arrays of it. templates follow for free:
+      a flavor method is built only when used.
+    - the derived-class `= delete` (remove a base method) and `virtual ... = delete`
+      (pure virtual) keep their meanings.
+    - conflicts with the REQUIRED OVERRIDE entry in REACH GOALS, which wants the same
+      spelling to mean "a derived class must define it". decide which meaning wins.
+
 
 BLOCKED FEATURES
 
@@ -532,7 +548,7 @@ REACH GOALS
     but that will be insufficient if someone wants to use printf two different
     ways.
 
-  * c++ has this feature:
+  * REQUIRED OVERRIDE — c++ has this feature:
     Template Specialization of Member Function Outside the Class
     it's exactly the kind of arcana slids was designed to avoid.
     this gist is we want to a class ElectoralMethod to have a method that is
@@ -556,6 +572,8 @@ REACH GOALS
     this makes a virtual method pure.
     analogously it makes a non-virtual method pure.
     in both cases, the derived class must define it or it's a compile error.
+    conflicts with NON-COPYABLE CLASS in UNBLOCKED FEATURES, which wants the same
+    non-virtual `= delete` to mean "the method does not exist".
 
   * c++ has #if. slids has no counterpart. constant fold so we end up with:
     if (0) { unreachable_code_error; }

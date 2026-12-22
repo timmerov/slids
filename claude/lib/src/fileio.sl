@@ -47,9 +47,10 @@ File(
     create a new file.
     the file must not exist.
     open for read/write.
+    use c11 wx+ mode to avoid race condition.
     */
     bool open_create(String^ filename) {
-        return open(filename, "w+", kMustNotExist);
+        return open(filename, "wx+", kDontCare);
     }
 
     /*
@@ -69,7 +70,7 @@ File(
     /* file size. */
     intptr const size() {
         if (is_open_ == false) {
-            return 0;
+            return -1;
         }
         pos = tell();
         stdc:fseek(fp_, 0, 2);
@@ -81,7 +82,7 @@ File(
     /* current file position. */
     intptr const tell() {
         if (is_open_ == false) {
-            return 0;
+            return -1;
         }
         return stdc:ftell(fp_);
     }
@@ -147,6 +148,13 @@ File(
         is_open_ = false;
     }
 
+    /* move operator. */
+    op<--(mutable File^ rhs) {
+        is_open_ = rhs^.is_open_;
+        rhs^.is_open_ = false;
+        fp_ <-- rhs^.fp_;
+    }
+
 /* private api */
 
     /* open the file. */
@@ -162,7 +170,7 @@ File(
         /* close the current file. */
         close();
 
-        /* the file must not exist. */
+        /* the file must exist. */
         if (state == kMustExist) {
             fp = stdc:fopen(fn, "r");
             if (fp) {

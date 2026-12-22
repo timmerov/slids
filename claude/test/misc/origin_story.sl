@@ -16,7 +16,7 @@ but developing the parser for a language in flux is a royal pain in the ass.
 i didn't get far.
 then along came ai, specifically claude.
 i am not an expert in llvm - but claude is.
-you would have to pay to me to become one.
+you would have to pay me to become one.
 i can write a recursive descent parser.
 but you'd have to pay me.
 claude can do it.
