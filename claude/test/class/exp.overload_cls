@@ -32,3 +32,7 @@ ctor2l = 34
 lone = 3
 viactor = 34
 ptr_ctor2 = 34
+del wide = 65
+del two = 3
+del base = 32
+del only = 7

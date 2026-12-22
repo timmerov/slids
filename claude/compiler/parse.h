@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "diagnostic.h"
 #include "token.h"   // token::ImportStmt — the consumed import statements
 #include "widen.h"   // widen::TypeRef — the structured type handle
 
@@ -444,6 +445,8 @@ struct Node {
                                  // the out-of-line `T Class:m()` spelling (resolve
                                  // relocateOutOfLineMembers) — a re-open for the virtual
                                  // rules, though it may land in the primary's children.
+    bool is_deleted = false;    // kFunctionDecl: a DELETED non-virtual method
+                                // (`T m() = delete;`): it is found, never usable.
     bool is_pure = false;       // kFunctionDecl: a pure virtual (`virtual T m() = delete;`)
                                  // — no body; a class with a pure method is abstract (not
                                  // instantiable). Always accompanies is_virtual.
@@ -672,6 +675,12 @@ struct Entry {
     bool is_pure = false;         // kFunction: a pure virtual (`= delete`) — no body,
                                   // never an orphan; a class with an un-overridden pure
                                   // method is abstract (not instantiable).
+    bool is_deleted = false;      // kFunction: a DELETED method (`= delete`, not virtual),
+                                  // or a synthesized transfer op whose base / field has
+                                  // that op deleted. It has no body and no symbol, but it
+                                  // STAYS a lookup candidate: it hides an inherited method
+                                  // and takes part in overload ranking, and selecting it
+                                  // is the error (reportDeletedUse).
     bool is_foreign = false;      // kFunction: a foreign C function (`= import` / an
                                   // `import { }` block) — no slids body, defined by a C
                                   // library (linked, e.g. `-lm`), so undefined here is NOT
@@ -1176,6 +1185,8 @@ struct Tree {
     // per definition via def_id — see ClassInfo). Populated by resolve's class
     // pre-pass; read by classify + desugar.
     std::map<widen::TypeRef, ClassInfo> classes;
+    // Some class deletes a transfer operator: until then deletedTransfer has no work.
+    bool any_deleted_transfer = false;
 
     // The immediate base class name while resolving a DERIVED class member body, else
     // empty. A qualified `Base:member` whose qualifier is this base reframes `self` to
@@ -1299,6 +1310,27 @@ void popFrame(Tree& t);
 int  allocFrameId(Tree& t);                               // id only, no push (ns identity)
 int  currentFrameId(Tree const& t);
 int  addEntry(Tree& t, Entry e);                          // returns entry id
+
+// DELETED METHODS. Is `e` a same-type transfer operator (`op=` / `op<--` / `op<-->`
+// taking `cls^`)?
+bool isSelfTransferOp(Entry const& e, widen::TypeRef cls);
+// One hop from a class to the by-value field (or `_$base`) that denies it a transfer,
+// and the class that field holds (itself, or in its array / tuple).
+struct DeletedHop { widen::TypeRef cls; int field; widen::TypeRef held; };
+// The author's `= delete` entry that denies `cls` the transfer `opname`, or -1. The
+// class's own operator answers first (one the author wrote makes the class
+// transferable whatever its fields are); otherwise every by-value field must have it,
+// the base included. `trail` receives the hops from `cls` to the deleting class.
+int deletedTransfer(Tree const& t, widen::TypeRef cls, std::string const& opname,
+                    std::vector<DeletedHop>* trail = nullptr);
+// "Variables of type 'C' are not copyable." with a note per cause.
+diagnostic::Record deletedTransferRecord(Tree const& t, widen::TypeRef cls,
+                                         std::string const& opname, int file_id, int tok);
+// The error for SELECTING deleted entry `id` on a receiver of class `recv_cls`
+// (`recv` = its spelling, or "" when it is not a plain name).
+void reportDeletedUse(Tree const& t, int id, widen::TypeRef recv_cls,
+                      std::string const& recv, int file_id, int tok,
+                      diagnostic::Sink& diag);
 int  findInFrame(Tree const& t, int frame_id, std::string const& name);
 // A namespace/class MEMBER by name in its owning frame (owner_ns_frame == ns_frame;
 // at kGlobalFrame, a file-scope non-member). Returns entry id or -1.

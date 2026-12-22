@@ -622,6 +622,7 @@ std::map<int, int> g_entry_slot;
 // (lowerPhraseSlot, liftSretCallExprs) that no other stage parameterizes; a file-static
 // avoids churning all of them for one read-only handle.
 parse::Tree const* g_in = nullptr;
+diagnostic::Sink* g_diag = nullptr;   // for a chain operator that turns out to be deleted
 
 struct VSlot {
     std::string name;
@@ -1532,6 +1533,7 @@ void flattenScope(parse::Node const& node, ast::Node* prog,
                     && f->kind != parse::Kind::kFunctionDecl) continue;
                 if (!f->type_params.empty()) continue;   // a TEMPLATE method emits no
                                                          // code; its instances do
+                if (f->is_deleted) continue;  // a DELETED method has no symbol
                 if (f->lazy_body) continue;   // a LAZY flavor method nothing used:
                                               // never built, emits nothing
                 bool hook = (f->name == "_$ctor" || f->name == "_$dtor");
@@ -2561,6 +2563,9 @@ std::unique_ptr<ast::Node> makeOpCall(int eid, std::unique_ptr<ast::Node> recv,
                                       int file, int tok) {
     parse::Tree const& tree = *g_in;
     parse::Entry const& en = tree.entries[eid];
+    // classify stamps every operator a chain COULD call; which one runs is decided here,
+    // so here is where running a deleted one is known.
+    if (en.is_deleted) parse::reportDeletedUse(tree, eid, C, "", file, tok, *g_diag);
     // The symbol is minted from the operator's DEFINING class (an inherited operator names
     // the base's symbol), exactly as lowerMethodCall does. A same-type op= / op<-- / op<-->
     // mangles to the class's canonical @__$copy / @__$move / @__$swap — so a chain's move
@@ -3818,6 +3823,13 @@ void run(parse::Tree const& in, ast::Tree& out, diagnostic::Sink& diag) {
     // counter is never restarted per loop, so two lowered short-fors can't collide.
     int next_id = static_cast<int>(in.entries.size());
     g_in = &in;   // the symbol table, for the ast passes that mint calls from entry ids
+    g_diag = &diag;
+    if (in.any_deleted_transfer)
+        for (auto const& kv : in.classes)
+            for (char const* op : {"op=", "op<--", "op<-->"})
+                if (parse::deletedTransfer(in, kv.first, op) >= 0)
+                    out.deleted_transfers[{widen::strip(kv.first), op}] =
+                        parse::deletedTransferRecord(in, kv.first, op, -1, -1);
     out.alloc_symbol = memoryAllocSymbol();
     out.alloc_site_symbol = memoryAllocSiteSymbol();
     out.free_symbol = memoryFreeSymbol();

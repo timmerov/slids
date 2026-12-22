@@ -295,6 +295,26 @@ int map_count_keyed(slids:Map<int, int>^ m);
 la { Twin<T>(T v_ = 0) { _(); ~(); T get(); } }
 lb { Twin<T>(T v_ = 0) { _(); ~(); T get(); } }
 
+/* DELETED members are declared in the header, where every importer reads them.
+   Vault is incomplete and its private field (library.sl) cannot be copied, moved or
+   swapped: no importer can see that field, so the header must say it. */
+Vault(...) {
+    _();
+    ~();
+    op=(Vault^ rhs) = delete;
+    op<--(mutable Vault^ rhs) = delete;
+    op<-->(mutable Vault^ rhs) = delete;
+    int code();
+}
+
+/* a complete class and a deleted inherited method: no definition is owed anywhere. */
+Locked(int l_ = 0) {
+    op=(Locked^ rhs) = delete;
+    int peek();
+    int turn();
+}
+Locked : Sealed() { int turn() = delete; }
+
 /* a body or a template method is rejected for every header, a filter's included. */
 //-EXPECT-ERROR: A header file holds declarations only.
 //LibMap() { int lib_bad() { return 0; } }

@@ -335,7 +335,8 @@ CLASSES + CTOR/DTOR (landed this phase; spans every stage)
     FUNCTION and STILL runs the ctor, so a copied/moved object is constructed exactly
     once and balances its dtor. COPY / MOVE / SWAP AS FIRST-CLASS OPERATOR METHODS: the
     default op=(Self^) / op<--(Self^) / op<-->(Self^) are REAL memberwise methods — resolve's
-    `synthesizeClassTransferOps` mints them (unless the user declared one, which shadows) as
+    `synthesizeClassTransferOps` mints them (unless the user declared one, which shadows, or
+    a base / field lacks it, which mints it DELETED — see DELETED METHODS) as
     kFunctionDef + kFunction entries (marked Entry.synthesized) in the class's op tree, body
     one statement per field `_$recv^.fi OP _$src^.fi` (copy / move / swap). The default
     op=(Self^) is `defined` in EVERY TU (importers included), so it shares the name `op=`
@@ -1916,12 +1917,44 @@ VIRTUAL CLASSES (landed; spans grammar / resolve / classify / desugar / codegen)
 
   PURE / ABSTRACT. `virtual T m(...) = delete;` is a bodyless kFunctionDecl (is_pure), exempt
   from the orphan "declared but never defined" check, a valid dispatch target (null slot), and
-  makes its class ABSTRACT. A pure method MUST be virtual (rejected at parse otherwise). The
+  makes its class ABSTRACT. Only a virtual method is pure; without
+  `virtual`, `= delete` DELETES the method (DELETED METHODS below). The
   abstract-instantiation check lives at the ONE construction funnel classifyClassInit, gated
   by a `subobject` flag: a base subobject may be abstract (the concrete derived completes its
   pure slots) and a by-value FIELD is diagnosed at the class definition (classifyScope), while
   every genuine instantiation — a local, `new`, a temporary, an array/tuple element — is
   rejected uniformly.
+
+  DELETED METHODS (2026-12-22; canon method.sl, inheritance.sl, overload_cls.sl). `= delete`
+  on a method that is NOT virtual. A deleted method EXISTS — lookup finds it, and it hides
+  and ranks like any other — but selecting it is an error. (An absent entry would let
+  `d.m()` fall through to the base method the class just deleted, and `a = b` slice through
+  a base's op=.) grammar's settleDelete splits the two meanings once `virtual` is known:
+  is_pure vs is_deleted (parse::Node + Entry). No body, no symbol, never external.
+    WHAT may be deleted: the class's own op= / op<-- / op<-->(Self^), or a method it
+    inherits (same name, exact param types). Rules in resolve validateDeletedMethods, per
+    opening: nothing to delete; also declared / defined; deleted twice; a header class's
+    deletion must be in the header that declares it (an importer reads nothing else).
+    Hooks and free functions cannot be deleted (settleDelete / parseFreeFunction).
+    Virtual methods keep their own rules: a non-virtual delete over an inherited virtual is
+    the ordinary "must be declared 'virtual'" error.
+    IT PROPAGATES BY VALUE. A base or field (arrays / tuples included) that lacks a
+    transfer denies it to the class, unless the class writes that operator itself.
+    parse::deletedTransfer answers it and returns the hops for the notes;
+    synthesizeClassTransferOps then mints the default as a DELETED entry with no node.
+    Not an error by itself: a class nobody copies need not be copyable.
+    HIDDEN FIELDS: an incomplete header class whose private field denies a transfer is an
+    error in the completer unless the header deletes it too — an importer would call an
+    operator nobody emits. A template flavor is not covered (todo.txt).
+    WHERE A USE IS CAUGHT — three places, because three stages pick operators:
+      classify inferMethodCall: every method call and every transfer that dispatches as
+        one (classifyClassInit adds the same-class field initializer).
+      desugar makeOpCall: a CHAIN. classify stamps every operator it could call; only here
+        is it known which run (a live target moves the accumulator in, a fresh one doesn't).
+      codegen rejectDeletedTransfer: whole tuples / arrays, walked per leaf. It reads
+        ast::Tree::deleted_transfers, the finished error per (class, operator).
+    A build-in-place (`C c = mk();`, a lone returned local) runs no operator, so it is legal.
+    `^m` on a deleted method is rejected in resolve, ahead of "Pointers to methods".
 
   RULES (resolve validateVirtualClass, over ALL classes incl. re-opens): the base of a virtual
   class must be virtual; an explicitly declared dtor must be virtual; an override must be

@@ -7,12 +7,12 @@ update readme*.txt, plan*.txt, and memories.
 remove landed items from todo.txt. update stale entries.
 
 bad seeds:
-seed 18495: SLOW  (> 15s)
-seed 32704: SLOW  (> 15s)
-seed 39691: SLOW  (> 15s)
-seed 60828: SLOW  (> 15s)
-seed 60901: SLOW  (> 15s)
-seed 65047: SLOW  (> 15s)
+seed 18495: SLOW  (> 15s) star
+seed 32704: SLOW  (> 15s) star
+seed 39691: SLOW  (> 15s) star
+seed 60828: SLOW  (> 15s) borda
+seed 60901: SLOW  (> 15s) star
+seed 65047: SLOW  (> 15s) range
 ./search-bad-seeds.sh 1-99999 -- electorate_method=random primary_field_method=fixed_number primary_reduction_method=most_lasts ncandidates=5
 sweeping seeds 1-99999 with 12 jobs, limit 15s, ntrials=1 -> sweep/
 seed 800: SLOW  (> 15s)

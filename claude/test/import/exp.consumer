@@ -128,6 +128,12 @@ lib map probe = 770
 map count = 2 20
 twins = 101 202
 rope reopen = 14 1007
+Vault:ctor
+Vault:ctor
+vault = 1234 1234
+Vault:dtor
+sealed = 21 42
+Vault:dtor
 Tagged:dtor: 3
 Tagged:dtor: 24
 Tagged:dtor: 24
@@ -148,8 +154,8 @@ gmix:dtor 13
 Tagged:dtor: 13
 Tagged:dtor: 13
 Query:dtor
-memory.sl:913: int64 nallocs32 = 354
-memory.sl:914: int64 nfrees32 = 354
+memory.sl:913: int64 nallocs32 = 365
+memory.sl:914: int64 nfrees32 = 365
 memory.sl:915: int64 leaked32 = 0
 memory.sl:918: int64 nallocs64 = 15
 memory.sl:919: int64 nfrees64 = 15

@@ -98,5 +98,16 @@ Space:Base:foo 8
 Home:Base:foo 9
 == re-opened derived ==
 head 127, bare 1127
+DelA:m
+DelC:m
+DelA:m
+DelA:m
+DelC:m
+DelA:m
+DelA:m
+DelB:keep: 5
+UncopiedKid: 1 2
+Recopied: 0 3
+Uncopies: 6 0
 Derived:dtor: 10 11
 Base:dtor: 1

@@ -43,5 +43,11 @@ QCm = 21 42 21 121
 QCm-set = 5
 QCm-const = 14 7
 QDef = 4 41
+Fixed: 3 4 5
+Fixed held: 6 7
+FixedCopy: 11
+MoveOnly: 20 21
+FixedSum: 61
+Slot: 40 1
 Sibs:dtor: 106
 Method:dtor: 80

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "diagnostic.h"
 #include "widen.h"   // widen::TypeRef — the structured type handle
 
 namespace ast {
@@ -285,6 +286,11 @@ struct Tree {
     // slids:memory:init() / exit(): a slids `main` calls init first and exit last.
     std::string init_symbol;
     std::string exit_symbol;
+    // THE DELETED TRANSFERS: (class, "op=" / "op<--" / "op<-->") -> the ready-made error,
+    // for each class denied that operator. classify reports every transfer it dispatches;
+    // codegen consults this for the whole-aggregate ones it walks per leaf, since the
+    // operator they would call was never emitted. The use site supplies file / tok.
+    std::map<std::pair<widen::TypeRef, std::string>, diagnostic::Record> deleted_transfers;
 };
 
 }  // namespace ast

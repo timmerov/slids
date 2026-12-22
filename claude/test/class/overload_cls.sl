@@ -37,6 +37,10 @@ candidate is "No matching overload" — the same wording as a free function.
   (`obj.m`, `p^.m`, a bare SIBLING call). Parity here is not a coincidence: both sides
   reach the same classifyConstruction, so the once-only lowering rule lands on both.
 - a single (non-overloaded) method keeps its detailed arity / cast errors.
+- a DELETED method (`= delete`) stays in the set and is ranked like any other; being
+  picked is the error, so a call never settles for a worse match instead. And a class
+  that spells a name hides every inherited overload of it, a deletion included: the
+  overloads it still wants are declared again.
 */
 
 import slids.string;
@@ -114,6 +118,19 @@ Calc(int base_) {
     int viactor() { return ctor2(Box2); }
 }
 
+/* the base overloads; Some deletes one and re-declares the rest it wants. */
+Many(int n_ = 0) {
+    int pick(int32 x) { return 32; }
+    int pick(int64 x) { return 64; }
+    int pick(int32 x, int32 y) { return 2; }
+    int only() { return 7; }
+}
+Many : Some() {
+    int pick(int32 x) = delete;
+    int pick(int64 x) { return Many:pick(x) + 1; }
+    int pick(int32 x, int32 y) { return Many:pick(x, y) + 1; }
+}
+
 int32 main() {
 
     Calc c(0);
@@ -171,6 +188,14 @@ int32 main() {
     println(String + "lone = " + c.lone(Box2));            // 3  (one candidate)
     println(String + "viactor = " + c.viactor());          // 34 (bare sibling call)
     println(String + "ptr_ctor2 = " + p^.ctor2(Box2));     // 34 (deref receiver)
+
+    // a DELETED overload beside live ones.
+    Some some;
+    int64 wide = 1;
+    println(String + "del wide = " + some.pick(wide));              // 65
+    println(String + "del two = " + some.pick(1, 2));               // 3
+    println(String + "del base = " + some.Many:pick(1));            // 32
+    println(String + "del only = " + some.only());                  // 7
 
     return 0;
 }
@@ -264,4 +289,27 @@ int32 main() {
 //-EXPECT-ERROR: Default value does not fit parameter type 'int8'
 //Bad4(int n_) {
 //    int f(int8 x = 9999) { return x; }
+//}
+
+/* the DELETED overload is the exact match: an error, not a widening to pick(int64). */
+//-EXPECT-ERROR: 'some' cannot call 'pick' because class 'Some' deleted the method.
+//int32 negDeletedPick() {
+//    Some some;
+//    int32 narrow = 1;
+//    return some.pick(narrow);
+//}
+
+/* deleting one overload hides its inherited siblings, as defining one does. */
+//-EXPECT-ERROR: Method 'pick' expects 1 arguments, got 2.
+//Many : HideAll() { int pick(int32 x) = delete; }
+//int32 negDeletedHides() {
+//    HideAll h;
+//    return h.pick(1, 2);
+//}
+
+/* one signature cannot be live and deleted. */
+//-EXPECT-ERROR: 'pick' is both declared and deleted in class 'DelLive'.
+//Many : DelLive() {
+//    int pick(int32 x) { return 1; }
+//    int pick(int32 x) = delete;
 //}

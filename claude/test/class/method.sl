@@ -9,6 +9,51 @@ functions declared in a class body are methods.
 the object fields are accessible within method scope.
 
 methods have the same features and restrictions as bare functions.
+
+methods may be deleted.
+for a base class this applies to the synthesized methods: copy, move, swap.
+a deleted method exists - it can be found,
+but cannot be used - called or be the target of a function pointer.
+
+    Base() {
+        /* not copy-able. */
+        op=(Base^ rhs) = delete;
+
+        /* not move-able. */
+        op<--(mutable Base^ rhs) = delete;
+
+        /* not swap-able. */
+        op<-->(mutable Base^ rhs) = delete;
+    }
+
+using a deleted method is a compile error when the operation is used.
+
+    Base a;
+    Base b;
+    a = b;     // variables of type 'Base' are not copyable.
+    a <-- b;   // variables of type 'Base' are not movable.
+    a <--> b;  // variables of type 'Base' are not swappable.
+
+a class is uncopyable if it has a field that is uncopyable.
+such a class is copyable if it defines a copy operator.
+same for movable and swappable.
+
+    Class(
+        Base b
+    ) { }
+    Class c;
+    Class d;
+    c = d;  // variables of type 'Class' are not copyable...
+            // because field 'b' of type 'Base'...
+            // is not copyable...
+    Copyable(
+        Base e
+    ) {
+        op=(Copyable^ rhs) { }
+    }
+    Copyable f;
+    Copyable g;
+    f = g;
 */
 
 /*
@@ -282,6 +327,75 @@ QDef(int q_ = 0) {
 int QDef:omit(int a) { return a + q_; }
 int QDef:same(int a = 4) { return a * 10 + q_; }
 
+/* DELETED copy / move / swap: the class can be built, called and returned (a fresh
+   object is built in place), but never transferred. */
+Fixed(int f_ = 0) {
+    op=(Fixed^ rhs) = delete;
+    op<--(mutable Fixed^ rhs) = delete;
+    op<-->(mutable Fixed^ rhs) = delete;
+    int get() { return f_; }
+}
+Fixed makeFixed(int v) { Fixed f(v); return f; }
+
+/* a class holding one cannot be transferred either... */
+FixedHolder(Fixed h_) { }
+
+/* ...unless it writes the operator itself: this one copies, but cannot move or swap. */
+FixedCopy(Fixed fc_, int n_ = 0) {
+    op=(FixedCopy^ rhs) { n_ = rhs^.n_ + 1; }
+}
+
+/* the three are independent: no copy, but the default move and swap stand. */
+MoveOnly(int m_ = 0) {
+    op=(MoveOnly^ rhs) = delete;
+}
+
+/* a deleted copy leaves a converting op= and the operators alone. The chain builds its
+   result in place, so it needs neither copy nor move. */
+FixedSum(int s_ = 0) {
+    op=(FixedSum^ rhs) = delete;
+    op<--(mutable FixedSum^ rhs) = delete;
+    op=(int v) { s_ = v; }
+    op+(FixedSum^ a, FixedSum^ b) { s_ = a^.s_ + b^.s_; }
+}
+
+/* per flavor: Slot<int> copies, Slot<Fixed> does not (and that is no error by itself). */
+Slot<T>(T t_) { int one() { return 1; } }
+
+void deletedMethods() {
+    Fixed made = makeFixed(3);
+    Fixed built = Fixed(4);
+    Fixed^ heap = new Fixed(5);
+    println(String + "Fixed: " + made.get() + " " + built.get() + " " + heap^.get());
+    delete heap;
+    pair = (1, Fixed(6));
+    FixedHolder h(Fixed(7));
+    println(String + "Fixed held: " + pair[1].get() + " " + h.h_.get());
+
+    FixedCopy ca(Fixed(8), 10);
+    FixedCopy cb;
+    cb = ca;
+    println(String + "FixedCopy: " + cb.n_);        // 11 (its own op= ran)
+
+    MoveOnly ma(20);
+    MoveOnly mb(21);
+    ma <--> mb;
+    MoveOnly mc <-- ma;
+    println(String + "MoveOnly: " + mb.m_ + " " + mc.m_);   // 20 21
+
+    FixedSum sa(30);
+    FixedSum sb;
+    sb = 31;
+    FixedSum sc = sa + sb;
+    println(String + "FixedSum: " + sc.s_);         // 61
+
+    Slot<int> ia(40);
+    Slot<int> ib;
+    ib = ia;
+    Slot<Fixed> sf;
+    println(String + "Slot: " + ib.t_ + " " + sf.one());    // 40 1
+}
+
 int32 main() {
 
     Method method1(76);
@@ -420,6 +534,8 @@ int32 main() {
     // defaults across spellings: the in-body declaration's default fills.
     QDef qd(1);
     println(String + "QDef = " + qd.omit() + " " + qd.same());     // 4 41
+
+    deletedMethods();
 
     return 0;
 }
@@ -596,3 +712,145 @@ int32 main() {
 //    int m(int a = 1);
 //}
 //int QDefChg:m(int a = 2) { return a; }
+
+/* DELETED copy, move and swap: each is an error where it is used. */
+//-EXPECT-ERROR: Variables of type 'Fixed' are not copyable.
+//void negDeleted() {
+//    Fixed a;
+//    Fixed b;
+//    a = b;
+//    a.get();
+//}
+
+//-EXPECT-ERROR: Variables of type 'Fixed' are not movable.
+//void negDeleted() {
+//    Fixed a;
+//    Fixed b;
+//    a <-- b;
+//    a.get();
+//}
+
+//-EXPECT-ERROR: Variables of type 'Fixed' are not swappable.
+//void negDeleted() {
+//    Fixed a;
+//    Fixed b;
+//    a <--> b;
+//}
+
+/* a declaration from a live object is a copy... */
+//-EXPECT-ERROR: Variables of type 'Fixed' are not copyable.
+//void negDeleted() {
+//    Fixed a;
+//    Fixed b = a;
+//    b.get();
+//}
+
+/* ...and so is storing a fresh object into a live one. */
+//-EXPECT-ERROR: Variables of type 'Fixed' are not copyable.
+//void negDeleted() {
+//    Fixed a;
+//    a = makeFixed(1);
+//    a.get();
+//}
+
+/* two candidate locals: neither is built in the return slot, so one must move. */
+//-EXPECT-ERROR: Variables of type 'Fixed' are not movable.
+//Fixed negDeleted(bool which) {
+//    Fixed a(1);
+//    Fixed b(2);
+//    if (which) { return a; }
+//    return b;
+//}
+
+/* a field that cannot be transferred: the error names it. */
+//-EXPECT-ERROR: because field 'h_' of type 'Fixed' is not copyable
+//void negDeleted() {
+//    FixedHolder a;
+//    FixedHolder b;
+//    a = b;
+//    a.h_.get();
+//}
+
+/* through two levels. */
+//-EXPECT-ERROR: because field 'h_' of type 'Fixed' is not swappable
+//FixedDeep(FixedHolder d_) { }
+//void negDeleted() {
+//    FixedDeep a;
+//    FixedDeep b;
+//    a <--> b;
+//}
+
+/* FixedCopy wrote only its copy. */
+//-EXPECT-ERROR: Variables of type 'FixedCopy' are not movable.
+//void negDeleted() {
+//    FixedCopy a;
+//    FixedCopy b;
+//    a <-- b;
+//    println(String + a.n_);
+//}
+
+/* aggregates: an array (the per-element loop), a tuple, a tuple slot. */
+//-EXPECT-ERROR: Variables of type 'Fixed' are not copyable.
+//void negDeleted() {
+//    Fixed a[20];
+//    Fixed b[20];
+//    a = b;
+//    a[0].get();
+//}
+
+//-EXPECT-ERROR: Variables of type 'Fixed' are not swappable.
+//void negDeleted() {
+//    (int, Fixed) a;
+//    (int, Fixed) b;
+//    a <--> b;
+//}
+
+//-EXPECT-ERROR: Variables of type 'Fixed' are not copyable.
+//void negDeleted() {
+//    Fixed a;
+//    t = (1, a);
+//    t[1].get();
+//}
+
+/* a chain into a LIVE target is built aside, then moved in. */
+//-EXPECT-ERROR: Variables of type 'FixedSum' are not movable.
+//void negDeleted() {
+//    FixedSum a(1);
+//    FixedSum b(2);
+//    FixedSum c;
+//    c = a + b;
+//    println(String + c.s_);
+//}
+
+/* a flavor whose T cannot be copied. */
+//-EXPECT-ERROR: Variables of type 'Slot<Fixed>' are not copyable.
+//void negDeleted() {
+//    Slot<Fixed> a;
+//    Slot<Fixed> b;
+//    a = b;
+//    a.one();
+//}
+
+/* there has to be something to delete. */
+//-EXPECT-ERROR: Cannot delete 'nothing': class 'DelNone' inherits no method with this signature.
+//DelNone(int d_ = 0) { void nothing() = delete; }
+
+//-EXPECT-ERROR: Cannot delete 'op=': class 'DelConv' inherits no method with this signature.
+//DelConv(int d_ = 0) { op=(int v) = delete; }
+
+/* a deleted method cannot also be defined, or deleted again. */
+//-EXPECT-ERROR: 'op=' is both declared and deleted in class 'DelBoth'.
+//DelBoth(int d_ = 0) {
+//    op=(DelBoth^ rhs) { d_ = rhs^.d_; }
+//    op=(DelBoth^ rhs) = delete;
+//}
+
+//-EXPECT-ERROR: 'op=' is deleted twice in class 'DelTwice'.
+//DelTwice(int d_ = 0) {
+//    op=(DelTwice^ rhs) = delete;
+//    op=(DelTwice^ rhs) = delete;
+//}
+
+/* a free function is not a method. */
+//-EXPECT-ERROR: Only a method can be deleted.
+//void delFree() = delete;

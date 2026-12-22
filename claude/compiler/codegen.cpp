@@ -232,6 +232,9 @@ std::set<std::string> g_vtable_syms;
 // an implicit member only where it is used. llc keeps an unreferenced function, so an
 // unconditional copy would make every importer depend on whatever it calls.
 std::map<std::string, std::string> g_on_demand;
+// ast::Tree::deleted_transfers, for rejectDeletedTransfer.
+std::map<std::pair<widen::TypeRef, std::string>, diagnostic::Record> const*
+    g_deleted_transfers = nullptr;
 
 // THE MEMORY MANAGER's symbols (ast::Tree::alloc_symbol / free_symbol): every new /
 // delete — and a runtime-sized global's construct / destruct — calls these, never
@@ -1640,6 +1643,33 @@ void emitCopy(std::string const& dst, std::string const& src, widen::TypeRef cs,
         << ", ptr " << src << ")\n";
 }
 
+// Report (and return true) if a whole-value transfer `op` of `type` would call an
+// operator some class held in it has DELETED. Asked at every site that walks a transfer
+// per leaf: classify reports the transfers it dispatches, but an aggregate's leaves are
+// first visited here.
+bool rejectDeletedTransfer(widen::TypeRef type, char const* op, int file_id, int tok,
+                           diagnostic::Sink& diag) {
+    using F = widen::Type::Form;
+    if (!g_deleted_transfers || g_deleted_transfers->empty()) return false;
+    widen::TypeRef s = widen::strip(type);
+    F f = widen::form(s);
+    if (f == F::kSlid) {
+        auto it = g_deleted_transfers->find({s, op});
+        if (it == g_deleted_transfers->end()) return false;
+        diagnostic::Record r = it->second;
+        r.file_id = file_id;
+        r.tok = tok;
+        diagnostic::report(diag, r);
+        return true;
+    }
+    if (f == F::kArray)
+        return rejectDeletedTransfer(widen::get(s).elem, op, file_id, tok, diag);
+    if (f == F::kTuple)
+        for (widen::TypeRef slot : widen::get(s).slots)
+            if (rejectDeletedTransfer(slot, op, file_id, tok, diag)) return true;
+    return false;
+}
+
 // A whole-value COPY / MOVE of a same-typed value from `src` into `dst`, PER LEAF — the
 // aggregate analog of emitCopy/emitMove. A CLASS leaf dispatches its op (@__$copy /
 // @__$move), so a class element inside a tuple/array runs its operator instead of a byte
@@ -2930,6 +2960,7 @@ void emitInitFill(std::string const& addr, widen::TypeRef type,
         widen::TypeRef sty = widen::strip(type);
         if (widen::hasInPlaceClass(sty)
             && widen::deepStrip(init.inferred_type) == widen::deepStrip(type)) {
+            if (rejectDeletedTransfer(sty, "op<--", init.file_id, init.tok, diag)) return;
             emitAggregateTransfer(addr, src, sty, /*is_move=*/true, out);
             return;
         }
@@ -2971,6 +3002,7 @@ void emitInitFill(std::string const& addr, widen::TypeRef type,
             && widen::deepStrip(init.inferred_type) == widen::deepStrip(type)) {
             std::string src = emitLvalueAddr(init, syms, pool, out, diag,
                                              /*allow_partial=*/true);
+            if (rejectDeletedTransfer(sty, "op=", init.file_id, init.tok, diag)) return;
             emitAggregateTransfer(addr, src, sty, /*is_move=*/false, out);
             return;
         }
@@ -3251,6 +3283,7 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
                 // to load anyway); a POD aggregate does a whole-value blit. Then
                 // destroy the temp.
                 widen::TypeRef sT = widen::strip(T);
+                if (rejectDeletedTransfer(sT, "op=", rhs->file_id, rhs->tok, diag)) return;
                 if (widen::form(sT) == widen::Type::Form::kSlid) {
                     emitCopy(tgt, slot, sT, out);
                 } else if (widen::hasInPlaceClass(sT)) {
@@ -3348,6 +3381,8 @@ void emitStmt(ast::Node const& stmt, SymTab& syms,
             // hook-less class). Only a pure-POD value keeps the inline exchange below.
             widen::TypeRef sty = widen::strip(a.inferred_type);
             if (widen::hasInPlaceClass(sty)) {
+                if (rejectDeletedTransfer(sty, "op<-->", stmt.file_id, stmt.tok, diag))
+                    return;
                 emitAggregateSwap(addr_a, addr_b, sty, out);
                 return;
             }
@@ -4372,6 +4407,7 @@ void run(ast::Tree const& tree, token::List const& tokens, std::ostream& out,
     // the forward reference.)
     g_vtable_syms.clear();
     g_on_demand.clear();
+    g_deleted_transfers = &tree.deleted_transfers;
     g_alloc_sym = tree.alloc_symbol;
     g_alloc_site_sym = tree.alloc_site_symbol;
     g_free_sym = tree.free_symbol;

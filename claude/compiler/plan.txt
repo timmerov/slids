@@ -1747,7 +1747,7 @@ Phase 7 — class advanced
     statement of a function body).
     Canon test/class/refine.sl. [[project_refinements]]
   * incomplete-class semantics (`...`)  — LANDED (single-file above; cross-TU opaque in Phase 8)
-  * inheritance contracts (`= default`, `= delete`)
+  * inheritance contracts (`= default`; `= delete` LANDED 2026-12-22)
   * `instantiation` statement / unnamed instances (`Type(args);`, `Type;`)
 
 Phase 8 — namespaces + cross-TU
@@ -5193,6 +5193,23 @@ DEFAULT RANGE STEP FOLLOWS THE COMPARATOR (2026-12-20; canon line in forrange.sl
   - a FLOAT range with no step was rejected in either direction (the default step was an
     int literal). lowerForRanged now mints a float-kinded 1.0, beside the char-kinded one.
   Coverage: test/flow/forrange.sl — down_default_*, up_default_float, down_explicit_up.
+
+DELETED METHODS (2026-12-22; canon method.sl, inheritance.sl)
+  - non-virtual `= delete` was a parse error ("must be virtual"). It now deletes a class's
+    own copy / move / swap, or an inherited method. Settles the todo conflict with REQUIRED
+    OVERRIDE, which needs another spelling. `virtual ... = delete` is still pure.
+  - decisions: a deleted method is found but unusable (never absent); a by-value field or a
+    base denies the transfer unless the class writes its own operator; the error is at the
+    use, not the class; deleting one overload hides its inherited siblings, as defining one
+    does; a header class is deleted in its header only; an incomplete header class must
+    declare the deletes its private fields force.
+  - `void f() = delete;` on a free function was silently accepted; it is an error now.
+  - `= default` (restore the nearest ancestor's method) is aspirational canon, not built.
+  Detail: readme-classes.txt DELETED METHODS.
+  Coverage: test/class/method.sl (transfers, fields, aggregates, chains, flavors),
+  inheritance.sl (redefine / re-delete down a chain, qualifiers, uncopyable bases),
+  overload_cls.sl (ranking, hiding). test/import — Vault (incomplete, hidden uncopyable
+  field), Locked / Sealed (complete), the header-only rules.
 
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's

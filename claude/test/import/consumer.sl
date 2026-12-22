@@ -597,6 +597,15 @@ int32 main() {
     Rope rp;
     println(String + "rope reopen = " + rp.twice_tag() + " " + rp.ext_tag());   // 14 1007
 
+    // DELETED members across the seam: an incomplete class over an uncopyable private
+    // field, and a header class whose derived class deletes a method.
+    Vault vault;
+    Vault^ vheap = new Vault;
+    println(String + "vault = " + vault.code() + " " + vheap^.code());     // 1234 1234
+    delete vheap;
+    Sealed sealed(21);
+    println(String + "sealed = " + sealed.peek() + " " + sealed.Locked:turn());  // 21 42
+
     return 0;
 }
 
@@ -704,3 +713,32 @@ be runtime-sized, so the symbol holds a pointer to a heap object built on first 
 /* extra.slh declares Rope:ext_tag; only extra.sl may define it. */
 //-EXPECT-ERROR: is declared by another header's re-open of this class; only that header's source file may define it.
 //Rope() { int ext_tag() { return 0; } }
+
+/* DELETED in the header, so a compile error here, not a link error. */
+//-EXPECT-ERROR: Variables of type 'Vault' are not copyable.
+//void negDeleted() {
+//    Vault a;
+//    Vault b;
+//    a = b;
+//}
+
+//-EXPECT-ERROR: because ancestor class 'Locked' is not copyable
+//void negDeleted() {
+//    Sealed a;
+//    Sealed b;
+//    a = b;
+//    a.peek();
+//}
+
+//-EXPECT-ERROR: 's' cannot call 'turn' because class 'Sealed' deleted the method.
+//void negDeleted() {
+//    Sealed s;
+//    s.turn();
+//}
+
+/* the header is the only place to delete a member of its class. */
+//-EXPECT-ERROR: 'peek' must be deleted in the header that declares class 'Sealed'.
+//Sealed() { int peek() = delete; }
+
+//-EXPECT-ERROR: A source file cannot add a copy operator to class 'NoCtor'
+//NoCtor() { op=(NoCtor^ rhs) = delete; }

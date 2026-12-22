@@ -9,6 +9,11 @@ these entries need to be concise plain english - not overburdened with details.
 
 BUGS
 
+  * a class with NO FIELDS defined in a function body can't have a method:
+    int32 main() { Local() { void w() {} } ... } says "Duplicate definition of 'w'."
+    the class is registered twice. a deleted method there says "deleted twice". giving
+    the class a field avoids it.
+
   * overloads that differ only by an alias get the SAME symbol: aliases are distinct
     overload types (alias Integer = int32; aov(int32) and aov(Integer) are two functions,
     test/function/overload_fn.sl), but the mangler strips aliases, so both mangle to one
@@ -352,21 +357,12 @@ UNBLOCKED FEATURES
   * writing x before its old value is ever read is a compile error. relax it: maybe
     allow overwriting x when its initializer was a simple expression, like `x = 0;`.
 
-  * NON-COPYABLE CLASS — `= delete` on a non-virtual method with no base counterpart.
-    lib File (fileio.slh) owns a FILE pointer, so a copy closes it twice. today
-    `op=(File^ rhs) = delete;` says "A pure method ('= delete') must be virtual."
-    the workaround declares op= and never defines it: a copy is a LINK error naming
-    slids.File__$copy, not a compile error at the copy. one TU can't tell "never
-    defined" from "defined in another .sl", so only a header spelling can catch it.
-    - meaning: the method does not exist in this class. any use is a compile error at
-      the use site.
-    - a class with a deleted op= field gets a deleted synthesized op=, not an error at
-      the class definition. same for tuples and arrays of it. templates follow for free:
-      a flavor method is built only when used.
-    - the derived-class `= delete` (remove a base method) and `virtual ... = delete`
-      (pure virtual) keep their meanings.
-    - conflicts with the REQUIRED OVERRIDE entry in REACH GOALS, which wants the same
-      spelling to mean "a derived class must define it". decide which meaning wins.
+  * UNCOPYABLE TYPE IN AN INCOMPLETE HEADER TEMPLATE — a header template ending in `...`
+    whose private field holds a T: Box<T>(...) in the header, Box<T>(T v_) in its .sl.
+    with a T whose copy is deleted, copying a Box<T> compiles and then fails to LINK
+    (Box<T>__$copy is never emitted). same for move and swap. the importer can't see the
+    field, and the header can't say `= delete` because it is one spelling for every T.
+    a plain class has a rule for this: its header must declare the delete.
 
 
 BLOCKED FEATURES
@@ -572,8 +568,8 @@ REACH GOALS
     this makes a virtual method pure.
     analogously it makes a non-virtual method pure.
     in both cases, the derived class must define it or it's a compile error.
-    conflicts with NON-COPYABLE CLASS in UNBLOCKED FEATURES, which wants the same
-    non-virtual `= delete` to mean "the method does not exist".
+    non-virtual `= delete` is taken: it means "the method exists but cannot be used"
+    (method.sl, inheritance.sl). this needs a different spelling.
 
   * c++ has #if. slids has no counterpart. constant fold so we end up with:
     if (0) { unreachable_code_error; }

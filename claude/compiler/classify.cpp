@@ -5402,6 +5402,10 @@ void classifyClassInit(parse::Tree& tree, parse::Node& s,
                     // op=-only / op<--only class with no ctor/dtor (findClassOperator does not
                     // surface a trivial-bucket class's self-op, so scan directly).
                     int cop_id = userSelfTransferOpId(tree, ft, opname);
+                    if (parse::deletedTransfer(tree, ft, opname) >= 0) {
+                        diagnostic::report(diag, parse::deletedTransferRecord(
+                            tree, ft, opname, v.file_id, v.tok));
+                    } else
                     // A field class is TRIVIAL for transfer only when it has no ctor/dtor AND no
                     // user copy/move operator — then the blit is byte-for-byte correct with
                     // nothing to skip, so it stays legal. Reject when the blit would skip a hook
@@ -6863,7 +6867,8 @@ void classifyStmtList(parse::Tree& tree,
 
 // THE ONE member-overload gather. Every DECLARED member (method / operator / hook)
 // named `name` in `cls`'s class + base chain is a candidate — a candidate is any entry
-// that is DEFINED, PURE (an un-overridden virtual slot, bodyless by design), or EXTERNAL
+// that is DEFINED, PURE (an un-overridden virtual slot, bodyless by design), DELETED
+// (found so it hides and ranks; selecting it is the caller's error), or EXTERNAL
 // (declared in an imported header, defined in the sibling TU and bound at link). Whether a
 // body was seen in THIS TU is NOT a match criterion; only whether the member is declared.
 // The subtlety this folds in: in the DEFINING TU a header declaration and its local
@@ -6900,7 +6905,8 @@ std::vector<int> declaredMemberOverloads(parse::Tree& tree, widen::TypeRef cls,
         for (std::size_t id = 0; id < tree.entries.size(); id++) {
             parse::Entry const& e = tree.entries[id];
             if (e.kind == parse::EntryKind::kFunction && e.owner_ns_frame == fr
-                && e.name == name && (e.defined || e.is_pure || e.is_external)
+                && e.name == name
+                && (e.defined || e.is_pure || e.is_external || e.is_deleted)
                 && e.tmpl_args.empty())   // an INSTANCE shares its template's name —
                 frame.push_back((int)id); //   never a candidate (the template is)
         }
@@ -7186,6 +7192,14 @@ void inferMethodCall(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag) 
     s.param_types = m.param_types;    // [self, user...] — emitCall arity check
     s.return_type = m.slids_type;     // emitCall reads return_type
     s.inferred_type = m.slids_type;
+    if (m.is_deleted) {
+        parse::Node const& r = *s.children[0];
+        bool named = r.kind == parse::Kind::kIdentExpr && r.name != "self"
+                  && r.name.compare(0, 2, "_$") != 0;
+        parse::reportDeletedUse(tree, methodId, rs, named ? r.name : "",
+                                s.file_id, s.name_tok, diag);
+        return;
+    }
     fillDefaults(s, m);
     for (std::size_t i = 1; i < s.children.size(); i++) {
         if (!s.children[i]) continue;

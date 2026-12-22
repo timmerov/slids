@@ -3444,6 +3444,13 @@ void resolveExpr(parse::Tree& tree, parse::Node& e, diagnostic::Sink& diag,
                         {{entry.file_id, entry.tok, "template declared here"}}});
                     return;
                 }
+                if (entry.is_deleted) {
+                    diagnostic::report(diag, {base->file_id, base->tok,
+                        "'" + base->name + "' is deleted and cannot be the target of a "
+                        "function pointer.",
+                        {{entry.file_id, entry.tok, "deleted here"}}});
+                    return;
+                }
                 // owner_ns_frame -1 = a non-member; a frameless class entry
                 // also carries -1, so never look it up.
                 if (!entry.is_foreign && entry.owner_ns_frame >= 0
@@ -8504,7 +8511,12 @@ void registerScopeNames(parse::Tree& tree, parse::Node& node, int frame,
             e.file_id = m->file_id;
             e.tok = m->name_tok;
             e.defined = (m->kind == parse::Kind::kFunctionDef);
-            e.is_external = !e.defined && fileIsImported(tree, m->file_id);
+            // A DELETED method has no definition anywhere, so it is never external.
+            e.is_deleted = m->is_deleted;
+            if (e.is_deleted && parse::isImplicitMember(e.name))
+                tree.any_deleted_transfer = true;
+            e.is_external = !e.defined && !e.is_deleted
+                         && fileIsImported(tree, m->file_id);
             e.is_virtual = m->is_virtual;
             e.is_pure = m->is_pure;
             e.is_foreign = m->is_foreign;
@@ -9009,6 +9021,78 @@ int findMethodInFrames(parse::Tree const& tree, std::vector<int> const& frames,
     return -1;
 }
 
+// The DELETED-method rules on ONE opening of a class (canon class/method.sl,
+// inheritance.sl): a class deletes its own copy / move / swap, or a method it inherits;
+// anything else does not exist. A deletion is the only spelling of its signature in the
+// class. And a class declared in a header is deleted from THERE: an importer reads
+// nothing else, so a deletion in another file would leave two files disagreeing.
+void validateDeletedMethods(parse::Tree& tree, parse::Node& node, diagnostic::Sink& diag) {
+    if (node.resolved_entry_id < 0) return;
+    widen::TypeRef cls = widen::strip(node.return_type);
+    auto it = tree.classes.find(cls);
+    if (it == tree.classes.end()) return;
+    parse::ClassInfo const& info = it->second;
+    std::vector<int> frames = parse::classAndBaseFrames(tree, cls);
+    // Exact types past the receiver: an alias spells a distinct overload.
+    auto sameSig = [&](parse::Entry const& a, parse::Entry const& b) {
+        return a.kind == parse::EntryKind::kFunction && !a.is_template
+            && a.name == b.name && a.param_types.size() == b.param_types.size()
+            && !a.param_types.empty()
+            && std::equal(a.param_types.begin() + 1, a.param_types.end(),
+                          b.param_types.begin() + 1);
+    };
+    for (auto& m : node.children) {
+        if (!m || !m->is_deleted || m->resolved_entry_id < 0 || frames.empty()) continue;
+        int self = m->resolved_entry_id;
+        parse::Entry const& e = tree.entries[self];
+        if (fileIsImported(tree, info.def_file_id) && m->file_id != info.def_file_id) {
+            // The header-class ADD rule already reports a transfer operator the header
+            // does not declare at all (registerClassBody).
+            bool reported = parse::isImplicitMember(e.name)
+                         && !fileIsImported(tree, m->file_id);
+            for (parse::Entry const& q : tree.entries)
+                if (q.owner_ns_frame == frames[0] && q.name == e.name
+                    && q.kind == parse::EntryKind::kFunction && !q.synthesized
+                    && fileIsImported(tree, q.file_id)) reported = false;
+            if (!reported)
+                diagnostic::report(diag, {m->file_id, m->name_tok,
+                    "'" + e.name + "' must be deleted in the header that declares class '"
+                    + info.name + "'.",
+                    {{info.def_file_id, info.def_tok, "class declared here"}}});
+            continue;
+        }
+        int clash = -1, inherited = -1;
+        for (std::size_t id = 0; id < tree.entries.size(); id++) {
+            parse::Entry const& q = tree.entries[id];
+            if ((int)id == self || !sameSig(q, e)) continue;
+            // Two deletions of one signature report once, at the later one.
+            if (q.owner_ns_frame == frames[0] && clash < 0
+                && !(q.is_deleted && (int)id > self)) clash = (int)id;
+            if (std::find(frames.begin() + 1, frames.end(), q.owner_ns_frame)
+                != frames.end()) inherited = (int)id;
+        }
+        if (clash >= 0) {
+            parse::Entry const& q = tree.entries[clash];
+            diagnostic::report(diag, {m->file_id, m->name_tok,
+                q.is_deleted ? "'" + e.name + "' is deleted twice in class '"
+                                   + info.name + "'."
+                             : "'" + e.name + "' is both declared and deleted in class '"
+                                   + info.name + "'.",
+                {{q.file_id, q.tok, q.is_deleted ? "first deleted here"
+                                                 : "declared here"}}});
+            continue;
+        }
+        if (inherited < 0 && !parse::isSelfTransferOp(e, cls))
+            diagnostic::report(diag, {m->file_id, m->name_tok,
+                "Cannot delete '" + e.name + "': class '" + info.name
+                + "' inherits no method with this signature"
+                // In a virtual class the likelier slip is a pure method missing its
+                // keyword.
+                + (parse::classIsVirtual(tree, cls)
+                       ? "; a pure method ('= delete') must be virtual." : "."), {}});
+    }
+}
+
 // Enforce the virtual-class rules on ONE class declaration node: the base of a virtual
 // class must be virtual; an explicit destructor must be virtual; an override must agree
 // with the inherited method on virtual-ness and return type; a re-open may not add a new
@@ -9204,6 +9288,7 @@ void checkClassCyclesAndNeeds(parse::Tree& tree, std::vector<parse::Node*> const
         parse::ClassInfo const& info = tree.classes.at(widen::strip(c->return_type));
         widen::setSlidNeeds(c->return_type, info.needs_ctor, info.needs_dtor);
         validateVirtualClass(tree, *c, diag);
+        validateDeletedMethods(tree, *c, diag);
     }
 }
 
@@ -10608,6 +10693,11 @@ void relocateOutOfLineMembers(parse::Tree& tree,
                 "can be virtual.", {}});
             continue;
         }
+        if (is_fn && ch->is_deleted && target->kind != parse::Kind::kClassDef) {
+            diagnostic::report(diag, {ch->file_id, ch->name_tok,
+                "Only a method can be deleted.", {}});
+            continue;
+        }
         // The out-of-line head spelled the owner's list under its own names:
         // re-spell the member to the pattern's names (positional binding)
         // before it joins the pattern — from here it is an ordinary member.
@@ -10807,7 +10897,6 @@ bool classHasUserSelfOp(parse::Tree const& tree, int frame,
 // synthesized bodies exactly like user methods.
 void synthesizeClassTransferOps(parse::Tree& tree, parse::Node& cnode,
                                 diagnostic::Sink& diag) {
-    (void)diag;
     if (cnode.resolved_entry_id < 0) return;
     parse::Entry const& ce = tree.entries[cnode.resolved_entry_id];
     widen::TypeRef cstrip = widen::strip(ce.slids_type);
@@ -10833,6 +10922,47 @@ void synthesizeClassTransferOps(parse::Tree& tree, parse::Node& cnode,
         // Idempotent: classHasUserSelfOp matches a user OR an already-synthesized op, so
         // re-running this on the same class (or a class reached by two drivers) is a no-op.
         if (classHasUserSelfOp(tree, frame, op.name, cstrip)) continue;
+        // A by-value field (the base included) that lacks this transfer denies it to the
+        // class: the default is minted DELETED — an entry with no body, so a use finds it
+        // and errors instead of falling through to a base's operator. Not an error here:
+        // a class nobody copies need not be copyable.
+        std::vector<parse::DeletedHop> trail;
+        int denied = parse::deletedTransfer(tree, cstrip, op.name, &trail);
+        if (denied >= 0) {
+            parse::ClassInfo const& info = tree.classes.at(cstrip);
+            // An importer of an INCOMPLETE header class cannot see the field, and would
+            // call an operator that is never emitted: the header has to say it. (A template
+            // flavor cannot — its header is one spelling for every flavor.)
+            int k = trail.empty() ? -1 : trail.front().field;
+            parse::Node const* p = k >= 0 && k < (int)info.field_params.size()
+                ? info.field_params[k] : nullptr;
+            if (p && info.declared_incomplete && fileIsImported(tree, info.def_file_id)
+                && !fileIsImported(tree, p->file_id)
+                && info.name.find('<') == std::string::npos) {
+                std::string word = std::string(op.name) == "op=" ? "copyable"
+                    : std::string(op.name) == "op<--" ? "movable" : "swappable";
+                diagnostic::report(diag, {p->file_id, p->name_tok,
+                    "Private field '" + p->name + "' makes class '" + info.name
+                    + "' not " + word + "; its header must declare '" + op.name + "("
+                    + (op.src_mutable ? "mutable " : "") + info.name
+                    + "^ rhs) = delete;'.",
+                    {{info.def_file_id, info.def_tok, "class declared here"},
+                     {tree.entries[denied].file_id, tree.entries[denied].tok,
+                      "deleted here"}}});
+            }
+            parse::Entry e;
+            e.kind = parse::EntryKind::kFunction;
+            e.name = op.name;
+            e.slids_type = voidTy;
+            e.param_types = {selfPtr, selfPtr};
+            e.synthesized = true;
+            e.is_deleted = true;
+            e.file_id = file;
+            e.tok = tok;
+            e.owner_ns_frame = frame;
+            parse::addEntry(tree, std::move(e));
+            continue;
+        }
         auto fn = std::make_unique<parse::Node>();
         fn->kind = parse::Kind::kFunctionDef;
         fn->name = op.name;
@@ -12291,8 +12421,10 @@ int instantiateClassTemplate(parse::Tree& tree, int tmpl_entry_id,
                               widen::Type::Linkage::kInternal);
     }
     checkClassCyclesAndNeeds(tree, classes, diag);
-    for (std::size_t i = 1; i < clones.size(); i++)
+    for (std::size_t i = 1; i < clones.size(); i++) {
         validateVirtualClass(tree, *clones[i], diag);
+        validateDeletedMethods(tree, *clones[i], diag);
+    }
 
     bool late = tree.resolve_done;
     if (late) {
@@ -12854,6 +12986,8 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
     // rules) — method signatures are resolved by now.
     for (parse::Node* c : all_classes) validateVirtualClass(tree, *c, diag);
     for (parse::Node* c : reopen_classes) validateVirtualClass(tree, *c, diag);
+    for (parse::Node* c : all_classes) validateDeletedMethods(tree, *c, diag);
+    for (parse::Node* c : reopen_classes) validateDeletedMethods(tree, *c, diag);
 
     // Pass 1a — collect entries at program scope WITHOUT walking init
     // expressions. This lets globals reference each other regardless of
@@ -13233,7 +13367,9 @@ void run(parse::Tree& tree, diagnostic::Sink& diag) {
         // translation unit and linked in — also not an orphan here. A FOREIGN import
         // (`= import`) binds a C library symbol at link — likewise (stage 1 gates it to
         // file / namespace scope at PARSE, so no block/class foreign entry reaches here).
+        // A DELETED method has no definition by design.
         if (e.kind == parse::EntryKind::kFunction && !e.defined && !e.is_pure
+            && !e.is_deleted
             && !e.is_external && !e.is_foreign
             && !e.name.empty()) {   // a RETIRED entry (mergeNamespaceFunction) is no decl
             // A forward declaration is SATISFIED by a same-signature DEFINITION in

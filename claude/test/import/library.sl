@@ -219,6 +219,12 @@ global Rope hrope;
 int hrope_tag() { return hrope.tag(); }
 
 /* complete the incomplete class */
+/* a PRIVATE field that cannot be copied makes the class uncopyable where no importer can
+   see why: rejected, because Rope's header does not delete the copy (Vault's does). */
+//-EXPECT-ERROR: Private field 'stuck_' makes class 'Rope' not copyable; its header must declare 'op=(Rope^ rhs) = delete;'.
+//Stuck(int s_ = 0) { op=(Stuck^ rhs) = delete; }
+//Rope(Stuck stuck_, ...) { }
+
 Rope(char[] str_ = nullptr, int tag_ = 7) {
     _() {}
     ~() { delete str_; }
@@ -343,6 +349,21 @@ int map_count_keyed(Map<LibKey, int>^ m) { return (int=m^.size()) * 10; }
 la { Twin<T>() { _() { } ~() { } T get() { return v_ + 100; } } }
 lb { Twin<T>() { _() { } ~() { } T get() { return v_ + 200; } } }
 
+/* Vault's private field: private to this file, and never transferred. */
+Combo(int c_ = 1234) {
+    op=(Combo^ rhs) = delete;
+    op<--(mutable Combo^ rhs) = delete;
+    op<-->(mutable Combo^ rhs) = delete;
+}
+Vault(Combo combo_) {
+    _() { println(String + "Vault:ctor"); }
+    ~() { println(String + "Vault:dtor"); }
+    int code() { return combo_.c_; }
+}
+
+int Locked:peek() { return l_; }
+int Locked:turn() { return l_ * 2; }
+
 int lib_map_probe() {
     LibMap li;
     li.insert(1, 3);
@@ -401,3 +422,11 @@ them (above) is legal. this file is the sibling, and it is still not allowed.
    rule as the block above. both roads are closed by the same check. */
 //-EXPECT-ERROR: may not add the new virtual method
 //virtual void Animal:late_v() { }
+
+/* the header deleted it, so no source may define it. */
+//-EXPECT-ERROR: 'turn' is both declared and deleted
+//int Sealed:turn() { return 0; }
+
+/* a source file cannot delete a header class's method: other importers would still call it. */
+//-EXPECT-ERROR: 'peek' must be deleted in the header that declares class 'Sealed'.
+//int Sealed:peek() = delete;

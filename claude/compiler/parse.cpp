@@ -1,5 +1,6 @@
 #include "parse.h"
 
+#include <set>
 #include <cassert>
 #include <utility>
 
@@ -229,6 +230,148 @@ bool isImplicitMember(std::string const& name) {
     return implicitMemberNoun(name)[0] != '\0';
 }
 
+bool isSelfTransferOp(Entry const& e, widen::TypeRef cls) {
+    if (e.kind != EntryKind::kFunction || e.param_types.size() != 2
+        || (e.name != "op=" && e.name != "op<--" && e.name != "op<-->")) return false;
+    widen::TypeRef p = widen::strip(e.param_types[1]);
+    return widen::form(p) == widen::Type::Form::kPointer
+        && widen::deepStrip(widen::get(p).pointee) == widen::deepStrip(cls);
+}
+
+namespace {
+// The author's deletion that denies `type` the transfer `opname`, or -1; `trail` collects
+// the hops down to it and `*held` the first class met. A class enters `seen` once: one
+// already there is known clean, or (a by-value cycle, an error reported elsewhere) is
+// being searched, so the walk always terminates.
+int findDeletedTransfer(Tree const& t, widen::TypeRef type, std::string const& opname,
+                        std::vector<DeletedHop>& trail, std::set<widen::TypeRef>& seen,
+                        widen::TypeRef& held) {
+    using F = widen::Type::Form;
+    if (type == widen::kNoType) return -1;
+    widen::TypeRef s = widen::strip(type);
+    F f = widen::form(s);
+    if (f == F::kArray)
+        return findDeletedTransfer(t, widen::get(s).elem, opname, trail, seen, held);
+    if (f == F::kTuple) {
+        for (widen::TypeRef slot : widen::get(s).slots) {
+            int id = findDeletedTransfer(t, slot, opname, trail, seen, held);
+            if (id >= 0) return id;
+        }
+        return -1;
+    }
+    auto it = t.classes.find(s);
+    if (f != F::kSlid || it == t.classes.end() || !seen.insert(s).second) return -1;
+    held = s;
+    int frame = classNsFrame(t, s);
+    if (frame >= 0)
+        for (std::size_t id = 0; id < t.entries.size(); ++id) {
+            Entry const& e = t.entries[id];
+            if (e.owner_ns_frame == frame && e.name == opname && !e.synthesized
+                && isSelfTransferOp(e, s))
+                return e.is_deleted ? static_cast<int>(id) : -1;
+        }
+    ClassInfo const& info = it->second;
+    for (std::size_t i = 0; i < info.field_types.size(); ++i) {
+        trail.push_back({s, static_cast<int>(i), widen::kNoType});
+        std::size_t hop = trail.size() - 1;
+        widen::TypeRef inner = widen::kNoType;
+        int id = findDeletedTransfer(t, info.field_types[i], opname, trail, seen, inner);
+        if (id >= 0) { trail[hop].held = inner; return id; }
+        trail.resize(hop);
+    }
+    return -1;
+}
+}  // namespace
+
+int deletedTransfer(Tree const& t, widen::TypeRef cls, std::string const& opname,
+                    std::vector<DeletedHop>* trail) {
+    if (!t.any_deleted_transfer) return -1;
+    std::vector<DeletedHop> hops;
+    std::set<widen::TypeRef> seen;
+    widen::TypeRef held = widen::kNoType;
+    int id = findDeletedTransfer(t, cls, opname, hops, seen, held);
+    if (trail) *trail = std::move(hops);
+    return id;
+}
+
+namespace {
+// A class's name as diagnostics spell it (a refinement's `$C` reads as `C`).
+std::string quotedClass(Tree const& t, widen::TypeRef cls) {
+    auto it = t.classes.find(widen::strip(cls));
+    std::string n = it != t.classes.end() ? it->second.name : widen::spellOrEmpty(cls);
+    if (!n.empty() && n[0] == '$') n.erase(0, 1);
+    return "'" + n + "'";
+}
+}  // namespace
+
+diagnostic::Record deletedTransferRecord(Tree const& t, widen::TypeRef cls,
+                                         std::string const& opname, int file_id, int tok) {
+    std::string adj = opname == "op=" ? "copyable"
+                    : opname == "op<--" ? "movable" : "swappable";
+    diagnostic::Record r{file_id, tok,
+        "Variables of type " + quotedClass(t, cls) + " are not " + adj + ".", {}};
+    std::vector<DeletedHop> trail;
+    int id = deletedTransfer(t, cls, opname, &trail);
+    for (std::size_t i = 0; i < trail.size(); ++i) {
+        ClassInfo const& info = t.classes.at(trail[i].cls);
+        widen::TypeRef held = trail[i].held;
+        if (info.field_names[trail[i].field] == "_$base") {
+            // A run of bases names only the ancestor the run ends at.
+            if (i + 1 < trail.size()
+                && t.classes.at(trail[i + 1].cls).field_names[trail[i + 1].field]
+                       == "_$base") continue;
+            ClassInfo const& h = t.classes.at(held);
+            r.notes.push_back({h.def_file_id, h.def_tok,
+                "because ancestor class " + quotedClass(t, held) + " is not " + adj});
+            continue;
+        }
+        Node const* p = info.field_params[trail[i].field];
+        r.notes.push_back({p ? p->file_id : info.def_file_id,
+                           p ? p->name_tok : info.def_tok,
+            "because field '" + info.field_names[trail[i].field] + "' of type "
+            + quotedClass(t, held) + " is not " + adj});
+    }
+    if (id >= 0) r.notes.push_back({t.entries[id].file_id, t.entries[id].tok,
+                                    "deleted here"});
+    return r;
+}
+
+void reportDeletedUse(Tree const& t, int id, widen::TypeRef recv_cls,
+                      std::string const& recv, int file_id, int tok,
+                      diagnostic::Sink& diag) {
+    Entry const& e = t.entries[id];
+    int cid = classEntryForFrame(t, e.owner_ns_frame);
+    widen::TypeRef owner = cid >= 0 ? widen::strip(t.entries[cid].slids_type)
+                                    : widen::strip(recv_cls);
+    if (isSelfTransferOp(e, owner)) {
+        diagnostic::report(diag, deletedTransferRecord(t, owner, e.name, file_id, tok));
+        return;
+    }
+    diagnostic::Record r{file_id, tok,
+        (recv.empty() ? "Cannot call '" : "'" + recv + "' cannot call '") + e.name
+        + "' because " + (owner == widen::strip(recv_cls) ? "" : "ancestor ")
+        + "class " + quotedClass(t, owner) + " deleted the method.",
+        {{e.file_id, e.tok, "deleted here"}}};
+    // The method it deleted: the nearest ancestor's that is not itself a deletion.
+    std::vector<int> frames = classAndBaseFrames(t, owner);
+    for (std::size_t f = 1; f < frames.size(); ++f) {
+        int found = -1;
+        for (std::size_t j = 0; j < t.entries.size() && found < 0; ++j) {
+            Entry const& b = t.entries[j];
+            if (b.kind == EntryKind::kFunction && b.owner_ns_frame == frames[f]
+                && b.name == e.name && !b.is_deleted
+                && userParamsEqual(b.param_types, e.param_types))
+                found = static_cast<int>(j);
+        }
+        if (found < 0) continue;
+        int bc = classEntryForFrame(t, frames[f]);
+        r.notes.push_back({t.entries[found].file_id, t.entries[found].tok,
+            "defined in " + quotedClass(t, t.entries[bc].slids_type) + " here"});
+        break;
+    }
+    diagnostic::report(diag, r);
+}
+
 std::unique_ptr<Node> makeReceiverParam(widen::TypeRef type, int file_id, int tok) {
     auto n = std::make_unique<Node>();
     n->kind = Kind::kParam;
@@ -309,6 +452,7 @@ std::unique_ptr<Node> cloneNode(Node const& n) {
     c->is_virtual = n.is_virtual;
     c->out_of_line = n.out_of_line;
     c->is_pure = n.is_pure;
+    c->is_deleted = n.is_deleted;
     c->is_foreign = n.is_foreign;
     c->bypass_virtual = n.bypass_virtual;
     c->default_move_init = n.default_move_init;

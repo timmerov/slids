@@ -3460,7 +3460,7 @@ struct Parser {
                 error("Expected '}' to close the 'import' block.");
                 return false;
             }
-            auto fn = parseFunctionDef();
+            auto fn = parseFreeFunction();
             if (!fn) return false;
             if (fn->kind != parse::Kind::kFunctionDecl) {
                 errorAt(fn->name_tok,
@@ -3559,7 +3559,33 @@ struct Parser {
         // parses both and diagnoses a malformed one. looksLikeFunctionDef must NOT
         // gate here: it is a statement-context disambiguator that wrongly rejects a
         // `name();` forward declaration (reading it as a construction call).
-        return parseFunctionDef();
+        return parseFreeFunction();
+    }
+
+    // `= delete` on a `virtual` method is PURE (an empty vtable slot, abstract class); on
+    // any other method it DELETES the method (canon class/method.sl, inheritance.sl).
+    // parseFunctionDef records is_pure for both, before the caller knows about `virtual`.
+    bool settleDelete(parse::Node& m) {
+        if (!m.is_pure || m.is_virtual) return true;
+        if (m.name == "_$ctor" || m.name == "_$dtor") {
+            errorAt(m.name_tok, "A constructor or destructor cannot be deleted.");
+            return false;
+        }
+        m.is_pure = false;
+        m.is_deleted = true;
+        return true;
+    }
+
+    // A function outside a class body. `= delete` there needs a qualified head
+    // (`void Class:m() = delete;`): a free function has nothing to inherit or synthesize.
+    std::unique_ptr<parse::Node> parseFreeFunction() {
+        auto m = parseFunctionDef();
+        if (!m) return nullptr;
+        if (m->is_pure && m->qualifier.empty()) {
+            errorAt(m->name_tok, "Only a method can be deleted.");
+            return nullptr;
+        }
+        return settleDelete(*m) ? std::move(m) : nullptr;
     }
 
     // A namespace member: the universal definition vocabulary, minus ctor/dtor
@@ -4330,7 +4356,7 @@ struct Parser {
         if (looksLikeQualifiedScopeDef()) return parseQualifiedScopeDef();
         // A nested function definition (`type name (params) {body}`) — checked
         // before the var-decl / name-led dispatches it would otherwise hit.
-        if (looksLikeFunctionDef()) return parseFunctionDef();
+        if (looksLikeFunctionDef()) return parseFreeFunction();
         // A local class definition (`Name(fields) {body}`, no return type) — the
         // body `{` after the matching `)` distinguishes it from a call
         // (`name(args);`, which ends in `;`). Checked after the function-def look
@@ -4873,7 +4899,7 @@ struct Parser {
         }
         token::Kind after = peekKind(close + 1);
         if (after == token::Kind::kLBrace) return true;        // definition
-        if (after == token::Kind::kEquals) return true;        // `= delete` pure virtual
+        if (after == token::Kind::kEquals) return true;        // `= delete`
         if (after != token::Kind::kSemicolon) {
             if (bad_tail) *bad_tail = close + 1;
             return false;
@@ -5318,12 +5344,7 @@ struct Parser {
                     }
                     m->is_virtual = true;
                 }
-                // A pure method (`= delete`) only exists as a virtual — it is the empty
-                // vtable slot of an abstract class, so it is meaningless without dispatch.
-                if (m->is_pure && !m->is_virtual) {
-                    errorAt(m->name_tok, "A pure method ('= delete') must be virtual.");
-                    return nullptr;
-                }
+                if (!settleDelete(*m)) return nullptr;
                 node->children.push_back(std::move(m));
                 continue;
             }
@@ -5694,9 +5715,8 @@ struct Parser {
             return nullptr;
         }
 
-        // A PURE virtual: `virtual T m(...) = delete;` — no body. Only valid on a virtual
-        // method (resolve enforces that + rejects it on a free function); parse just
-        // records is_pure and leaves it bodyless like a forward decl.
+        // `= delete` — no body. Recorded as is_pure here; the caller, which knows whether
+        // the method is `virtual`, settles pure vs deleted (settleDelete).
         if (peek().kind == token::Kind::kEquals) {
             advance();   // =
             // `= import;` — a foreign C function: no body, bare (unmangled) symbol.

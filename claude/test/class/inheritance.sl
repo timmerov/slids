@@ -111,8 +111,90 @@ the same non-qualified name.
 ambiguous qualifier chains are compile errors.
 there can be name conflicts between inheritance and hoisting.
 
+methods may be deleted.
+classes derived from an uncopyable are not copyable.
+same for movable and swappable.
+a Derived class may delete a method defined by a Base class.
+
+    Base() {
+        /* not copy-able. */
+        op=(Base^ rhs) = delete;
+
+        /* not move-able. */
+        op<--(mutable Base^ rhs) = delete;
+
+        /* not swap-able. */
+        op<-->(mutable Base^ rhs) = delete;
+
+        void method() { }
+    }
+    Base : Derived() {
+        void method() = delete;
+    }
+
+using a deleted method is a compile error.
+
+    Derived a;
+    Derived b;
+    a = b;      // variables of type 'Derived' are not copyable...
+                // because their ancestor class 'Base' is not copyable.
+    a <-- b;    // variables of type 'Derived' are not movable...
+                // because their ancestor class 'Base' is not movable.
+    a <--> b;   // variables of type 'Derived' are not swappable...
+                // because their ancestor class 'Base' is not swappable.
+
+    Base c;
+    c.method();
+    Derived d;
+    d.method(); // 'd' cannot call 'method' because...
+                // class 'Derived' deleted the method...
+                // defined in 'Base' here.
+    Derived : Elephant() { }
+    Elephant e;
+    e.method(); // 'e' cannot call 'method' because...
+                // ancestor class 'Derived' deleted the method...
+                // defined in 'Base' here.
+
+the base class method can still be accessed using qualifiers.
+
+    Derived a;
+    a.Base:method(); // okay
+
+subsequent derived classes can re-define and re-delete the method.
+
+    A() {
+        void m() { }
+    }
+    A:B() {
+        void m() = delete;
+    }
+    B:C() {
+        void m() {
+            A:m();
+        }
+    }
+    C:D() {
+        void m() = delete;
+    }
+    A a;
+    B b;
+    C c;
+    D d;
+    a.m(); // okay.
+    b.m(); // error.
+    c.m(); // okay.
+    d.m(); // error.
+
+deleting a method that doesn't exist is a compile error.
+
 notes:
 no multiple inheritance.
+
+aspirational feature:
+a deleted method can be restored to the nearest ancestor.
+    B:C() {
+        void m() = default;
+    }
 */
 
 /*
@@ -358,6 +440,66 @@ Rd() {
     int viabare() { return kRb + Rb:rm() + rv_ + dv_ + 1000; }   // 1127
 }
 
+/* DELETED methods down a chain. DelA defines m, DelB deletes it, DelC (re)defines it by
+   calling past the deletion, DelD deletes it again. */
+DelA(int a_ = 0) {
+    void m() { println(String + "DelA:m"); }
+    int keep() { return a_; }
+}
+DelA : DelB() { void m() = delete; }
+DelB : DelC() {
+    void m() {
+        println(String + "DelC:m");
+        DelA:m();
+    }
+}
+DelC : DelD() { }
+void DelD:m() = delete;     /* the out-of-line spelling */
+DelD : DelE() { }
+
+/* an uncopyable base, a derived class that inherits that, and one that copies anyway. */
+Uncopied(int u_ = 0) {
+    op=(Uncopied^ rhs) = delete;
+}
+Uncopied : UncopiedKid(int k_ = 0) { }
+Uncopied : Recopied(int r_ = 0) {
+    op=(Recopied^ rhs) { r_ = rhs^.r_ + 1; }
+}
+/* the reverse: the base copies, the derived class does not. */
+Copied(int c_ = 0) { }
+Copied : Uncopies(int d_ = 0) {
+    op=(Uncopies^ rhs) = delete;
+}
+
+void deletedInherited() {
+    DelA a;
+    DelB b(5);
+    DelC c;
+    DelD d;
+    DelE e;
+    a.m();                  // DelA:m
+    c.m();                  // DelC:m DelA:m
+    b.DelA:m();             // a qualifier reaches past the deletion
+    d.DelC:m();
+    e.DelA:m();
+    println(String + "DelB:keep: " + b.keep());     // 5 (only m was deleted)
+
+    UncopiedKid ka(1, 2);
+    UncopiedKid kb;
+    kb <-- ka;              // only copy is deleted
+    println(String + "UncopiedKid: " + kb.u_ + " " + kb.k_);
+
+    Recopied ra(1, 2);
+    Recopied rb;
+    rb = ra;
+    println(String + "Recopied: " + rb.u_ + " " + rb.r_);   // 0 3 (its own op=)
+
+    Uncopies ua(6, 7);
+    Uncopies ub;
+    ub.Copied = ua.Copied;  // the base object alone still copies
+    println(String + "Uncopies: " + ub.c_ + " " + ub.d_);   // 6 0
+}
+
 int32 main() {
 
     {
@@ -506,6 +648,8 @@ int32 main() {
         println(String + "head " + rd.viahead() + ", bare " + rd.viabare());
     }
 
+    deletedInherited();
+
     return 0;
 }
 
@@ -640,3 +784,81 @@ Base : Derived(Integer a_ = kSeven, int b_ = kEight) {
    caught by the same by-value cycle check as a two-class loop. */
 //-EXPECT-ERROR: contains itself by value
 //Selfie : Selfie(int q_) { }
+
+/* DELETED methods. The class deleted it itself... */
+//-EXPECT-ERROR: 'b' cannot call 'm' because class 'DelB' deleted the method.
+//void negDeleted() {
+//    DelB b;
+//    b.m();
+//}
+
+/* ...with a note at the method it deleted. */
+//-EXPECT-ERROR: defined in 'DelA' here
+//void negDeleted() {
+//    DelB b;
+//    b.m();
+//}
+
+/* an ancestor deleted it: the nearest one that says anything about m. */
+//-EXPECT-ERROR: 'e' cannot call 'm' because ancestor class 'DelD' deleted the method.
+//void negDeleted() {
+//    DelE e;
+//    e.m();
+//}
+
+/* through a pointer, there is no variable to name. */
+//-EXPECT-ERROR: Cannot call 'm' because class 'DelB' deleted the method.
+//void negDeleted() {
+//    DelB b;
+//    DelB^ p = ^b;
+//    p^.m();
+//}
+
+/* a bare sibling call finds the deletion, not the base method under it. */
+//-EXPECT-ERROR: Cannot call 'm' because class 'DelIn' deleted the method.
+//DelA : DelIn() {
+//    void m() = delete;
+//    void go() { m(); }
+//}
+
+//-EXPECT-ERROR: 'm' is deleted and cannot be the target of a function pointer.
+//DelA : DelPtr() {
+//    void m() = delete;
+//    void go() { fn = ^m; }
+//}
+
+/* a base that cannot be copied; the grandchild's error names the ancestor that said so. */
+//-EXPECT-ERROR: because ancestor class 'Uncopied' is not copyable
+//void negDeleted() {
+//    UncopiedKid a;
+//    UncopiedKid b;
+//    a = b;
+//    println(String + a.k_);
+//}
+
+//-EXPECT-ERROR: because ancestor class 'Uncopied' is not copyable
+//UncopiedKid : UncopiedGrand() { }
+//void negDeleted() {
+//    UncopiedGrand a;
+//    UncopiedGrand b;
+//    a = b;
+//    println(String + a.k_);
+//}
+
+/* never falls back to the base's copy, which would slice. */
+//-EXPECT-ERROR: Variables of type 'Uncopies' are not copyable.
+//void negDeleted() {
+//    Uncopies a;
+//    Uncopies b;
+//    a = b;
+//    println(String + a.d_);
+//}
+
+/* the signature has to match an inherited method. */
+//-EXPECT-ERROR: Cannot delete 'm': class 'DelMiss' inherits no method with this signature.
+//DelA : DelMiss() { void m(int x) = delete; }
+
+/* virtual methods have their own rules: this is a non-virtual shadowing a virtual. */
+//-EXPECT-ERROR: 'm' overrides a virtual method and must be declared 'virtual'
+//DelV(int v_ = 0) { virtual void m() { } }
+//DelV : DelVKid() { void m() = delete; }
