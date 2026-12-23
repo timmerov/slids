@@ -143,6 +143,19 @@ BUGS
     (const int)^ cp = ^m;  f(cp);  says "Ambiguous call to 'f'; multiple overloads match."
     the const argument can't go to the mutable parameter, so one overload should win.
 
+  * linpro can return a z that is too high as solved: solve_branches pivots the branch
+    variable into a column before adding its new row. that can leave a negative Z
+    coefficient, and solve() stops as soon as no row has a negative constant. example:
+    minimize z with 5a + 5b + 2c <= 10, z - a + 4c >= 6, z + 3a - b - c >= 5, every row
+    scaled by 49999: says 6, should be 3. fix: don't pivot. write the new row from the
+    branch row's own constant and terms.
+
+  * linpro hides an overflow in one branch when the other finds a solution: solve_branches
+    returns the solution before it checks for overflow, so z may not be the minimum.
+    fix: check for overflow first. do this one before or with the one above; fixing only
+    the one above gives more wrong answers.
+
+
 UNBLOCKED FEATURES
 
   * a template's T parameter should be exactly T when T is a pointer. today Keep<int^>'s

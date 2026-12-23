@@ -144,7 +144,7 @@ LP(
     void solve_experimental(int threshold = -1);
 
     /* return the state of the solution. */
-    enum State (kUnsolved, kSolvedFractional, kSolvedIntegral, kInfeasible);
+    enum State (kUnsolved, kSolvedFractional, kSolvedIntegral, kInfeasible, kOverflow);
     State const get_state();
     String const get_state_string();
 

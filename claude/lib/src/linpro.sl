@@ -185,17 +185,26 @@ LP(
     }
     alias Columns = Vector<Column>;
 
-    /* coefficients are rational numbers. */
+    /*
+    coefficients are rational numbers.
+    0/0 indicates overflow.
+    */
     Rational(
         int numer_ = 0,
         int denom_ = 1
     ) {
         int ivalue() {
+            if (denom_ == 0) {
+                return -1;
+            }
             /* round up. */
             x = (numer_ + denom_ -1) / denom_;
             return x;
         }
         float64 fvalue() {
+            if (denom_ == 0) {
+                return -1.0;
+            }
             n float64 = numer_;
             d float64 = denom_;
             return n / d;
@@ -270,9 +279,9 @@ LP(
         }
         Rational reciprocal() {
             Rational x;
-            if (numer_ == 0) {
+            if (numer_ == 0 || denom_ == 0) {
                 x.numer_ = 0;
-                x.denom_ = 1;
+                x.denom_ = 0;
             } else if (numer_ > 0) {
                 x.numer_ = denom_;
                 x.denom_ = numer_;
@@ -283,11 +292,16 @@ LP(
             return x;
         }
         Rational fractional_part() {
+            Rational x;
+            if (denom_ == 0) {
+                x.numer_ = 0;
+                x.denom_ = 0;
+                return x;
+            }
             n = numer_ % denom_;
             if (n < 0) {
                 n += denom_;
             }
-            Rational x;
             x.numer_ = n;
             x.denom_ = denom_;
             return x;
@@ -305,15 +319,15 @@ LP(
         }
         void reduce(int64 n, int64 d) {
             /* arbitrarily chosen maximum to try to prevent overflow. */
-            const int64 kMax = (int64=1) << 24;
+            const kMax int64 = 1 << 30;
 
-            if (n == 0 || d == 1) {
-                if (n > kMax) {
-                    n = kMax;
-                } else if (n < - kMax) {
-                    n = - kMax;
-                }
-                numer_ int = n;
+            if (d == 0) {
+                numer_ = 0;
+                denom_ = 0;
+                return;
+            }
+            if (n == 0) {
+                numer_ = 0;
                 denom_ = 1;
                 return;
             }
@@ -330,32 +344,10 @@ LP(
                 d /= a;
             }
 
-            /* gomory cuts cause overflow. */
             if (n > kMax || d > kMax) {
-                r float64 = n;
-                r /= d;
-                if (r >= 1.0) {
-                    d int64 = math:floor(kMax / r);
-                    if (d == 0) {
-                        d = 1;
-                    }
-                    n int64 = math:round(d * r);
-                    if (n > kMax) {
-                        n = kMax;
-                    }
-                } else {
-                    n int64 = math:floor(kMax * r);
-                    if (n == 0) {
-                        n = 1;
-                    }
-                    d int64 = math:round(n / r);
-                    if (d > kMax) {
-                        d = kMax;
-                    }
-                }
-                reduce(n, d);
-                n = numer_;
-                d = denom_;
+                numer_ = 0;
+                denom_ = 0;
+                return;
             }
 
             /* restore the sign. */
@@ -797,6 +789,7 @@ LP(
             kSolvedFractional: { s = "solved fractional"; }
             kSolvedIntegral: { s = "solved integral"; }
             kInfeasible: { s = "infeasible"; }
+            kOverflow: { s = "overflow"; }
         }
         return s;
     }
@@ -1085,6 +1078,8 @@ LP(
     /* find a solution. */
     void solve() {
 
+        /* construction may overflow. */
+        check_numeric_stability();
         if (state_ != kUnsolved) {
             return;
         }
@@ -1120,6 +1115,7 @@ LP(
                 //println("no rows have a negative constant.");
                 /* success */
                 state_ = kSolvedFractional;
+                check_numeric_stability();
                 break;
             }
             //println(String + "row " + pivot_row_idx + " has the most negative constant " + min_konst);
@@ -1135,12 +1131,17 @@ LP(
                 //println("no positive coefficients found.");
                 /* failure. */
                 state_ = kInfeasible;
+                check_numeric_stability();
                 return;
             }
             //println(String + "pivot is column " + pivot_col_idx + " minimum ratio " + min_ratio);
 
             /* solve column variable for row variable. replace the row. */
             pivot(pivot_row_idx, pivot_col_idx);
+            check_numeric_stability();
+            if (state_ == kOverflow) {
+                return;
+            }
         }
 
         z1 = rows_[0].constant_;
@@ -1170,6 +1171,11 @@ LP(
 
         /* solve fractional failed. */
         if (state_ == kInfeasible) {
+            return;
+        }
+
+        /* check for overflow. */
+        if (state_ == kOverflow) {
             return;
         }
 
@@ -1279,7 +1285,7 @@ LP(
 
         /* solve using gomory cuts. */
         solve_cuts();
-        if (state_ == kInfeasible) {
+        if (is_solved() == false) {
             return;
         }
 
@@ -1319,8 +1325,8 @@ LP(
             dump(#frac_row_idx);
         }
 
-        stable = check_numeric_stability();
-        if (stable == false) {
+        all_small = check_all_small_coefficients();
+        if (all_small == false) {
             return;
         }
 
@@ -1450,31 +1456,63 @@ LP(
             dump(#state_);
         }
     }
-
     /*
     gomory cuts make coefficients explode.
     pick an arbitrary limit.
     and don't cut if any numerator or denominator is too big.
     */
-    bool check_numeric_stability() {
-        const int kArbitraryLimit = 1 << 12;
+    bool check_all_small_coefficients() {
         for (row : rows_) {
+            small = check_small(row^.constant_);
+            if (small == false) {
+                return false;
+            }
             for (term : row^.terms_) {
-                if (term^.coeff_.denom_ >= kArbitraryLimit) {
-                    /* no cut. bail leaving lp as was. */
-                    return false;
-                }
-                if (term^.coeff_.numer_ >= kArbitraryLimit) {
-                    /* no cut. bail leaving lp as was. */
-                    return false;
-                }
-                if (term^.coeff_.numer_ <= - kArbitraryLimit) {
-                    /* no cut. bail leaving lp as was. */
+                small = check_small(term^.coeff_);
+                if (small == false) {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    bool check_small(Rational^ x) {
+        const int kArbitraryLimit = 1 << 12;
+        /* might as well check overflow while we're here. */
+        if (x^.denom_ == 0) {
+            state_ = kOverflow;
+            return false;
+        }
+        if (x^.denom_ >= kArbitraryLimit) {
+            /* no cut. bail leaving lp as was. */
+            return false;
+        }
+        if (x^.numer_ >= kArbitraryLimit) {
+            /* no cut. bail leaving lp as was. */
+            return false;
+        }
+        if (x^.numer_ <= - kArbitraryLimit) {
+            /* no cut. bail leaving lp as was. */
+            return false;
+        }
+        return true;
+    }
+
+    /* check for numeric overflow. */
+    void check_numeric_stability() {
+        for (row : rows_) {
+            if (row^.constant_.denom_ == 0) {
+                state_ = kOverflow;
+                return;
+            }
+            for (term : row^.terms_) {
+                if (term^.coeff_.denom_ == 0) {
+                    state_ = kOverflow;
+                    return;
+                }
+            }
+        }
     }
 
     void solve_branches(int threshold) {
@@ -1538,6 +1576,11 @@ LP(
                 //println("Error: solve branch ceiling has no column to pivot.");
                 lp_ceil.state_ = kInfeasible;
             } else {
+                /*
+                ==tsc== this pivot can give z negative terms.
+                claude has a fix but i'm too sleepy to understand it.
+                same for floor.
+                */
                 lp_ceil.pivot(frac_row_idx, pivot_col_idx);
                 row = var_expr + gte + konst_ceil;
                 lp_ceil.add_row(row);
@@ -1769,6 +1812,13 @@ LP(
             self <-- lp_floor;
             return;
         }
+
+        /* if either overflowed then we overflowed. */
+        if (lp_ceil.state_ == kOverflow || lp_floor.state_ == kOverflow) {
+            state_ = kOverflow;
+            return;
+        }
+
         /* both failed. we failed. */
         state_ = kInfeasible;
     }
@@ -2150,6 +2200,7 @@ LP(
     void simplify() {
         simplify_equals_rows();
         simplify_bounds();
+        check_numeric_stability();
     }
 
     /* add the value to all terms in the column. */
@@ -2735,8 +2786,15 @@ LP(
         return ^vi^.name_;
     }
 
+    /* check if a fractional sollution happens to be integral. */
     void set_solved_integral() {
         if (state_ != kSolvedFractional) {
+            return;
+        }
+
+        /* check for overflow. */
+        check_numeric_stability();
+        if (state_ == kOverflow) {
             return;
         }
 
@@ -2863,6 +2921,9 @@ LP(
 
 /* find gcd. */
 int64 find_gcd(int64 n, int64 d) {
+    if (n == 0 || d == 0) {
+        return 1;
+    }
     a = n;
     b = d;
     while (b) {
