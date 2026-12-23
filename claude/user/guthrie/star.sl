@@ -198,7 +198,7 @@ ElectoralMethod : StarMethod() {
             if (a == winner_) {
                 continue;
             }
-            //dump(#a);
+            dump(#a);
 
             /*
             if A beats W (the winner) then strategically voting
@@ -219,7 +219,7 @@ ElectoralMethod : StarMethod() {
                 if (b == a) {
                     continue;
                 }
-                //dump(#b);
+                dump(#b);
                 //lp.verbose_ = (a == 1 && b == 2);
 
                 /*

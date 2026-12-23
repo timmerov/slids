@@ -1528,7 +1528,8 @@ LP(
         check row var's cap.
         */
         lp_ceil = self;
-        if (konst_ceil > row_var^.cap_) {
+        row_cap = row_var^.cap_;
+        if (row_cap >= 0 && konst_ceil > row_cap) {
             lp_ceil.state_ = kInfeasible;
         } else {
             ++lp_ceil.depth_;
@@ -1582,57 +1583,50 @@ LP(
         check row var's cap.
         */
         lp_floor = self;
-        if (konst_floor > row_var^.cap_) {
+        ++lp_floor.depth_;
+        pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
+        if (pivot_col_idx < 0) {
+            //println("Error: solve branch floor has no column to pivot.");
             lp_floor.state_ = kInfeasible;
         } else {
-            ++lp_floor.depth_;
-            pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
-            if (pivot_col_idx < 0) {
-                //println("Error: solve branch floor has no column to pivot.");
-                lp_floor.state_ = kInfeasible;
-            } else {
-                lp_floor.pivot(frac_row_idx, pivot_col_idx);
-                Expr row = var_expr;
-                /* use equality if the floor is the cap. */
-                if (konst_floor == row_var^.cap_) {
-                    row += eq;
-                } else {
-                    row += lte;
-                }
-                row += konst_floor;
-                lp_floor.add_row(row);
-                if (verbose_) {
-                    println("floor branch:");
-                    lp_floor.print();
-                }
+            lp_floor.pivot(frac_row_idx, pivot_col_idx);
+            row = var_expr + lte + konst_floor;
+            lp_floor.add_row(row);
+            /* need to set the new row's owner's cap. */
+            nrows int = lp_floor.rows_.size();
+            new_row_owner = lp_floor.rows_[nrows-1].owner_;
+            lp_floor.adjust_var_bounds(new_row_owner, -1, konst_floor);
+            if (verbose_) {
+                println("floor branch:");
+                lp_floor.print();
+            }
 
-                /* solve it. */
-                lp_floor.solve();
-                if (verbose_) {
-                    println("floor solve:");
-                    lp_floor.print();
+            /* solve it. */
+            lp_floor.solve();
+            if (verbose_) {
+                println("floor solve:");
+                lp_floor.print();
+            }
+            if (verbose_) {
+                if (lp_floor.is_solved()) {
+                    dump(#lp_floor.depth_);
+                    z = lp_floor.rows_[0].constant_;
+                    dump(#z.numer_);
+                    dump(#z.denom_);
                 }
-                if (verbose_) {
-                    if (lp_floor.is_solved()) {
-                        dump(#lp_floor.depth_);
-                        z = lp_floor.rows_[0].constant_;
-                        dump(#z.numer_);
-                        dump(#z.denom_);
-                    }
-                }
+            }
 
-                /* short circuit an optimal solution. */
-                if (lp_floor.state_ == kSolvedIntegral) {
-                    z = lp_floor.get_minimum();
-                    if (z == stop_value) {
-                        self <-- lp_floor;
-                        return;
-                    }
-                    /* update the threshold. */
-                    if (threshold < 0 || z < threshold) {
-                        /* include this solution but exclude worse solutions. */
-                        threshold = z + 1;
-                    }
+            /* short circuit an optimal solution. */
+            if (lp_floor.state_ == kSolvedIntegral) {
+                z = lp_floor.get_minimum();
+                if (z == stop_value) {
+                    self <-- lp_floor;
+                    return;
+                }
+                /* update the threshold. */
+                if (threshold < 0 || z < threshold) {
+                    /* include this solution but exclude worse solutions. */
+                    threshold = z + 1;
                 }
             }
         }
