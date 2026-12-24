@@ -58,10 +58,12 @@ ElectoralMethod : ApprovalRunoffMethod() {
         }
 
         /* find the second largest approval. */
-        approvals[winner_] = 0;
         int second = -1;
         max = -1;
         for (i : 0..ncandidates) {
+            if (i == winner_) {
+                continue;
+            }
             int approval = approvals[i];
             if (max < approval ) {
                 second = i;

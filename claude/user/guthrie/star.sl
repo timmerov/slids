@@ -224,13 +224,6 @@ ElectoralMethod : StarMethod() {
                 //lp.debug_ = (a == 0 && b == 1);
 
                 /*
-                ==tsc==
-                claude also insists that the cost is pool - honest minions.
-                instead of strategic minions.
-                not sure how to implement that.
-                */
-
-                /*
                 get raw votes for A and B.
                 we sometimes add votes to A.
                 we never remove votes from B.
