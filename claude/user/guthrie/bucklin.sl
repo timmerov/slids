@@ -94,9 +94,6 @@ ElectoralMethod : BucklinMethod() {
     the A>W blocs are the minions.
     some vote honestly.
     some vote strategically.
-    in round R, all minions approve A.
-    in prior rounds, some number of minions approve not-A candidates.
-    including W.
     the sum is the number of strategic voters.
     */
     virtual void strategic_voting() {
@@ -214,15 +211,12 @@ ElectoralMethod : BucklinMethod() {
 
                 /*
                 add variables for strategic minions.
-                one variable per candidate except A per round after the first.
+                one variable per candidate per round.
                 */
                 strategic_minions.clear();
                 idx = 0;
-                for (round : 0..round_a_wins) {
+                for (round : 0..<=round_a_wins) {
                     for (c : 0..ncandidates) {
-                        if (c == a) {
-                            continue;
-                        }
                         minion = strategic_minions.append();
                         name = String + "s" + idx;
                         minion^ = lp.add_var(name, false);
@@ -230,7 +224,7 @@ ElectoralMethod : BucklinMethod() {
                     }
                 }
 
-                /* all strategic minions approve A in the final round. */
+                /* all strategic minions approve A by the final round. */
                 strategic_minions_var = lp.get_cost_var();
 
                 /* constraint: honest minions limited by bloc size. */
@@ -240,20 +234,16 @@ ElectoralMethod : BucklinMethod() {
                     lp.add_row(row);
                 }
 
-                /*
-                constraint: all strategic minions vote every round.
-                */
-                if (round_a_wins > 0) {
-                    idx = 0;
-                    for (i : 0..round_a_wins) {
-                        LP:Expr expr;
-                        for (k : 0..(ncandidates-1)) {
-                            expr += strategic_minions[idx];
-                            ++idx;
-                        }
-                        row = expr + LP:eq + strategic_minions_var;
-                        lp.add_row(row);
+                /* constraint: all strategic minions vote every round. */
+                idx = 0;
+                for (i : 0..<=round_a_wins) {
+                    LP:Expr expr;
+                    for (k : 0..ncandidates) {
+                        expr += strategic_minions[idx];
+                        ++idx;
                     }
+                    row = expr + LP:eq + strategic_minions_var;
+                    lp.add_row(row);
                 }
 
                 /*
@@ -261,14 +251,17 @@ ElectoralMethod : BucklinMethod() {
                 like the borda matrix.
                 but it's <= instead of equality.
                 */
-                if (round_a_wins > 0) {
-                    for (k : 0..(ncandidates-1)) {
-                        LP:Expr expr;
-                        idx = k;
-                        for (i : 0..round_a_wins) {
-                            expr += strategic_minions[idx];
-                            idx += ncandidates - 1;
-                        }
+                for (k : 0..ncandidates) {
+                    LP:Expr expr;
+                    idx = k;
+                    for (i : 0..<=round_a_wins) {
+                        expr += strategic_minions[idx];
+                        idx += ncandidates;
+                    }
+                    if (k == a) {
+                        row = expr + LP:eq + strategic_minions_var;
+                        lp.add_row(row);
+                    } else {
                         row = expr + LP:lte + strategic_minions_var;
                         lp.add_row(row);
                     }
@@ -307,15 +300,9 @@ ElectoralMethod : BucklinMethod() {
                     }
 
                     /* count the strategic minion votes. */
-                    if (round < round_a_wins) {
-                        which = round * (ncandidates-1);
-                        for (c : 0..ncandidates) {
-                            if (c == a) {
-                                continue;
-                            }
-                            approval_exprs[c] += strategic_minions[which];
-                            ++which;
-                        }
+                    for (c : 0..ncandidates) {
+                        which = round * ncandidates + c;
+                        approval_exprs[c] += strategic_minions[which];
                     }
 
                     /* no candidate may have a majority in any round before the round where A wins. */
@@ -327,7 +314,6 @@ ElectoralMethod : BucklinMethod() {
                         }
                     } else {
                         /* A has greatest majority this round. */
-                        approval_exprs[a] += strategic_minions_var;
                         for (c : 0..ncandidates) {
                             if (c == a) {
                                 /* A must have majority. */
@@ -335,7 +321,7 @@ ElectoralMethod : BucklinMethod() {
                                 lp.add_row(row);
                             } else {
                                 /* A must have the greatest majority. */
-                                row = approval_exprs[a] + LP:gt + approval_exprs[c];
+                                row = approval_exprs[a] + gt_or_gte(a,c) + approval_exprs[c];
                                 lp.add_row(row);
                             }
                         }
