@@ -214,11 +214,16 @@ ElectoralMethod : BordaMethod() {
             all others are free.
             */
             idx = 0;
+            LP:Expr costly_minions;
             for (i : 0..nrows) {
                 for (k : 0..ncols) {
                     name = String + "s" + idx;
                     is_costly = (i == 0);
-                    strategic_minions[idx] = lp.add_var(name, is_costly);
+                    var = lp.add_var(name, is_costly);
+                    strategic_minions[idx] = var;
+                    if (is_costly) {
+                        costly_minions += var;
+                    }
                     ++idx;
                 }
             }
@@ -226,7 +231,7 @@ ElectoralMethod : BordaMethod() {
             /*
             build expressions for the rows and columns of strategic minions.
             we build but don't use row 0 for code clarity.
-            that's the cost var.
+            that's the cost expression.
             */
             nrow_exprs = nrows + ncols;
             row_exprs.clear();
@@ -250,15 +255,16 @@ ElectoralMethod : BordaMethod() {
             /*
             constraint: all rows and cols = strategic minions.
             the first row is S by construction. skip it.
+            can also skip the last column.
+            cause it must add up to S when all of the other rows and columns do.
             */
-            cost_var = lp.get_cost_var();
-            for (i : 1..nrow_exprs) {
-                row = row_exprs[i] + LP:eq + cost_var;
+            for (i : 1..(nrow_exprs-1)) {
+                row = row_exprs[i] + LP:eq + costly_minions;
                 lp.add_row(row);
             }
 
             /* constraint: honest minions + strategic minions = pool size. */
-            expr = LP:Expr + cost_var;
+            expr = costly_minions;
             pool_size = 0;
             for (minion : honest_minions) {
                 expr += minion^.var_;
@@ -347,24 +353,6 @@ ElectoralMethod : BordaMethod() {
 
             ++nheroes_;
             nangels_ += min_angels;
-        }
-
-        void problem_case() {
-            var = lp.get_cost_var();
-            bounds = lp.get_bounds(var);
-            name = lp.get_name(var);
-            println(name^ + ": " + bounds[0] + "," + bounds[1]);
-            for (minion : honest_minions) {
-                bounds = lp.get_bounds(minion^.var_);
-                name = lp.get_name(minion^.var_);
-                println(name^ + ": " + bounds[0] + "," + bounds[1]);
-            }
-            for (var : strategic_minions) {
-                bounds = lp.get_bounds(var^);
-                name = lp.get_name(var^);
-                println(name^ + ": " + bounds[0] + "," + bounds[1]);
-            }
-            lp.print();
         }
     }
 
