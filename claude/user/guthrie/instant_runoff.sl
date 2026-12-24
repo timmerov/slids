@@ -268,11 +268,9 @@ ElectoralMethod : InstantRunoffMethod() {
                 /* create strategic minion variables. */
                 strategic_minions.clear();
                 strategic_minions.resize(votes_size);
-                cost_var LP:Expr = lp.get_cost_var();
-                done_bits = 0;
+                done_bits = 1 << elimination_order[0];
+                LP:Expr costly_minions;
                 for (round : 0..(ncandidates-1)) {
-                    eliminated = elimination_order[round];
-                    done_bits |= 1 << eliminated;
                     for (c : 0..ncandidates) {
                         bit = 1 << c;
                         if (done_bits & bit) {
@@ -292,8 +290,12 @@ ElectoralMethod : InstantRunoffMethod() {
                         /* remove strategic minions from the pool - once. */
                         if (is_costly) {
                             pool -= var;
+                            costly_minions += var;
                         }
                     }
+                    /* remove the eliminated candidate. */
+                    eliminated = elimination_order[round];
+                    done_bits |= 1 << eliminated;
                 }
 
                 /* constrain the number of honest minions. */
@@ -311,8 +313,6 @@ ElectoralMethod : InstantRunoffMethod() {
                 done_bits = 1 << elimination_order[0];
                 for (round : 1..(ncandidates-1)) {
                     LP:Expr sum;
-                    eliminated = elimination_order[round];
-                    done_bits |= 1 << eliminated;
                     for (c : 0..ncandidates) {
                         bit = 1 << c;
                         if (done_bits & bit) {
@@ -330,11 +330,14 @@ ElectoralMethod : InstantRunoffMethod() {
                         lp.add_row(row);
                     }
                     /* add the constraint. */
-                    row = sum + LP:eq + cost_var;
+                    row = sum + LP:eq + costly_minions;
                     lp.add_row(row);
+                    /* remove the eliminated candidate. */
+                    eliminated = elimination_order[round];
+                    done_bits |= 1 << eliminated;
                 }
 
-                /* count the votes in every round. */
+                /* compare the votes for every round. */
                 done_bits = 0;
                 for (round : 0..(ncandidates-1)) {
                     eliminated = elimination_order[round];
