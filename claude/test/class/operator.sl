@@ -560,6 +560,24 @@ Head(int v_) {
 }
 Head mkHead() { Head h(7); return h; }
 
+/* a BARE class at the head of a chain whose first operator is not `+`. the first operand
+   used to be assigned with op=, which dropped the operator: `Num - five` was 5. only `+` may
+   start with op=; any other operator must run its own op<OP>=. there is no op-=(int), so
+   `Num - 5` also has to build a Num from the 5. */
+Num(int v_) {
+    op=(int a)    { v_ = a; }
+    op=(Num^ a)   { v_ = a^.v_; }
+    op+=(Num^ a)  { v_ += a^.v_; }
+    op-=(Num^ a)  { v_ -= a^.v_; }
+    op*=(Num^ a)  { v_ *= a^.v_; }
+}
+
+/* the same head on a class with only the 2-arg op-. */
+Minus(int v_) {
+    op=(Minus^ a)            { v_ = a^.v_; }
+    op-(Minus^ a, Minus^ b)  { v_ = a^.v_ - b^.v_; }
+}
+
 /* the String-coercion shape (canon "convert" row): a class with op=(int64) but NO
    op+(Coerce, int) / op+=(int). When a binary's RHS operand is an int that no operator
    accepts directly, it is COERCED ONE LEVEL via op=(int64) into a Coerce temp, and the
@@ -984,6 +1002,27 @@ int32 main() {
     Mixed mh = Mixed(8) + big;        // construction head, primitive rhs -> 8 + 100
     println(String + "mh = " + mh.v_);       // mh = 108
 
+    /* ---- a BARE class head keeps the first operator. only `+` starts with op=. ---- */
+    Num five = 5;
+    Num nm = Num - five;              // op-= on an empty Num
+    println(String + "nm = " + nm.v_);       // nm = -5
+    Num np;
+    np = Num() - five;                // the same head spelled with (), into a live target
+    println(String + "np = " + np.v_);       // np = -5
+    Num ni = Num - 5;                 // the 5 is built into a Num first
+    println(String + "ni = " + ni.v_);       // ni = -5
+    Num nt = Num * five;
+    println(String + "nt = " + nt.v_);       // nt = 0
+    Num nc = Num - five*2 + 1;        // the chain continues after the first operand
+    println(String + "nc = " + nc.v_);       // nc = -9
+    Num na = Num(3) - five;           // a head with arguments
+    println(String + "na = " + na.v_);       // na = -2
+    Num ns = Num + five;              // `+` still starts with op=
+    println(String + "ns = " + ns.v_);       // ns = 5
+    Minus m5(5);
+    Minus m2 = Minus - m5;            // only the 2-arg op-
+    println(String + "m2 = " + m2.v_);       // m2 = -5
+
     /* ---- v1 PHASE-2 OPERAND COERCION (one level): a bare int RHS operand that no operator
        accepts is coerced via op=(int64) into a Coerce temp, then the class-operators apply.
        Mirrors `String + "x=" + x`. ---- */
@@ -1252,6 +1291,17 @@ negatives — one //-block uncommented per run.
 //    String s = a + " - ";
 //    println(s);
 //    return a.v_;
+//}
+
+/* a bare class head with op= but no minus. this used to compile as a plain copy. */
+//-EXPECT-ERROR: Operator '-' is not defined on class 'NoMinus'.
+//NoMinus(int v_) {
+//    op=(NoMinus^ a) { v_ = a^.v_; }
+//}
+//int neg_bare_head_minus() {
+//    NoMinus a(3);
+//    NoMinus b = NoMinus - a;
+//    return b.v_;
 //}
 
 /* a class UNARY with no unary operator (neither the arity-0 built-in return nor the

@@ -63,6 +63,28 @@ and get_value() of each variable. the expected values were worked by hand:
     z 1, x 1, y 0.
   - infeasible sum: x >= 2, y >= 2, x + y <= 3. solved false.
   - infeasible derived: x <= 4, x - y >= 6. solved false.
+the expected values below were checked by trying every point.
+- branches: solve_branches.
+  - scaled: the same rows times 1 and times 49999 have the same answer,
+    z 3 at a 1, b 0, c 1. scaling keeps the gomory cuts out.
+  - cap: x <= 1 forces y to its cap. z 1, x 1, y 2.
+  - ceil past cap: x + y >= 3.5 but the caps sum to 3. solved false.
+  - both ways: relaxes to 2.75, integral 3; (1,2) and (2,1) are both optimal.
+  - no integer in range: x + y is in 3.1..3.9. solved false.
+  - gap: no x, y gives 7x + 5y = 16. solved false.
+  - cost never integral: no point fits. must stop, solved false.
+- coins: the fewest coins for an exact total. taking the biggest coin first
+  gives 3 coins for 6 from 1, 3, 4; the answer is 2. 29 is the largest total
+  6, 10, 15 can't make. threshold 4 finds the 3 coins, threshold 3 fails.
+- cover: a ring of n needs n/2 rounded up. odd rings relax to n/2.
+- state: every state but overflow. a fractional solution has z rounded up and
+  no variable values.
+- accessors: names, bounds, and an unknown variable.
+- cost var: rows on the cost itself, a floor and an infeasible ceiling.
+- expr: repeated terms, subtracting an expression, a minus right after
+  LP:Expr, dividing.
+- sweep: 500 random programs against trying every point. a mismatch prints
+  its case. scale 997 multiplies every row; the answers are the same.
 */
 
 import slids.linpro;
@@ -608,6 +630,526 @@ void test_threshold() {
     threshold_root_integral(5);
 }
 
+void test_branches() {
+    {
+        println("---branch scaled 1: 5a + 5b + 2c <= 10, z - a + 4c >= 6, z + 3a - b - c >= 5---");
+        LP lp;
+        z = lp.add_var("Z");
+        a = lp.add_var("A", false);
+        b = lp.add_var("B", false);
+        c = lp.add_var("C", false);
+        lp.add_row(LP:Expr + (LP:Expr = a)*5 + (LP:Expr = b)*5 + (LP:Expr = c)*2 + LP:lte + 10);
+        lp.add_row(LP:Expr + z - a + (LP:Expr = c)*4 + LP:gte + 6);
+        lp.add_row(LP:Expr + z + (LP:Expr = a)*3 - b - c + LP:gte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "z", z);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---branch scaled 49999: the same rows times 49999---");
+        LP lp;
+        z = lp.add_var("Z");
+        a = lp.add_var("A", false);
+        b = lp.add_var("B", false);
+        c = lp.add_var("C", false);
+        k = 49999;
+        lp.add_row(LP:Expr + (LP:Expr = a)*(5*k) + (LP:Expr = b)*(5*k) + (LP:Expr = c)*(2*k) + LP:lte + 10*k);
+        lp.add_row(LP:Expr + (LP:Expr = z)*(1*k) - (LP:Expr = a)*(1*k) + (LP:Expr = c)*(4*k) + LP:gte + 6*k);
+        lp.add_row(LP:Expr + (LP:Expr = z)*(1*k) + (LP:Expr = a)*(3*k) - (LP:Expr = b)*(1*k) - (LP:Expr = c)*(1*k) + LP:gte + 5*k);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "z", z);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---branch cap: 2x + 3y >= 8, x <= 1, y not costly, y <= 2---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y", false);
+        lp.add_row(LP:Expr + (LP:Expr = x)*2 + (LP:Expr = y)*3 + LP:gte + 8);
+        lp.add_row(LP:Expr + x + LP:lte + 1);
+        lp.add_row(LP:Expr + y + LP:lte + 2);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---branch ceil past cap: 2x + 2y >= 7, x <= 1, y <= 2---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + (LP:Expr = x)*2 + (LP:Expr = y)*2 + LP:gte + 7);
+        lp.add_row(LP:Expr + x + LP:lte + 1);
+        lp.add_row(LP:Expr + y + LP:lte + 2);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---branch both ways: 3x + 5y >= 11, 5x + 3y >= 11---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + (LP:Expr = x)*3 + (LP:Expr = y)*5 + LP:gte + 11);
+        lp.add_row(LP:Expr + (LP:Expr = x)*5 + (LP:Expr = y)*3 + LP:gte + 11);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+    {
+        println("---branch no integer in range: 10x + 10y >= 31, 10x + 10y <= 39---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + (LP:Expr = x)*10 + (LP:Expr = y)*10 + LP:gte + 31);
+        lp.add_row(LP:Expr + (LP:Expr = x)*10 + (LP:Expr = y)*10 + LP:lte + 39);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---branch gap: 7x + 5y >= 16, 7x + 5y <= 16, x <= 5, y <= 5---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        lp.add_row(LP:Expr + (LP:Expr = x)*7 + (LP:Expr = y)*5 + LP:gte + 16);
+        lp.add_row(LP:Expr + (LP:Expr = x)*7 + (LP:Expr = y)*5 + LP:lte + 16);
+        lp.add_row(LP:Expr + x + LP:lte + 5);
+        lp.add_row(LP:Expr + y + LP:lte + 5);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        /* used to raise the cost forever. every row is scaled by 997. */
+        println("---branch cost never integral: -5a + 3b + 7c >= 4, 2a + b - 2c >= -5, -3a + 4b >= -1, 6a - 3b - 4c >= 11, all <= 6---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C", false);
+        k = 997;
+        lp.add_row(LP:Expr + a + LP:lte + 6);
+        lp.add_row(LP:Expr + b + LP:lte + 6);
+        lp.add_row(LP:Expr + c + LP:lte + 6);
+        lp.add_row(LP:Expr + (LP:Expr = a)*(-5*k) + (LP:Expr = b)*(3*k) + (LP:Expr = c)*(7*k) + LP:gte + 4*k);
+        lp.add_row(LP:Expr + (LP:Expr = a)*(2*k) + (LP:Expr = b)*(1*k) + (LP:Expr = c)*(-2*k) + LP:gte - 5*k);
+        lp.add_row(LP:Expr + (LP:Expr = a)*(-3*k) + (LP:Expr = b)*(4*k) + LP:gte - 1*k);
+        lp.add_row(LP:Expr + (LP:Expr = a)*(6*k) + (LP:Expr = b)*(-3*k) + (LP:Expr = c)*(-4*k) + LP:gte + 11*k);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+}
+
+void test_coins() {
+    {
+        println("---coins: a + 3b + 4c == 6---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + a + (LP:Expr = b)*3 + (LP:Expr = c)*4 + LP:eq + 6);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins: a + 5b + 10c + 25d == 67---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        d = lp.add_var("D");
+        lp.add_row(LP:Expr + a + (LP:Expr = b)*5 + (LP:Expr = c)*10 + (LP:Expr = d)*25 + LP:eq + 67);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+        report_var(lp, "d", d);
+    }
+    {
+        println("---coins: 6a + 10b + 15c == 29---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 29);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins: 6a + 10b + 15c == 30---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 30);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins: 6a + 10b + 15c == 31---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 31);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins: 6a + 10b + 15c == 43---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 43);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins threshold 4: 6a + 10b + 15c == 31---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 31);
+        lp.solve();
+        lp.solve_integral(4);
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+    {
+        println("---coins threshold 3: 6a + 10b + 15c == 31---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        lp.add_row(LP:Expr + (LP:Expr = a)*6 + (LP:Expr = b)*10 + (LP:Expr = c)*15 + LP:eq + 31);
+        lp.solve();
+        lp.solve_integral(3);
+        report(lp);
+        report_var(lp, "a", a);
+        report_var(lp, "b", b);
+        report_var(lp, "c", c);
+    }
+}
+
+void test_cover() {
+    {
+        println("---cover: ring of 5, one of every two neighbors---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        d = lp.add_var("D");
+        e = lp.add_var("E");
+        lp.add_row(LP:Expr + a + b + LP:gte + 1);
+        lp.add_row(LP:Expr + b + c + LP:gte + 1);
+        lp.add_row(LP:Expr + c + d + LP:gte + 1);
+        lp.add_row(LP:Expr + d + e + LP:gte + 1);
+        lp.add_row(LP:Expr + a + e + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+    {
+        println("---cover: ring of 6, one of every two neighbors---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        d = lp.add_var("D");
+        e = lp.add_var("E");
+        f = lp.add_var("F");
+        lp.add_row(LP:Expr + a + b + LP:gte + 1);
+        lp.add_row(LP:Expr + b + c + LP:gte + 1);
+        lp.add_row(LP:Expr + c + d + LP:gte + 1);
+        lp.add_row(LP:Expr + d + e + LP:gte + 1);
+        lp.add_row(LP:Expr + e + f + LP:gte + 1);
+        lp.add_row(LP:Expr + a + f + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+    {
+        println("---cover: ring of 7, one of every two neighbors---");
+        LP lp;
+        a = lp.add_var("A");
+        b = lp.add_var("B");
+        c = lp.add_var("C");
+        d = lp.add_var("D");
+        e = lp.add_var("E");
+        f = lp.add_var("F");
+        g = lp.add_var("G");
+        lp.add_row(LP:Expr + a + b + LP:gte + 1);
+        lp.add_row(LP:Expr + b + c + LP:gte + 1);
+        lp.add_row(LP:Expr + c + d + LP:gte + 1);
+        lp.add_row(LP:Expr + d + e + LP:gte + 1);
+        lp.add_row(LP:Expr + e + f + LP:gte + 1);
+        lp.add_row(LP:Expr + f + g + LP:gte + 1);
+        lp.add_row(LP:Expr + a + g + LP:gte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+}
+
+void test_state() {
+    println("---state: ring of 3, one of every two neighbors---");
+    LP lp;
+    x = lp.add_var("X");
+    y = lp.add_var("Y");
+    w = lp.add_var("W");
+    lp.add_row(LP:Expr + x + y + LP:gte + 1);
+    lp.add_row(LP:Expr + y + w + LP:gte + 1);
+    lp.add_row(LP:Expr + w + x + LP:gte + 1);
+    println(String + "new: " + lp.get_state_string());
+    lp.solve_integral();
+    println(String + "integral before solve: " + lp.get_state_string());
+    lp.solve();
+    println(String + "solve: " + lp.get_state_string() + " z: " + lp.get_minimum()
+        + " x: " + lp.get_value(x));
+    lp.solve_integral();
+    println(String + "integral: " + lp.get_state_string() + " z: " + lp.get_minimum());
+    lp.reset();
+    println(String + "reset: " + lp.get_state_string());
+    x = lp.add_var("X");
+    lp.add_row(LP:Expr + x + LP:lte + 2);
+    lp.add_row(LP:Expr + x + LP:gte + 5);
+    lp.solve();
+    println(String + "infeasible: " + lp.get_state_string());
+}
+
+void test_accessors() {
+    println("---accessors: x == 3, y >= 2---");
+    LP lp;
+    x = lp.add_var("X");
+    y = lp.add_var("Y");
+    lp.add_row(LP:Expr + x + LP:eq + 3);
+    lp.add_row(LP:Expr + y + LP:gte + 2);
+    lp.solve();
+    lp.solve_integral();
+    println(String + "names: " + lp.get_name(x)^ + " " + lp.get_name(y)^);
+    (xlo, xhi) = lp.get_bounds(x);
+    (ylo, yhi) = lp.get_bounds(y);
+    println(String + "x: " + xlo + ".." + xhi + " y: " + ylo + ".." + yhi);
+    LP:Var none(99);
+    println(String + "no such variable: " + lp.get_value(none) + " "
+        + (lp.get_name(none) == nullptr));
+}
+
+void test_cost_var() {
+    {
+        println("---cost var low: cost >= 4, x >= 2---");
+        LP lp;
+        x = lp.add_var("X");
+        cost = lp.get_cost_var();
+        lp.add_row(LP:Expr + cost + LP:gte + 4);
+        lp.add_row(LP:Expr + x + LP:gte + 2);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+    {
+        println("---cost var high: cost <= 3, x + y >= 4---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        cost = lp.get_cost_var();
+        lp.add_row(LP:Expr + cost + LP:lte + 3);
+        lp.add_row(LP:Expr + x + y + LP:gte + 4);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+    }
+}
+
+void test_expr() {
+    {
+        println("---expr repeated: x + x + x >= 7---");
+        LP lp;
+        x = lp.add_var("X");
+        lp.add_row(LP:Expr + x + x + x + LP:gte + 7);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+    }
+    {
+        println("---expr subtract: 2x - (x - y) >= 4, y <= 1---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y");
+        LP:Expr row;
+        row += (LP:Expr = x)*2;
+        row -= LP:Expr + x - y;
+        row += LP:gte;
+        row += 4;
+        lp.add_row(row);
+        lp.add_row(LP:Expr + y + LP:lte + 1);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        sum = lp.get_value(x) + lp.get_value(y);
+        println(String + " x + y = " + sum);
+    }
+    {
+        println("---expr leading minus: -2x + 9 >= 3, x + y >= 5, y not costly, y <= 4---");
+        LP lp;
+        x = lp.add_var("X");
+        y = lp.add_var("Y", false);
+        lp.add_row(LP:Expr - (LP:Expr = x)*2 + 9 + LP:gte + 3);
+        lp.add_row(LP:Expr + x + y + LP:gte + 5);
+        lp.add_row(LP:Expr - y + LP:gte - 4);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+        report_var(lp, "y", y);
+    }
+    {
+        println("---expr leading minus infeasible: -x >= -3, x >= 4---");
+        LP lp;
+        x = lp.add_var("X");
+        lp.add_row(LP:Expr - x + LP:gte - 3);
+        lp.add_row(LP:Expr + x + LP:gte + 4);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+    }
+    {
+        println("---expr divide: x/2 >= 3---");
+        LP lp;
+        x = lp.add_var("X");
+        lp.add_row((LP:Expr = x)/2 + LP:gte + 3);
+        lp.solve();
+        lp.solve_integral();
+        report(lp);
+        report_var(lp, "x", x);
+    }
+}
+
+/* small random programs checked against trying every point. */
+void test_sweep(
+    int scale
+) {
+    const int kCases = 500;
+    int64 seed = 12345;
+    matched = 0;
+    solved = 0;
+    for (n : 0..kCases) {
+        /* rows are r[0]*a + r[1]*b + r[2]*c >= r[3]. */
+        int r[16];
+        for (i : 0..16) {
+            seed = (seed * 16807) % 2147483647;
+            pick int = seed / 65536;
+            if (i % 4 == 3) {
+                r[i] = pick % 25 - 6;
+            } else {
+                r[i] = pick % 15 - 7;
+            }
+        }
+        LP lp;
+        va = lp.add_var("A");
+        vb = lp.add_var("B");
+        vc = lp.add_var("C", false);
+        lp.add_row(LP:Expr + va + LP:lte + 6);
+        lp.add_row(LP:Expr + vb + LP:lte + 6);
+        lp.add_row(LP:Expr + vc + LP:lte + 6);
+        for (i : 0..4) {
+            lp.add_row((LP:Expr = va)*(r[i*4]*scale) + (LP:Expr = vb)*(r[i*4+1]*scale)
+                + (LP:Expr = vc)*(r[i*4+2]*scale) + LP:gte + r[i*4+3]*scale);
+        }
+        lp.solve();
+        lp.solve_integral();
+        z = lp.get_minimum();
+        got_a = lp.get_value(va);
+        got_b = lp.get_value(vb);
+        got_c = lp.get_value(vc);
+
+        /* try every point. the solver's own point must be one that fits. */
+        best = -1;
+        found = false;
+        for (a : 0..7) {
+            for (b : 0..7) {
+                for (c : 0..7) {
+                    fits = true;
+                    for (i : 0..4) {
+                        if (r[i*4]*a + r[i*4+1]*b + r[i*4+2]*c < r[i*4+3]) {
+                            fits = false;
+                            break;
+                        }
+                    }
+                    if (fits == false) {
+                        continue;
+                    }
+                    if (best < 0 || a + b < best) {
+                        best = a + b;
+                    }
+                    if (a == got_a && b == got_b && c == got_c && a + b == z) {
+                        found = true;
+                    }
+                }
+            }
+        }
+        state = lp.get_state();
+        ok = false;
+        if (best < 0) {
+            ok = (state == LP:State:kInfeasible);
+        } else {
+            ++solved;
+            ok = (state == LP:State:kSolvedIntegral && z == best && found);
+        }
+        if (ok) {
+            ++matched;
+        } else {
+            println(String + "case " + n + ": " + lp.get_state_string() + " z: " + z + " best: " + best);
+        }
+    }
+    println(String + "---sweep scale " + scale + ": " + matched + " of " + kCases
+        + " match, " + solved + " feasible---");
+}
+
 int32 main() {
     test_integral();
     test_strict();
@@ -626,5 +1168,14 @@ int32 main() {
     test_reset();
     test_equals();
     test_bounds();
+    test_branches();
+    test_coins();
+    test_cover();
+    test_state();
+    test_accessors();
+    test_cost_var();
+    test_expr();
+    test_sweep(1);
+    test_sweep(997);
     return 0;
 }

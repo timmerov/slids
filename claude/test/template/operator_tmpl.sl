@@ -112,6 +112,18 @@ Box<T>(T b_ = 0) {
     T get() { return b_; }
 }
 
+/* a BARE class at the head of a chain with a template operator. op=(int) also takes the
+   operand, but only `+` may start with op=: any other operator must run its own template,
+   compound (Less) or 2-arg (Times). Times' default is 2 so a dropped `*` shows. */
+Less(int n_ = 0) {
+    op=(int a) { n_ = a; }
+    op-=<T>(T b) { n_ = n_ - b; }
+}
+Times(int n_ = 2) {
+    op=(int a) { n_ = a; }
+    op*<T>(Times^ a, T b) { n_ = a^.n_ * b; }
+}
+
 /* same-symbol template operators overload by ARITY (binary 2 vs aug 1
    spelled as distinct symbols is the normal case; two 2-arg op* templates
    would collide — negative below). */
@@ -173,6 +185,12 @@ int32 main() {
     /* per class-template flavor. */
     Box<int> bx(10);
     bx += 3; println(String + "g1 = " + bx.get());
+
+    /* a bare class head keeps the first operator. */
+    Less less = Less - 5;
+    println(String + "h1 = " + less.n_);
+    Times times = Times * 5;
+    println(String + "h2 = " + times.n_);
 
     return 0;
 }

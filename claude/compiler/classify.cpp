@@ -7758,7 +7758,8 @@ bool stampClassBinary(parse::Tree& tree, parse::Node& e, std::string const& op,
     // class-conversion path default-constructs a C temp, dispatches op= from the source,
     // and yields the temp (desugar lifts it). The rhs is now a C VALUE, so the C-operators
     // (op+=(C^) / op+(C^, C^)) apply — and it is a C, so it never re-coerces. Fires only in
-    // the continuation / real-operand roles below (a collapsed head SEEDS via op= instead).
+    // the continuation / real-operand roles below, and at a collapsed head whose operator
+    // is not `+` (a `+` head SEEDS via op= instead).
     auto coerceRhsToClass = [&]() -> bool {
         if (!coerceOperandToClass(tree, C, *e.children[1], diag)) return false;
         parse::Node& nrhs = *e.children[1];
@@ -7791,7 +7792,16 @@ bool stampClassBinary(parse::Tree& tree, parse::Node& e, std::string const& op,
     } else if (collapsed_head) {
         // The construction IS the accumulator; the first operand applies to it. A head
         // built WITH args must use op<OP>= (op= would discard those args).
+        // The op= seed reads "empty OP x" as plain x, which is only what `+` means: for any
+        // other operator it would drop the operator (`Num - five` came out as five). Clearing
+        // the id here is the whole gate — desugar seeds with op= only when it is present.
+        if (op != "+") eq_rhs_id = -1;
         viable = lhs.ctor_no_args ? (eq_rhs_id >= 0 || aug_id >= 0) : (aug_id >= 0);
+        // `Num - 5` with op=(int) but only op-=(Num^): without the seed, the operand must be
+        // converted to reach op<OP>=, exactly as it is later in the chain. A direct 2-arg
+        // operator (below) comes first.
+        if (!viable && bin_id < 0 && lhs.ctor_no_args && op != "+" && coerceRhsToClass())
+            viable = aug_id >= 0;
         // THE COLLAPSE IS AN OPTIMIZATION, NOT A REPRESENTATION — so it can be DECLINED. It
         // saves one temp by building the head construction straight into the accumulator, but
         // an accumulator can only be advanced by an operator that MUTATES it with one argument

@@ -2518,8 +2518,9 @@ bool returnTypeHasClassValue(widen::TypeRef t) {
 //  THE LADDER — which operator each operand is applied with:
 //    1. a fresh `Class` / `Class()` / `Class(args)` at the head COLLAPSES INTO the
 //       accumulator (it is constructed with those args, never materialized separately);
-//    2. the first operand on a DEFAULT accumulator prefers `op=` (cheaper on an empty
-//       object), falling back to `op<OP>=`;
+//    2. the first operand of a `+` on a DEFAULT accumulator prefers `op=` (cheaper on an
+//       empty object), falling back to `op<OP>=`. any other operator takes `op<OP>=`: op=
+//       would drop the operator (`Num - x` is not x). classify enforces this;
 //    3. on an accumulator built WITH ARGS, `op<OP>=` ONLY — an op= would discard them;
 //    4. a real operand PAIR at the head takes the 2-arg `op<OP>(x, y)` in one call, or
 //       decomposes to `acc.op=(x); acc.op<OP>=(y)` when the class has no 2-arg operator;

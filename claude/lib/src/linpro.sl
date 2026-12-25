@@ -1196,8 +1196,13 @@ LP(
         this is a quickie hack to see if there's a minimal solution.
         add row: S >= ceil(Z)
         keep boosting S until Z is integral.
+        limit number of iterations.
         */
-        while (rows_[0].constant_.denom_ != 1) {
+        for (i : 0..10) {
+            /* stop on integer z. */
+            if (rows_[0].constant_.denom_ == 1) {
+                break;
+            }
             z = rows_[0].constant_.ivalue();
             if (threshold >= 0 && z >= threshold) {
                 state_ = kInfeasible;
@@ -1206,9 +1211,9 @@ LP(
             zk = rows_[0].constant_;
 
             pivot_S_to_column();
-            s = Var(1);
+            s Expr = Var(1);
             vi = ^vars_[1];
-            row = (Expr=s) + vi^.lo_ + gte + z;
+            row = s + vi^.lo_ + gte + z;
             add_row(row);
             solve();
 
@@ -1585,7 +1590,6 @@ LP(
         frac_konst = frac_row^.constant_.fvalue();
         konst_floor int = math:floor(frac_konst);
         konst_ceil int = math:ceil(frac_konst);
-        var_expr = Expr + Var(frac_row^.owner_);
         row_var = ^vars_[frac_row^.owner_];
         if (verbose_) {
             dump(#threshold);
@@ -1608,9 +1612,9 @@ LP(
         }
 
         /*
-        add a row to a copy of the matrix.
-        var >= ceil(value)
-        check row var's cap.
+        copy the matrix.
+        replace row var X with X - ceil.
+        set its cap.
         */
         lp_ceil = self;
         row_cap = row_var^.cap_;
@@ -1618,74 +1622,73 @@ LP(
             lp_ceil.state_ = kInfeasible;
         } else {
             ++lp_ceil.depth_;
-            pivot_col_idx = lp_ceil.find_pivot_column(frac_row_idx);
-            if (pivot_col_idx < 0) {
-                //println("Error: solve branch ceiling has no column to pivot.");
-                lp_ceil.state_ = kInfeasible;
-            } else {
-                /*
-                ==tsc== this pivot can give z negative terms.
-                claude has a fix but i'm too sleepy to understand it.
-                same for floor.
-                */
-                lp_ceil.pivot(frac_row_idx, pivot_col_idx);
-                row = var_expr + gte + konst_ceil;
-                lp_ceil.add_row(row);
-                if (verbose_) {
-                    println("ceil branch:");
-                    lp_ceil.print();
-                }
+            /* non-pivot way to set the lower bound on the row variable. */
+            lp_ceil.state_ = kUnsolved;
+            lp_ceil.adjust_var_bounds(frac_row^.owner_, konst_ceil, -1);
+            row = ^lp_ceil.rows_[frac_row_idx];
+            row^.constant_ -= konst_ceil;
+            if (verbose_) {
+                println("ceil branch:");
+                lp_ceil.print();
+            }
 
-                /* solve it. */
-                lp_ceil.solve();
-                if (verbose_) {
-                    println("ceil solve:");
-                    lp_ceil.print();
+            /* solve it. */
+            lp_ceil.solve();
+            if (verbose_) {
+                println("ceil solve:");
+                lp_ceil.print();
+            }
+            if (verbose_) {
+                if (lp_ceil.is_solved()) {
+                    dump(#lp_ceil.depth_);
+                    z = lp_ceil.rows_[0].constant_;
+                    dump(#z.numer_);
+                    dump(#z.denom_);
                 }
-                if (verbose_) {
-                    if (lp_ceil.is_solved()) {
-                        dump(#lp_ceil.depth_);
-                        z = lp_ceil.rows_[0].constant_;
-                        dump(#z.numer_);
-                        dump(#z.denom_);
-                    }
-                }
+            }
 
-                /* short circuit an optimal solution. */
-                if (lp_ceil.state_ == kSolvedIntegral) {
-                    z = lp_ceil.get_minimum();
-                    if (z == stop_value) {
-                        self <-- lp_ceil;
-                        return;
-                    }
-                    /* update the threshold. */
-                    if (threshold < 0 || z < threshold) {
-                        /* include this solution but exclude worse solutions. */
-                        threshold = z + 1;
-                    }
+            /* short circuit an optimal solution. */
+            if (lp_ceil.state_ == kSolvedIntegral) {
+                z = lp_ceil.get_minimum();
+                if (z == stop_value) {
+                    self <-- lp_ceil;
+                    return;
+                }
+                /* update the threshold. */
+                if (threshold < 0 || z < threshold) {
+                    /* we want to return this solution. */
+                    threshold = z;
+                    return_ceil = true;
+                    return_floor = false;
                 }
             }
         }
 
         /*
         add a row to a copy of the matrix.
-        var <= floor(value)
-        check row var's cap.
+        var <= floor
         */
         lp_floor = self;
-        ++lp_floor.depth_;
-        pivot_col_idx = lp_floor.find_pivot_column(frac_row_idx);
-        if (pivot_col_idx < 0) {
-            //println("Error: solve branch floor has no column to pivot.");
-            lp_floor.state_ = kInfeasible;
-        } else {
-            lp_floor.pivot(frac_row_idx, pivot_col_idx);
-            row = var_expr + lte + konst_floor;
+        /* no condition but keep the formatting the same as lp_ceil. */
+        {
+            ++lp_floor.depth_;
+            /*
+            the no pivot method.
+            add new row: floor >= old row
+            */
+            row = (Expr=konst_floor) + gte + frac_row^.constant_;
+            for (term : frac_row^.terms_) {
+                if (term^.coeff_.numer_ == 0) {
+                    continue;
+                }
+                var Expr = Var(term^.var_idx_);
+                row += var * term^.coeff_;
+            }
             lp_floor.add_row(row);
-            /* need to set the new row's owner's cap. */
+            /* set the new row's owner's cap. */
             nrows int = lp_floor.rows_.size();
-            new_row_owner = lp_floor.rows_[nrows-1].owner_;
-            lp_floor.adjust_var_bounds(new_row_owner, -1, konst_floor);
+            new_row = ^lp_floor.rows_[nrows-1];
+            lp_floor.adjust_var_bounds(new_row^.owner_, -1, konst_floor);
             if (verbose_) {
                 println("floor branch:");
                 lp_floor.print();
@@ -1715,8 +1718,10 @@ LP(
                 }
                 /* update the threshold. */
                 if (threshold < 0 || z < threshold) {
-                    /* include this solution but exclude worse solutions. */
-                    threshold = z + 1;
+                    /* we want to return this solution. */
+                    threshold = z;
+                    return_floor = true;
+                    return_ceil = false;
                 }
             }
         }
@@ -1726,54 +1731,30 @@ LP(
                 + " floor=" + lp_floor.state_ + " Z=" + lp_floor.rows_[0].constant_.fvalue());
         }
 
-        /* decide which to check first: ceil or floor. */
+        /*
+        decide which branches we need to check.
+        they must be fractional.
+        and ceil(Z) must be below the threshold.
+        */
         check_ceil = false;
         check_floor = false;
         check_floor_first = false;
-        if (lp_ceil.is_solved()) {
+        if (lp_ceil.state_ == kSolvedFractional) {
             /* check if we can prune the search down this branch. */
             z = lp_ceil.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
                 check_ceil = true;
             }
         }
-        if (lp_floor.is_solved()) {
+        if (lp_floor.state_ == kSolvedFractional) {
             /* check if we can prune the search down this branch. */
             z = lp_floor.rows_[0].constant_.ivalue();
             if (threshold < 0 || z < threshold) {
                 check_floor = true;
             }
         }
+        /* decide which to check first. */
         if (check_floor && check_ceil) {
-            /*
-            ==tsc==
-            good theory here.
-            it doesn't work in practice.
-            1m solution -> 3m.
-            */
-            /* lower ceil(z) first. */
-            z_ceil_i = lp_ceil.rows_[0].constant_.ivalue();
-            z_floor_i = lp_floor.rows_[0].constant_.ivalue();
-            if (z_floor_i != z_ceil_i) {
-                check_floor_first = (z_floor_i < z_ceil_i);
-            } else {
-                /* lower fractional user variables first. */
-                nceil_vars = lp_ceil.count_fractional_user_rows();
-                nfloor_vars = lp_floor.count_fractional_user_rows();
-                if (nfloor_vars != nceil_vars) {
-                    check_floor_first = (nfloor_vars < nceil_vars);
-                } else {
-                    /* lowest z first. */
-                    z_ceil = lp_ceil.rows_[0].constant_.fvalue();
-                    z_floor = lp_floor.rows_[0].constant_.fvalue();
-                    check_floor_first = (z_floor < z_ceil);
-                }
-            }
-
-            /*
-            ==tsc==
-            use the original code.
-            */
             /* lowest z first. */
             z_ceil = lp_ceil.rows_[0].constant_.fvalue();
             z_floor = lp_floor.rows_[0].constant_.fvalue();
@@ -2565,7 +2546,7 @@ LP(
         ==tsc== what do we do if klo or khi overflow?
         */
         if (klo.denom_ == 0 || khi.denom_ == 0) {
-            println("Error: overflow checking row bounds.");
+            //println("Error: overflow checking row bounds.");
             return false;
         }
 

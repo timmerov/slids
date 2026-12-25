@@ -143,17 +143,15 @@ BUGS
     (const int)^ cp = ^m;  f(cp);  says "Ambiguous call to 'f'; multiple overloads match."
     the const argument can't go to the mutable parameter, so one overload should win.
 
-  * linpro can return a z that is too high as solved: solve_branches pivots the branch
-    variable into a column before adding its new row. that can leave a negative Z
-    coefficient, and solve() stops as soon as no row has a negative constant. example:
-    minimize z with 5a + 5b + 2c <= 10, z - a + 4c >= 6, z + 3a - b - c >= 5, every row
-    scaled by 49999: says 6, should be 3. fix: don't pivot. write the new row from the
-    branch row's own constant and terms.
-
   * linpro hides an overflow in one branch when the other finds a solution: solve_branches
-    returns the solution before it checks for overflow, so z may not be the minimum.
-    fix: check for overflow first. do this one before or with the one above; fixing only
-    the one above gives more wrong answers.
+    returns the solution before it checks for overflow, so z may not be the minimum. example:
+    minimize a + b with a, b, c <= 6 and -3a + 4b + 3c >= -3, 7a - 2b - 3c >= 17,
+    6a + 6b + c >= -4, 3a + 2b + c >= 6, the last four rows scaled by 997: says 5, should
+    be 4. fix: check for overflow first, unless z equals stop_value (nothing can beat it).
+
+  * linpro has no depth limit: solve_branches counts depth_ and never checks it. each level
+    holds two copies of the LP. 6a - 10b + 4c == 3 has no integer solution and segfaults
+    thousands of levels down.
 
 
 UNBLOCKED FEATURES
@@ -221,6 +219,11 @@ UNBLOCKED FEATURES
   * allow assignment/move with placement new ("Expected ';'" today):
     new(ptr) Container = container;
     new(ptr) Container <-- container;
+
+  * Class + x ignores non-zero field defaults: with Num(int v_ = 3) and Num five = 5,
+    Num + five is 5, not 8. the first operand of a + chain on a bare class is assigned
+    with op=, which overwrites the defaults. option: use op+= there too. cost: every
+    String + ... chain loses its cheaper op= start.
 
   * support multidimensional containers.
     allow op[]() to take >1 arguments.

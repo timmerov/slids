@@ -137,3 +137,115 @@ solved: false z: -1
 solved: false z: -1
  x = -1
  y = -1
+---branch scaled 1: 5a + 5b + 2c <= 10, z - a + 4c >= 6, z + 3a - b - c >= 5---
+solved: true z: 3
+ z = 3
+ a = 1
+ b = 0
+ c = 1
+---branch scaled 49999: the same rows times 49999---
+solved: true z: 3
+ z = 3
+ a = 1
+ b = 0
+ c = 1
+---branch cap: 2x + 3y >= 8, x <= 1, y not costly, y <= 2---
+solved: true z: 1
+ x = 1
+ y = 2
+---branch ceil past cap: 2x + 2y >= 7, x <= 1, y <= 2---
+solved: false z: -1
+ x = -1
+ y = -1
+---branch both ways: 3x + 5y >= 11, 5x + 3y >= 11---
+solved: true z: 3
+---branch no integer in range: 10x + 10y >= 31, 10x + 10y <= 39---
+solved: false z: -1
+ x = -1
+ y = -1
+---branch gap: 7x + 5y >= 16, 7x + 5y <= 16, x <= 5, y <= 5---
+solved: false z: -1
+ x = -1
+ y = -1
+---branch cost never integral: -5a + 3b + 7c >= 4, 2a + b - 2c >= -5, -3a + 4b >= -1, 6a - 3b - 4c >= 11, all <= 6---
+solved: false z: -1
+---coins: a + 3b + 4c == 6---
+solved: true z: 2
+ a = 0
+ b = 2
+ c = 0
+---coins: a + 5b + 10c + 25d == 67---
+solved: true z: 6
+ a = 2
+ b = 1
+ c = 1
+ d = 2
+---coins: 6a + 10b + 15c == 29---
+solved: false z: -1
+ a = -1
+ b = -1
+ c = -1
+---coins: 6a + 10b + 15c == 30---
+solved: true z: 2
+ a = 0
+ b = 0
+ c = 2
+---coins: 6a + 10b + 15c == 31---
+solved: true z: 3
+ a = 1
+ b = 1
+ c = 1
+---coins: 6a + 10b + 15c == 43---
+solved: true z: 5
+ a = 3
+ b = 1
+ c = 1
+---coins threshold 4: 6a + 10b + 15c == 31---
+solved: true z: 3
+ a = 1
+ b = 1
+ c = 1
+---coins threshold 3: 6a + 10b + 15c == 31---
+solved: false z: -1
+ a = -1
+ b = -1
+ c = -1
+---cover: ring of 5, one of every two neighbors---
+solved: true z: 3
+---cover: ring of 6, one of every two neighbors---
+solved: true z: 3
+---cover: ring of 7, one of every two neighbors---
+solved: true z: 4
+---state: ring of 3, one of every two neighbors---
+new: unsolved
+integral before solve: unsolved
+solve: solved fractional z: 2 x: -1
+integral: solved integral z: 2
+reset: unsolved
+infeasible: infeasible
+---accessors: x == 3, y >= 2---
+names: X Y
+x: 3..3 y: 2..2
+no such variable: -1 true
+---cost var low: cost >= 4, x >= 2---
+solved: true z: 4
+---cost var high: cost <= 3, x + y >= 4---
+solved: false z: -1
+---expr repeated: x + x + x >= 7---
+solved: true z: 3
+ x = 3
+---expr subtract: 2x - (x - y) >= 4, y <= 1---
+solved: true z: 4
+ x + y = 4
+---expr leading minus: -2x + 9 >= 3, x + y >= 5, y not costly, y <= 4---
+solved: true z: 1
+ x = 1
+ y = 4
+---expr leading minus infeasible: -x >= -3, x >= 4---
+solved: false z: -1
+ x = -1
+---expr divide: x/2 >= 3---
+solved: true z: 6
+ x = 6
+---sweep scale 1: 500 of 500 match, 140 feasible---
+---sweep scale 997: 500 of 500 match, 140 feasible---
