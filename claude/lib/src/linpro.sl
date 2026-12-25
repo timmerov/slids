@@ -1158,6 +1158,7 @@ LP(
                 + " is less than z0 = " + z0.numer_ + "/" + z0.denom_);
         }
 
+        /* check if the solution is actually integral. */
         set_solved_integral();
     }
 
@@ -1282,6 +1283,12 @@ LP(
             return;
         }
 
+        /* check for infeasible rows. */
+        check_infeasible_rows();
+        if (state_ == kInfeasible) {
+            return;
+        }
+
         /* solve using gomory cuts. */
         solve_cuts();
         if (is_solved() == false) {
@@ -1302,9 +1309,40 @@ LP(
             return;
         }
 
+        /* check for infeasible rows again. */
+        check_infeasible_rows();
+        if (state_ == kInfeasible) {
+            return;
+        }
+
         /* try the two branches. */
         solve_branches(threshold);
     }
+
+    /* fractional constant + whole coefficients is infeasible. */
+    void check_infeasible_rows() {
+        for (row : rows_) {
+            /* skip Z. */
+            if (row^.owner_ == 0) {
+                continue;
+            }
+            /* skip integer constants. */
+            if (row^.constant_.denom_ == 1) {
+                continue;
+            }
+            all_whole = true;
+            for (term : row^.terms_) {
+                if (term^.coeff_.denom_ != 1) {
+                    all_whole = false;
+                    break;
+                }
+            }
+            if (all_whole) {
+                state_ = kInfeasible;
+                return;
+            }
+        }
+   }
 
     void solve_cuts() {
         /* must have a fractional solution. */
@@ -1372,9 +1410,18 @@ LP(
                 if (d == 1) {
                     continue;
                 }
+                if (d == 0) {
+                    return;
+                }
                 rhs *= d;
+                if (rhs.denom_ == 0) {
+                    return;
+                }
                 for (t : expr.terms_) {
                     t^.coeff_ *= d;
+                    if (t^.coeff_.denom_ == 0) {
+                        return;
+                    }
                 }
                 done = false;
             }
@@ -1455,6 +1502,7 @@ LP(
             dump(#state_);
         }
     }
+
     /*
     gomory cuts make coefficients explode.
     pick an arbitrary limit.
@@ -2198,8 +2246,21 @@ LP(
 
     void simplify() {
         simplify_equals_rows();
-        simplify_bounds();
+        if (state_ != kUnsolved) {
+            return;
+        }
         check_numeric_stability();
+        if (state_ != kUnsolved) {
+            return;
+        }
+        simplify_bounds();
+        if (state_ != kUnsolved) {
+            return;
+        }
+        check_numeric_stability();
+        if (state_ != kUnsolved) {
+            return;
+        }
     }
 
     /* add the value to all terms in the column. */
@@ -2505,6 +2566,7 @@ LP(
         */
         if (klo.denom_ == 0 || khi.denom_ == 0) {
             println("Error: overflow checking row bounds.");
+            return false;
         }
 
         /*
