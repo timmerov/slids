@@ -1115,7 +1115,6 @@ LP(
                 //println("no rows have a negative constant.");
                 /* success */
                 state_ = kSolvedFractional;
-                check_numeric_stability();
                 break;
             }
             //println(String + "row " + pivot_row_idx + " has the most negative constant " + min_konst);
@@ -1131,7 +1130,6 @@ LP(
                 //println("no positive coefficients found.");
                 /* failure. */
                 state_ = kInfeasible;
-                check_numeric_stability();
                 return;
             }
             //println(String + "pivot is column " + pivot_col_idx + " minimum ratio " + min_ratio);
@@ -1255,6 +1253,7 @@ LP(
         }
         if (row_idx < 0) {
             println("Error: No row is owned by S.");
+            return;
         }
 
         /* find a column with a non-zero term. */
@@ -2244,8 +2243,11 @@ LP(
             */
             col_idx = find_z_safe_column(row);
             if (col_idx < 0) {
-                namer = ^vars_[row^.owner_].name_;
-                println(String + "Error: Equals row " + namer^ + " has no column to pivot to.");
+                /* no safe column. the solution may be infeasible. */
+                if (state_ == kInfeasible) {
+                    return;
+                }
+                /* R99 = 0. always true. let simplify_bounds remove the row. */
                 continue;
             }
 
@@ -2261,38 +2263,37 @@ LP(
     like find best positive column.
     but we can accept negative coefficients.
 
-    claude says we have some gaps.
-    1. every ratio is negative.
-    we can work with this.
-    but the case didn't come up in testing.
-    2. every row coefficient is zero.
-    which means R = k.
-    k = 0: delete row. continue.
-    k > 0: infeasible.
-    k < 0: infeasible but currently accepted.
-    this case is probably an error on the author's part.
-    but it's possible that other equals rows might legitimately change this one to this case.
+    we must choose the smallest absolute value ratio.
+    the bad case is when we choose a negative coefficient.
+    this could create negative terms in the z row.
+    which would invalidate it.
+    but if we choose the smallest negative ratio,
+    then the only term that is negative is about-to-be-pivoted row variable.
+    which is identically zero.
+    and that column is about to be deleted.
     */
     int find_z_safe_column(Row^ row) {
         ncols int = row^.terms_.size();
         pivot_col_idx = -1;
         pivot_owner = -1;
         float64 min_ratio = 0.0;
+        non_zero_term_exists = false;
         for (col_idx : 0..ncols) {
             /* the row's coefficient must not be zero. */
             term = ^row^.terms_[col_idx];
             if (term^.coeff_.numer_ == 0) {
                 continue;
             }
+            non_zero_term_exists = true;
             termz = ^rows_[0].terms_[col_idx];
             konst = term^.coeff_.fvalue();
             konstz = termz^.coeff_.fvalue();
             ratio = konstz / konst;
             owner = term^.var_idx_;
 
-            /* for now, the coefficients must be the same sign. */
+            /* search by smallest absolute value. */
             if (ratio < 0.0) {
-                continue;
+                ratio = - ratio;
             }
 
             /* check if we found a better match. */
@@ -2312,7 +2313,27 @@ LP(
                 min_ratio = ratio;
             }
         }
-        return pivot_col_idx;
+        if (pivot_col_idx >= 0) {
+            return pivot_col_idx;
+        }
+
+        /* we fail. not sure we can actually get here. */
+        if (non_zero_term_exists) {
+            namer = ^vars_[row^.owner_].name_;
+            println(String + "Error: Equals row " + namer^ + " has no column to pivot to.");
+            state_ = kInfeasible;
+            return -1;
+        }
+
+        /* check the constant. */
+        if (row^.constant_.numer_ == 0) {
+            /* R99 = 0. all good. */
+            return -1;
+        }
+
+        /* R99 != 0. infeasible. */
+        state_ = kInfeasible;
+        return -1;
     }
 
     /*
@@ -2360,9 +2381,15 @@ LP(
             if (var^.cap_ != 0) {
                 continue;
             }
-            for (row : rows_) {
-                row^.terms_.remove(col_idx);
-            }
+
+            /*
+            ==tsc==
+            should we allow the S column to be deleted?
+            we're done when S becomes tight.
+            so we should notice quickly, right?
+            like before someone tries to pivot_S_to_column.
+            */
+            remove_column(col_idx);
         }
     }
 
@@ -2471,6 +2498,13 @@ LP(
                     klo += term^.coeff_ * hi;
                 }
             }
+        }
+
+        /*
+        ==tsc== what do we do if klo or khi overflow?
+        */
+        if (klo.denom_ == 0 || khi.denom_ == 0) {
+            println("Error: overflow checking row bounds.");
         }
 
         /*
