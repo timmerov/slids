@@ -131,8 +131,7 @@ Settings() {
         voter means every voter gets their own custom weights.
         for cluster and voter, the weight for every axis is randomly
         chosen between 0.0 and 1.0.
-        0.0 is then scaled to axis_weight_decay_.
-        and the maximum weight is scaled to 1.0.
+        the maximum weight is scaled to 1.0.
         */
         axis_weight_method_ = kAxisWeightCluster;
 
@@ -326,9 +325,7 @@ Settings() {
         println("    cluster means all voters in a cluster share the same weights.");
         println("    voter means every voter gets their own custom weights.");
         println("    for cluster and voter, the weight for every axis is randomly");
-        println("    chosen between 0.0 and 1.0.");
-        println("    0.0 is then scaled to axis_weight_decay.");
-        println("    and the maximum weight is scaled to 1.0.");
+        println("    maximum weight is scaled to 1.0.");
         println(String + "  primary_field_method (enum=" + field_method_name(primary_.field_method_) + "): options for choosing primary candidates.");
         println("    none | fixed_number | multiplier | power_function");
         println(String + "  primary_ncandidates (int=" + primary_.ncandidates_ + "): fixed number of primary candidates.");

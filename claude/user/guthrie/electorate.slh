@@ -16,8 +16,15 @@ enum ElectorateDistribution(
     kElectorateClusters
 );
 
+Axis(
+    float64 x_ = 0.0,
+    float64 weight_ = 1.0
+) {
+}
+alias Axes = slids:Vector<Axis>;
+
 Position(
-    slids:Vector<float64> axis_
+    Axes axis_
 ) {
     /* return the utility to another position. */
     float64 utility(Position^ other);

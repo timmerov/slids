@@ -112,8 +112,7 @@ Settings(
     voter means every voter gets their own custom weights.
     for cluster and voter, the weight for every axis is randomly
     chosen between 0.0 and 1.0.
-    0.0 is then scaled to axis_weight_decay_.
-    and the maximum weight is scaled to 1.0.
+    the maximum weight is scaled to 1.0.
     */
     AxisWeightMethod axis_weight_method_,
 

@@ -148,7 +148,6 @@ and more ranting...
 when you're doing a summary, the satisfaction isn't to the same scale.
 so they can't really be averaged meaningfully.
 could try using the worst possible candidate as the baseline.
-could try using the median voter/candidate as the baseline.
 okay so what we do is this:
 average the winner(s), best, and random candidate utilities over all trials.
 use the average utilities to compute the satisfaction.
@@ -485,7 +484,7 @@ TestRunner() {
             float64 utility = 0.0;
             for (k : 0..g_settings.nvoters_) {
                 kpos = ^electorate_.voters_[k].position_;
-                utility += ipos^.utility(kpos);
+                utility += kpos^.utility(ipos);
             }
             if (utility > best_utility) {
                 best = i;
@@ -606,17 +605,17 @@ TestRunner() {
         Position pos;
         pos.axis_.resize(naxes);
         for (i : 0..naxes) {
-            pos.axis_[i] = 0.0;
+            pos.axis_[i].x_ = 0.0;
         }
         for (voter : electorate_.voters_) {
             for (i : 0..naxes) {
-                pos.axis_[i] += voter^.position_.axis_[i];
+                pos.axis_[i].x_ += voter^.position_.axis_[i].x_;
             }
         }
         nvoters float64 = g_settings.nvoters_;
         float64 denom = 1.0 / nvoters;
         for (i : 0..naxes) {
-            pos.axis_[i] *= denom;
+            pos.axis_[i].x_ *= denom;
         }
 
         /*
@@ -626,15 +625,15 @@ TestRunner() {
         */
         float64 factor = 1.0 - g_settings.dispersion_;
         for (i : 0..naxes) {
-            pos.axis_[i] *= factor;
+            pos.axis_[i].x_ *= factor;
         }
 
         /* move all candidates towards the center. */
         for (candidate : candidates_) {
             for (i : 0..naxes) {
-                float64 cpos = candidate^.position_.axis_[i];
-                float64 apos = pos.axis_[i];
-                candidate^.position_.axis_[i] = g_settings.dispersion_ * cpos + apos;
+                float64 cpos = candidate^.position_.axis_[i].x_;
+                float64 apos = pos.axis_[i].x_;
+                candidate^.position_.axis_[i].x_ = g_settings.dispersion_ * cpos + apos;
             }
         }
     }

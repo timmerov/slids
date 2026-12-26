@@ -24,8 +24,11 @@ COMMON="ntrials 3000"
 # the runs are every combination of one entry from each axis.
 # the tags, joined by _, name the output file.
 ELECTORATE=(
-    "clusters: electorate_method clusters"
-    "random:   electorate_method random"
+    "clusters-shared:  electorate_method clusters axis_weight_method shared"
+    "clusters-cluster: electorate_method clusters axis_weight_method cluster"
+    "clusters-voter:   electorate_method clusters axis_weight_method voter"
+    "random-shared:    electorate_method random   axis_weight_method shared"
+    "random-voter:     electorate_method random   axis_weight_method voter"
 )
 PRIMARY=(
     "none:          primary_field_method none"
@@ -43,7 +46,7 @@ AXES=(ELECTORATE PRIMARY CANDIDATES)
 NJOBS=$(nproc)
 
 # a run that takes longer than this is stopped. see timeout(1).
-TIMEOUT=5m
+TIMEOUT=15m
 
 # a stopped run is restarted this many times. each try gets a new seed.
 RETRIES=1
