@@ -23,7 +23,8 @@ enum PrimaryFieldMethod (
 /* options for how the primary field is reduced. */
 enum PrimaryReductionMethod (
     kPrimaryReductionFewestFirsts,  /* like instant runoff. */
-    kPrimaryReductionMostLasts      /* like coombs. */
+    kPrimaryReductionMostLasts,     /* like coombs. */
+    kPrimaryReductionHybrid         /* both. */
 );
 
 /* options for how axis weights are applied. */

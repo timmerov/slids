@@ -397,7 +397,8 @@ TestRunner() {
 
         switch (g_settings.primary_.reduction_method_) {
             kPrimaryReductionFewestFirsts:
-            kPrimaryReductionMostLasts: { }
+            kPrimaryReductionMostLasts:
+            kPrimaryReductionHybrid: { }
             default: {
                 println(String + "Error: unknown primary reduction method ("
                     + g_settings.primary_.reduction_method_ + "). Using fewest firsts.");
@@ -653,6 +654,9 @@ TestRunner() {
         n int = candidates_.size();
         Vector<int> support;
 
+        /* hybrid needs to know if we're eliminating an even or odd number of candidates. */
+        odd = (n - g_settings.ncandidates_) & 1;
+
         /*
         reduce the number of candidates.
         remove the ones with the lowest vote counts.
@@ -677,6 +681,9 @@ TestRunner() {
                 }
                 kPrimaryReductionMostLasts: {
                     loser = find_primary_loser_coombs(support);
+                }
+                kPrimaryReductionHybrid: {
+                    loser = find_primary_loser_hybrid(support, odd);
                 }
             }
 
@@ -735,6 +742,75 @@ TestRunner() {
         }
 
         return loser;
+    }
+
+    /*
+    ping-pong between the irv loser and the coombs loser.
+    */
+    int find_primary_loser_hybrid(
+        Vector<int>^ support,
+        int odd
+    ) {
+        /* remove candidates in pairs. */
+        nremoving int = candidates_.size();
+        nremoving -= g_settings.ncandidates_;
+
+        /*
+        always ping-pong when we're removing two or more.
+        if we're removing the last very last one...
+        we ping-pong if the original number of candidates
+        to be removed was even.
+        */
+        ping_pong = false;
+        if (nremoving >= 2) {
+            /* many remain. */
+            ping_pong = true;
+        } else if (odd == false) {
+            /* last one. */
+            ping_pong = true;
+        }
+        if (ping_pong) {
+            if (nremoving & 1) {
+                return find_primary_loser_irv(support);
+            }
+            return find_primary_loser_coombs(support);
+        }
+
+        /* find the spread for irv. */
+        n int = support^.size();
+        loser_irv = find_primary_loser_irv(support);
+        min int = 0x7FFFFFFF;
+        for (i : 0..n) {
+            if (i == loser_irv) {
+                continue;
+            }
+            sup = support^[i];
+            min = math:min(min, sup);
+        }
+        spread_irv = min - support^[loser_irv];
+
+        /* re-clear the support. */
+        for (p^ : support^) {
+            p^ = 0;
+        }
+
+        /* find the spread for coombs. */
+        loser_coombs = find_primary_loser_coombs(support);
+        max = -1;
+        for (i : 0..n) {
+            if (i == loser_coombs) {
+                continue;
+            }
+            sup = support^[i];
+            max = math:max(max, sup);
+        }
+        spread_coombs = support^[loser_coombs] - max;
+
+        /* pick the one with the larger spread. */
+        if (spread_irv >= spread_coombs) {
+            return loser_irv;
+        }
+        return loser_coombs;
     }
 
     void name_candidates() {

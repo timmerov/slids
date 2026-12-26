@@ -57,7 +57,8 @@ Primary() {
 
         /* options for reducing the primary field. */
         //reduction_method_ = kPrimaryReductionFewestFirsts;
-        reduction_method_ = kPrimaryReductionMostLasts;
+        //reduction_method_ = kPrimaryReductionMostLasts;
+        reduction_method_ = kPrimaryReductionHybrid;
     }
 
     ~() {
@@ -350,7 +351,12 @@ Settings() {
         println("    might even hurt.");
         println("    default compromise is about 0.4.");
         println(String + "  primary_reduction_method (enum=" + reduction_method_name(primary_.reduction_method_) + "): options for reducing the primary field.");
-        println("    fewest_firsts | most_lasts");
+        println("    fewest_firsts | most_lasts | hybrid");
+        println("    fewest_firsts is like instant runoff.");
+        println("    most_lasts is like coombs.");
+        println("    hybrid alternates between them.");
+        println("    if the number to remove is odd,");
+        println("    the last one is chosen by whichever has the larger spread.");
         println(String + "  dispersion (float=" + dispersion_ + "):");
         println("    the assumption is voters are more radical than candidates.");
         println("    we select candidates at random from the voters.");
@@ -430,6 +436,9 @@ Settings() {
             }
             kPrimaryReductionMostLasts: {
                 return "most_lasts";
+            }
+            kPrimaryReductionHybrid: {
+                return "hybrid";
             }
         }
         return "<error>";
@@ -543,6 +552,10 @@ Settings() {
             }
             if (value^ == "most_lasts") {
                 primary_.reduction_method_ = kPrimaryReductionMostLasts;
+                return;
+            }
+            if (value^ == "hybrid") {
+                primary_.reduction_method_ = kPrimaryReductionHybrid;
                 return;
             }
             /* unknown value falls through to the error. */
