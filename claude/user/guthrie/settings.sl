@@ -124,6 +124,19 @@ Settings() {
         //axis_weight_decay_ = 1.0;
 
         /*
+        option for how axis weights are applied.
+        shared means all voters share the same weights determined by
+        the axis weight decay factor.
+        cluster means all voters in a cluster share the same weights.
+        voter means every voter gets their own custom weights.
+        for cluster and voter, the weight for every axis is randomly
+        chosen between 0.0 and 1.0.
+        0.0 is then scaled to axis_weight_decay_.
+        and the maximum weight is scaled to 1.0.
+        */
+        axis_weight_method_ = kAxisWeightCluster;
+
+        /*
         the assumption is voters are more radical than candidates.
         we select candidates at random from the voters.
         then we move them towards the middle.
@@ -149,14 +162,6 @@ Settings() {
         */
         //find_theoretical_best_candidate_ = true;
         find_theoretical_best_candidate_ = false;
-
-        /*
-        option to use the median voter and a constructed average voter
-        for calculating voter satisfaction.
-        this is not recommended.
-        */
-        //use_median_for_satisfaction_ = true;
-        use_median_for_satisfaction_ = false;
 
         /*
         option to show the electorate distribution.
@@ -313,6 +318,17 @@ Settings() {
         println("    1.0 means we have many uncorrelated issues.");
         println("    and they are all equally important.");
         println("    which seems a bit of a stretch.");
+        println(String + "  axis_weight_method (enum=" + axis_weight_method_name(axis_weight_method_) + "):");
+        println("    option for how axis weights are applied.");
+        println("    shared | cluster | voter");
+        println("    shared means all voters share the same weights determined by");
+        println("    the axis weight decay factor.");
+        println("    cluster means all voters in a cluster share the same weights.");
+        println("    voter means every voter gets their own custom weights.");
+        println("    for cluster and voter, the weight for every axis is randomly");
+        println("    chosen between 0.0 and 1.0.");
+        println("    0.0 is then scaled to axis_weight_decay.");
+        println("    and the maximum weight is scaled to 1.0.");
         println(String + "  primary_field_method (enum=" + field_method_name(primary_.field_method_) + "): options for choosing primary candidates.");
         println("    none | fixed_number | multiplier | power_function");
         println(String + "  primary_ncandidates (int=" + primary_.ncandidates_ + "): fixed number of primary candidates.");
@@ -340,18 +356,9 @@ Settings() {
         println("    with dispersion around 0.7, plurality satisfaction is 0.0 or negative.");
         println("    interesting.");
         println(String + "  seed_choice (uint64=" + seed_choice_ + "): option to use a fixed seed for testing.");
-        println("    option to use approval votes to find guthrie winner.");
-        println("    this seems like it should work well.");
-        println("    but it actually increases the opportunities for strategic voting");
-        println("    that lowers total voter satisfaction.");
-        println("    this is not recommended.");
         println(String + "  find_theoretical_best_candidate (bool=" + find_theoretical_best_candidate_ + "):");
         println("    option to find the theoretical best candidate from the voters.");
         println("    this feature is expensive and not used by the art.");
-        println(String + "  use_median_for_satisfaction (bool=" + use_median_for_satisfaction_ + "):");
-        println("    option to use the median voter and a constructed average voter");
-        println("    for calculating voter satisfaction.");
-        println("    this is not recommended.");
         println(String + "  show_electorate_distribution (bool=" + show_electorate_distribution_ + "):");
         println("    option to show the electorate distribution.");
         println("    this is a bit spammy.");
@@ -365,6 +372,23 @@ Settings() {
         println("    option to explain voter strategies for each method");
         println("    in the summary.");
         println(String + "  quiet (bool=" + quiet_ + "): some functions should sometimes be quiet.");
+    }
+
+    String axis_weight_method_name(
+        AxisWeightMethod axis_weight_method
+    ) {
+        switch (axis_weight_method) {
+            kAxisWeightShared: {
+                return "shared";
+            }
+            kAxisWeightCluster: {
+                return "cluster";
+            }
+            kAxisWeightVoter: {
+                return "voter";
+            }
+        }
+        return "<error>";
     }
 
     String field_method_name(
@@ -444,6 +468,21 @@ Settings() {
             axis_weight_decay_ = value^.to_float();
             return;
         }
+        if (option^ == "axis_weight_method") {
+            if (value^ == "shared") {
+                axis_weight_method_ = kAxisWeightShared;
+                return;
+            }
+            if (value^ == "cluster") {
+                axis_weight_method_ = kAxisWeightCluster;
+                return;
+            }
+            if (value^ == "voter") {
+                axis_weight_method_ = kAxisWeightVoter;
+                return;
+            }
+            /* unknown value falls through to the error. */
+        }
         if (option^ == "primary_field_method") {
             if (value^ == "none") {
                 primary_.field_method_ = kPrimaryFieldNone;
@@ -501,10 +540,6 @@ Settings() {
             find_theoretical_best_candidate_ = value^.to_bool();
             return;
         }
-        if (option^ == "use_median_for_satisfaction") {
-            use_median_for_satisfaction_ = value^.to_bool();
-            return;
-        }
         if (option^ == "show_electorate_distribution") {
             show_electorate_distribution_ = value^.to_bool();
             return;
@@ -560,21 +595,14 @@ Settings() {
         }
         println(String + " Dispersion       : " + dispersion_);
 
-        if (use_median_for_satisfaction_) {
-            println(String + " Note: non-standard satisfaction metric is being shown.");
-            println(String + "  The best utility is estimated by the median voter.");
-            println(String + "  The worst utility is estimated by one of the extreme voters.");
-            println(String + "  The average utility is 90% best and 10% worst.");
-        }
-
         println("  - - - - - - - - - - - - - - - - - - - - - - - -");
+        println(String + " axis_weight_method              : " + axis_weight_method_name(axis_weight_method_));
         println(String + " primary_field_method            : " + field_method_name(primary_.field_method_));
         println(String + " primary_ncandidates             : " + primary_.ncandidates_);
         println(String + " primary_scale                   : " + primary_.scale_);
         println(String + " primary_power                   : " + primary_.power_);
         println(String + " primary_reduction_method        : " + reduction_method_name(primary_.reduction_method_));
         println(String + " find_theoretical_best_candidate : " + find_theoretical_best_candidate_);
-        println(String + " use_median_for_satisfaction     : " + use_median_for_satisfaction_);
         println(String + " show_electorate_distribution    : " + show_electorate_distribution_);
         println(String + " show_voter_blocs                : " + show_voter_blocs_);
         println(String + " show_coombs_rounds              : " + show_coombs_rounds_);

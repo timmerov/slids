@@ -3,3 +3,4 @@ build
 *.zip
 *.kate-swp
 claude/user/guthrie/sweep/
+claude/user/guthrie/results/

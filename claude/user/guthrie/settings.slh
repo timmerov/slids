@@ -25,6 +25,13 @@ enum PrimaryReductionMethod (
     kPrimaryReductionMostLasts      /* like coombs. */
 );
 
+/* options for how axis weights are applied. */
+enum AxisWeightMethod (
+    kAxisWeightShared,  /* all voters share weights. */
+    kAxisWeightCluster, /* all voters in a cluster share weights. */
+    kAxisWeightVoter    /* every voter has their own weights. */
+);
+
 /* aggregate setting for the primary. */
 Primary(
 
@@ -97,6 +104,19 @@ Settings(
     */
     float64 axis_weight_decay_,
 
+    /*
+    option for how axis weights are applied.
+    shared means all voters share the same weights determined by
+    the axis weight decay factor.
+    cluster means all voters in a cluster share the same weights.
+    voter means every voter gets their own custom weights.
+    for cluster and voter, the weight for every axis is randomly
+    chosen between 0.0 and 1.0.
+    0.0 is then scaled to axis_weight_decay_.
+    and the maximum weight is scaled to 1.0.
+    */
+    AxisWeightMethod axis_weight_method_,
+
     /* options for the primary. */
     Primary primary_,
 
@@ -122,13 +142,6 @@ Settings(
     this feature is expensive and not used by the art.
     */
     bool find_theoretical_best_candidate_,
-
-    /*
-    option to use the median voter and a constructed average voter
-    for calculating voter satisfaction.
-    this is not recommended.
-    */
-    bool use_median_for_satisfaction_,
 
     /*
     option to show the electorate distribution.

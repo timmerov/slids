@@ -134,6 +134,8 @@ one of the problems shows up with borda.
 we have a set of numbers that you can increase one by +1.
 and the others will absorb the change with no change to Z.
 it doesn't stop until they all reach their caps.
+
+we also hide overflow when it happens on of the branches.
 */
 
 import+ slids.algorithm;

@@ -354,7 +354,6 @@ TestRunner() {
             find_best_candidate();
             init_candidates();
             actual_ = calculate_utilities();
-            use_median_satisfaction(actual_);
             accumulated_.best_ += actual_.best_;
             accumulated_.average_ += actual_.average_;
             find_winners();
@@ -851,48 +850,6 @@ TestRunner() {
         );
 
         return result;
-    }
-
-    /*
-    experimental option for alternative method for calculating voter satisfaction.
-    the idea is to use a definition of best and average candidate that tracks
-    across multiple trials.
-
-    approximate the optimal candidate by the median voter.
-    estimate the worst candidate as the first or last voter.
-    approximate the average candidate as the average of the best and worst.
-    */
-    void use_median_satisfaction(
-        mutable SatisfactionMetrics^ result
-    ) {
-        if (g_settings.use_median_for_satisfaction_ == false) {
-            return;
-        }
-
-        /* calculate the utility for the first median last voters. */
-        n = g_settings.nvoters_;
-        left = 0;
-        mid = n / 2;
-        right = n - 1;
-        first^ = ^electorate_.voters_[left].position_;
-        median^ = ^electorate_.voters_[mid].position_;
-        last^ = ^electorate_.voters_[right].position_;
-        float64 first_utility = 0.0;
-        float64 median_utility = 0.0;
-        float64 last_utility = 0.0;
-        for (voter : electorate_.voters_) {
-            first_utility += voter^.position_.utility(first);
-            median_utility += voter^.position_.utility(median);
-            last_utility += voter^.position_.utility(last);
-        }
-
-        /* return the results. */
-        float64 worst_utility = math:min(first_utility, last_utility);
-        float64 average_utility = 0.90 * median_utility + 0.10 * worst_utility;
-        result^.best_ = median_utility;
-        result^.average_ = average_utility;
-        println(String + "=tsc= median sats: " + first_utility + " " + median_utility + " "
-            + last_utility + " " + average_utility + " " + (median_utility-worst_utility));
     }
 
     /*
