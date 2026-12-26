@@ -129,6 +129,13 @@ ElectoralMethod : CondorcetMethod() {
     }
 
     virtual void print_satisfaction() {
+        /*
+        ==tsc==
+        this computation is wrong.
+        it will sometimes produce satisfaction greater than 1.000.
+        we're mixing numbers from all trials with numbers from no-cycle trials.
+        */
+
         ntrials float64 = g_settings.ntrials_;
         condorcet_cycles float64 = cycles_;
         non_cycle_trials float64 = ntrials - condorcet_cycles;

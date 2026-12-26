@@ -408,6 +408,7 @@ TestRunner() {
         switch (g_settings.primary_.field_method_) {
             kPrimaryFieldNone:
             kPrimaryFieldFixedNumber:
+            kPrimaryFieldExtras:
             kPrimaryFieldMultiplier:
             kPrimaryFieldPowerFunction: { }
             default: {
@@ -541,6 +542,9 @@ TestRunner() {
             }
             kPrimaryFieldFixedNumber: {
                 n = g_settings.primary_.ncandidates_;
+            }
+            kPrimaryFieldExtras: {
+                n += g_settings.primary_.nextra_candidates_;
             }
             kPrimaryFieldMultiplier: {
                 n int = math:ceil(n * g_settings.primary_.scale_);

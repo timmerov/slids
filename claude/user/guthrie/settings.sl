@@ -23,6 +23,7 @@ Primary() {
         /* options for choosing primary candidates. */
         field_method_ = kPrimaryFieldNone;
         //field_method_ = kPrimaryFieldFixedNumber;
+        //field_method_ = kPrimaryFieldExtras;
         //field_method_ = kPrimaryFieldMultiplier;
         //field_method_ = kPrimaryFieldPowerFunction;
 
@@ -31,6 +32,11 @@ Primary() {
         this number will be corrected based on the method by the test runner.
         */
         ncandidates_ = 10;
+
+        /*
+        number of extra candidates in the primary.
+        */
+        nextra_candidates_ = 2;
 
         /*
         number of primary candidates is proportional to the number of candidates.
@@ -325,10 +331,14 @@ Settings() {
         println("    cluster means all voters in a cluster share the same weights.");
         println("    voter means every voter gets their own custom weights.");
         println("    for cluster and voter, the weight for every axis is randomly");
-        println("    maximum weight is scaled to 1.0.");
+        println("    chosen between 0.0 and 1.0.");
+        println("    the maximum weight is scaled to 1.0.");
         println(String + "  primary_field_method (enum=" + field_method_name(primary_.field_method_) + "): options for choosing primary candidates.");
-        println("    none | fixed_number | multiplier | power_function");
+        println("    none | fixed_number | extras | multiplier | power_function");
         println(String + "  primary_ncandidates (int=" + primary_.ncandidates_ + "): fixed number of primary candidates.");
+        println(String + "  primary_nextra_candidates (int=" + primary_.nextra_candidates_ + "):");
+        println("    number of extra candidates in the primary.");
+        println("    number of primary candidates is the number of candidates plus this.");
         println(String + "  primary_scale (float=" + primary_.scale_ + "):");
         println("    number of primary candidates is proportional to the number of candidates.");
         println(String + "  primary_power (float=" + primary_.power_ + "):");
@@ -397,6 +407,9 @@ Settings() {
             }
             kPrimaryFieldFixedNumber: {
                 return "fixed_number";
+            }
+            kPrimaryFieldExtras: {
+                return "extras";
             }
             kPrimaryFieldMultiplier: {
                 return "multiplier";
@@ -489,6 +502,10 @@ Settings() {
                 primary_.field_method_ = kPrimaryFieldFixedNumber;
                 return;
             }
+            if (value^ == "extras") {
+                primary_.field_method_ = kPrimaryFieldExtras;
+                return;
+            }
             if (value^ == "multiplier") {
                 primary_.field_method_ = kPrimaryFieldMultiplier;
                 return;
@@ -502,6 +519,11 @@ Settings() {
         if (option^ == "primary_ncandidates") {
             primary_.ncandidates_ = value^.to_int();
             primary_.field_method_ = kPrimaryFieldFixedNumber;
+            return;
+        }
+        if (option^ == "primary_nextra_candidates") {
+            primary_.nextra_candidates_ = value^.to_int();
+            primary_.field_method_ = kPrimaryFieldExtras;
             return;
         }
         if (option^ == "primary_scale") {
@@ -596,6 +618,7 @@ Settings() {
         println(String + " axis_weight_method              : " + axis_weight_method_name(axis_weight_method_));
         println(String + " primary_field_method            : " + field_method_name(primary_.field_method_));
         println(String + " primary_ncandidates             : " + primary_.ncandidates_);
+        println(String + " primary_nextra_candidates       : " + primary_.nextra_candidates_);
         println(String + " primary_scale                   : " + primary_.scale_);
         println(String + " primary_power                   : " + primary_.power_);
         println(String + " primary_reduction_method        : " + reduction_method_name(primary_.reduction_method_));

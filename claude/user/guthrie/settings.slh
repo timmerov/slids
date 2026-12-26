@@ -15,6 +15,7 @@ candidates are chosen at random from the electorate.
 enum PrimaryFieldMethod (
     kPrimaryFieldNone,              /* ncandidates_ */
     kPrimaryFieldFixedNumber,       /* primary_.ncandidates_ */
+    kPrimaryFieldExtras,            /* ncandidates_ + primary_.nextra_candidates_ */
     kPrimaryFieldMultiplier,        /* ncandidates_ * primary_.scale_ */
     kPrimaryFieldPowerFunction      /* nvoters_ ^ primary_.power_ */
 );
@@ -43,6 +44,11 @@ Primary(
     this number will be corrected based on the method by the test runner.
     */
     int ncandidates_,
+
+    /*
+    number of extra candidates in the primary.
+    */
+    int nextra_candidates_,
 
     /*
     number of primary candidates is proportional to the number of candidates.
