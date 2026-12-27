@@ -27,63 +27,95 @@ ElectoralMethod : BenhamMethod() {
     ) {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
+        bloc_map = ^g_runner.bloc_map_;
 
-        /* initialize number of wins for each candidate. */
+        /* wins for each candidate. */
         Vector<int> wins;
         wins.reserve(ncandidates);
         wins.resize(ncandidates);
-        for (i : 0..ncandidates) {
-            wins[i] = 0;
-        }
 
-        /* count head to head victories. */
-        for (i : 0..ncandidates) {
-            for (k : (i + 1)..ncandidates) {
-                a = i;
-                b = k;
-                avotes = g_runner.pairwise_.count(a, b);
-                bvotes = g_runner.pairwise_.count(b, a);
-                bwins = g_runner.pairwise_.is_winner(b, a);
-                if (bwins) {
-                    a <--> b;
-                    avotes <--> bvotes;
+        /* track eliminated candidates. */
+        eliminated = 0;
+
+        /* continue until there's a condorcet winner. */
+        for (target_wins : (ncandidates-1)..>0) {
+            /* clear the win counts. */
+            for (p^ : wins) {
+                p^ = 0;
+            }
+
+            /* count pairwise victories. */
+            for (a : 0..(ncandidates-1)) {
+                bit = 1 << a;
+                if (eliminated & bit) {
+                    continue;
                 }
-                ++wins[a];
+                for (b : (a + 1)..ncandidates) {
+                    bit = 1 << b;
+                    if (eliminated & bit) {
+                        continue;
+                    }
+                    awins = g_runner.pairwise_.is_winner(a, b);
+                    if (awins) {
+                        ++wins[a];
+                    } else {
+                        ++wins[b];
+                    }
+                }
             }
-        }
 
-        /*
-        find the candidate with the most wins.
-        find the average utility while we're here.
-        */
-        int max = -1;
-        winner_ = -1;
-        int nwinners = 0;
-        float64 total_utility = 0.0;
-        for (i : 0..ncandidates) {
-            int w = wins[i];
-            bool sum_it = false;
-            if (max == w) {
-                ++nwinners;
-                sum_it = true;
-            } else if (max < w) {
-                winner_ = i;
-                nwinners = 1;
-                max = w;
-                total_utility = 0.0;
-                sum_it = true;
+            /* find the condorcet winner. */
+            winner_ = -1;
+            for (c : 0..ncandidates) {
+                if (wins[c] == target_wins) {
+                    winner_ = c;
+                    break outer_loop;
+                }
             }
-            if (sum_it) {
-                total_utility += candidates^[i].utility_;
-            }
-        }
 
-        /*
-        average the utility for all candidates in the cycle if any.
-        accumulate for the summary.
-        */
-        float64 utility = total_utility / (float64=nwinners);
-        total_utility_ += utility;
+            /*
+            count first place votes.
+            we will re-use wins.
+            */
+            for (p^ : wins) {
+                p^ = 0;
+            }
+            eligible = ~eliminated;
+            for (it : bloc_map^) {
+                for (i : 0..ncandidates) {
+                    which = it^.rankings_[i];
+                    bit = 1 << which;
+                    if (eligible & bit) {
+                        wins[which] += it^.bloc_.size_;
+                        break;
+                    }
+                }
+            }
+
+            /* find the candidate with the fewest first place votes. */
+            loser = -1;
+            min int = 0x7FFFFFFF;
+            for (c : 0..ncandidates) {
+                bit = 1 << c;
+                if (eliminated & bit) {
+                    continue;
+                }
+                count = wins[c];
+                if (min >= count) {
+                    loser = c;
+                    min = count;
+                }
+            }
+
+            /* remove the loser. */
+            bit = 1 << loser;
+            eliminated |= bit;
+
+        } :outer_loop;
+
+        /* accumulate the utility. */
+        candidate = ^candidates^[winner_];
+        total_utility_ += candidate^.utility_;
     }
 
     /*
