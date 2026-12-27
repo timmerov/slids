@@ -21,7 +21,6 @@ borda count 0 for first, 1 for second, ...
 lowest total wins.
 */
 ElectoralMethod : BordaMethod() {
-
     _() { }
     virtual ~() { }
 

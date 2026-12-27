@@ -7,7 +7,6 @@ coombs electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : CoombsMethod() {
     _();

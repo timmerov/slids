@@ -20,7 +20,6 @@ find the plurality runoff winner.
 if there is no majority, then the top two go head to head.
 */
 ElectoralMethod : PluralityRunoffMethod() {
-
     _() { }
     virtual ~() { }
 

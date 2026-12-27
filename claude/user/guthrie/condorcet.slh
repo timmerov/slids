@@ -7,7 +7,6 @@ condorcet electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : CondorcetMethod(
     int loser_,

@@ -18,7 +18,6 @@ alias slids;
 condorcet wins the most head to head races.
 */
 ElectoralMethod : CondorcetMethod() {
-
     _() { }
     virtual ~() { }
 

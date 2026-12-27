@@ -18,7 +18,6 @@ alias slids;
 find the plurality winner.
 */
 ElectoralMethod : PluralityMethod() {
-
     _() { }
     virtual ~() { }
 

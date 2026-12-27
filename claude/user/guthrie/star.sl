@@ -31,7 +31,6 @@ find the star winner.
 assign a score from 0 to 5 based on utilities for each block.
 */
 ElectoralMethod : StarMethod() {
-
     _() { }
     virtual ~() { }
 

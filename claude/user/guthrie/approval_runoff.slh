@@ -7,7 +7,6 @@ approval runoff electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : ApprovalRunoffMethod() {
     _();

@@ -30,7 +30,6 @@ bucklin voting.
 while no greatest majority winner, accumulate the next choices.
 */
 ElectoralMethod : BucklinMethod() {
-
     _() { }
     virtual ~() { }
 

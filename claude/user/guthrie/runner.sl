@@ -251,6 +251,17 @@ maximal lotteries - condorcet completion.
 non-smith condorcet.
 star - range plus automatic runoff of the top two.
 cumulative voting - split 1.0 votes among candidates.
+
+i will need to add condorcet completion methods.
+and condorcet compatible methods.
+claude Suggested set: minimax, Schulze, Ranked Robin, Benham, BTR-IRV and Baldwin
+minimax: W's smallest number of pairwise votes is larger than any other's.
+schulze: uses beatpath. if A>B and B>C then A>C = max(A>C, min(A>B, B>C)).
+  repeat until nothing changes. score is min(A>X). winner has max score.
+copeland (ranked robin): winner from copeland set. borda breaks ties.
+benham: irv until there's a cw.
+btr-irv: lowest two irv counts tested pairwise. loser eliminated. repeat.
+baldwin: lowest borda count is eliminated. re-run borda count.
 */
 
 import slids.algorithm;
@@ -266,19 +277,6 @@ import method;
 import random;
 import runner;
 import settings;
-
-/* methods */
-import approval;
-import approval_runoff;
-import borda;
-import bucklin;
-import condorcet;
-import coombs;
-import instant_runoff;
-import plurality;
-import plurality_runoff;
-import range;
-import star;
 alias slids;
 
 stdc import {
@@ -432,15 +430,29 @@ TestRunner() {
         methods_.append(^anti_plurality_);
         methods_.append(^approval_);
         methods_.append(^approval_runoff_);
+        methods_.append(^baldwin_);
+        methods_.append(^benham_);
         methods_.append(^borda_);
+        methods_.append(^bottom_two_runoff_);
         methods_.append(^bucklin_);
         methods_.append(^condorcet_);
         methods_.append(^coombs_);
+        methods_.append(^copeland_);
         methods_.append(^instant_runoff_);
+        methods_.append(^minimax_);
         methods_.append(^plurality_);
         methods_.append(^plurality_runoff_);
         methods_.append(^range_);
+        methods_.append(^schulze_);
         methods_.append(^star_);
+
+        /* sanity check. */
+        nmethods int = methods_.size();
+        if (nmethods != ElectoralMethod:g_nmethods) {
+            println(String + "Error: Missing method. Expected " + ElectoralMethod:g_nmethods
+                + " got " + nmethods + ".");
+            stdc:exit(1);
+        }
 
         methods_sorted_ = methods_;
 
@@ -456,15 +468,21 @@ TestRunner() {
         anti_plurality_.name_ = "anti-plurality";
         approval_.name_ = "approval";
         approval_runoff_.name_ = "approval runoff";
+        baldwin_.name_ = "Baldwin";
+        benham_.name_ = "Benham";
         borda_.name_ = "Borda";
+        bottom_two_runoff_.name_ = "bottom two runoff";
         bucklin_.name_ = "Bucklin";
         condorcet_.name_ = "Condorcet";
         coombs_.name_ = "Coombs";
+        copeland_.name_ = "Copeland";
         guthrie_.name_ = "Guthrie";
         instant_runoff_.name_ = "instant runoff";
+        minimax_.name_ = "minimax";
         plurality_.name_ = "plurality";
         plurality_runoff_.name_ = "plurality runoff";
         range_.name_ = "range";
+        schulze_.name_ = "Schulze";
         star_.name_ = "star";
     }
 

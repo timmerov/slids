@@ -7,7 +7,6 @@ star electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : StarMethod() {
     _();

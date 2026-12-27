@@ -19,7 +19,6 @@ find the two round approval winner where the top two have a runoff.
 use the approvals stored when the bloc was created.
 */
 ElectoralMethod : ApprovalRunoffMethod() {
-
     _() { }
     virtual ~() { }
 

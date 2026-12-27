@@ -19,7 +19,6 @@ find the approval winner.
 use the approvals stored when the bloc was created.
 */
 ElectoralMethod : ApprovalMethod() {
-
     _() { }
     virtual ~() { }
 

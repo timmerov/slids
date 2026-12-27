@@ -18,7 +18,6 @@ alias slids;
 find the coombs winner.
 */
 ElectoralMethod : CoombsMethod() {
-
     _() { }
     virtual ~() { }
 

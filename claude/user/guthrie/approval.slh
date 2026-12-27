@@ -7,7 +7,6 @@ approval electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : ApprovalMethod() {
     _();

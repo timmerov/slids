@@ -18,7 +18,6 @@ alias slids;
 find the anti-plurality winner.
 */
 ElectoralMethod : AntiPluralityMethod() {
-
     _() { }
     virtual ~() { }
 

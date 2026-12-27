@@ -7,7 +7,6 @@ borda count electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : BordaMethod() {
     _();

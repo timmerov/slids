@@ -20,7 +20,6 @@ find the range (score) voting winner.
 assign a range based on quantized utilities for each bloc.
 */
 ElectoralMethod : RangeMethod() {
-
     _() { }
     virtual ~() { }
 

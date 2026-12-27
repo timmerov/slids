@@ -7,7 +7,6 @@ plurality electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : PluralityMethod() {
     _();

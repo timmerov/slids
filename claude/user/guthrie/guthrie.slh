@@ -7,7 +7,6 @@ guthrie electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : GuthrieMethod() {
     _();

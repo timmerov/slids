@@ -7,7 +7,6 @@ bucklin electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : BucklinMethod() {
     _();

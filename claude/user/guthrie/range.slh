@@ -7,7 +7,6 @@ range (score) electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : RangeMethod() {
     _();

@@ -18,7 +18,6 @@ alias slids;
 find the guthrie winner.
 */
 ElectoralMethod : GuthrieMethod() {
-
     _() { }
     virtual ~() { }
 

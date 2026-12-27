@@ -19,7 +19,6 @@ alias slids;
 instant runoff voting.
 */
 ElectoralMethod : InstantRunoffMethod() {
-
     _() { }
     virtual ~() { }
 

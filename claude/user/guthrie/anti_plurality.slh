@@ -7,7 +7,6 @@ anti-plurality electoral method.
 */
 
 import method;
-import settings;
 
 ElectoralMethod : AntiPluralityMethod() {
     _();
