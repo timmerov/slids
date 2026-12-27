@@ -31,7 +31,7 @@ ElectoralMethod : BordaMethod() {
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
-        /* initialize number of wins for each candidate. */
+        /* initialize counts for each candidate. */
         Vector<int> counts;
         counts.reserve(ncandidates);
         counts.resize(ncandidates);

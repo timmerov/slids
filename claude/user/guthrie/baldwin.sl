@@ -26,68 +26,78 @@ ElectoralMethod : BaldwinMethod() {
     virtual void find_winner(
         bool quiet
     ) {
-        int ncandidates = g_settings.ncandidates_;
+        ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
+        bloc_map = ^g_runner.bloc_map_;
 
-        /* initialize number of wins for each candidate. */
-        Vector<int> wins;
-        wins.reserve(ncandidates);
-        wins.resize(ncandidates);
-        for (i : 0..ncandidates) {
-            wins[i] = 0;
-        }
+        /*
+        borda counts for each candidate.
+        technically, the anti-borda counts:
+        0 for first place.
+        N-1 for last place.
+        */
+        Vector<int> counts;
+        counts.reserve(ncandidates);
+        counts.resize(ncandidates);
 
-        println("Baldwin results:");
-        /* count head to head victories. */
-        for (i : 0..ncandidates) {
-            for (k : (i + 1)..ncandidates) {
-                a = i;
-                b = k;
-                avotes = g_runner.pairwise_.count(a, b);
-                bvotes = g_runner.pairwise_.count(b, a);
-                bwins = g_runner.pairwise_.is_winner(b, a);
-                if (bwins) {
-                    a <--> b;
-                    avotes <--> bvotes;
+        /* track the eliminated candidates. */
+        eliminated = 0;
+
+        /* n-1 rounds. */
+        for (round : 0..(ncandidates-1)) {
+            /* clear counts. */
+            for (p^ : counts) {
+                p^ = 0;
+            }
+
+            /* for each voter bloc. */
+            for (it : bloc_map^) {
+                bscore = 0;
+                for (i : 0..ncandidates) {
+                    which = it^.rankings_[i];
+                    bit = 1 << which;
+                    if (eliminated & bit) {
+                        continue;
+                    }
+                    counts[which] += bscore * it^.bloc_.size_;
+                    ++bscore;
                 }
-                println(String + " " + candidates^[a].name_ + " (" + avotes
-                    + ") > " + candidates^[b].name_ + " (" + bvotes + ")");
-                ++wins[a];
             }
+
+            /* find the highest count. */
+            loser = -1;
+            max = -1;
+            for (c : 0..ncandidates) {
+                /*
+                the earlier candidate wins ties.
+                the later candidate is eliminated.
+                */
+                count = counts[c];
+                if (max <= count) {
+                    loser = c;
+                    max = count;
+                }
+            }
+
+            /* eliminate them. */
+            bit = 1 << loser;
+            eliminated |= bit;
         }
 
-        /*
-        find the candidate with the most wins.
-        find the average utility while we're here.
-        */
-        int max = -1;
+        /* find the remaining candidate. */
+        eligible = ~eliminated;
         winner_ = -1;
-        int nwinners = 0;
-        float64 total_utility = 0.0;
-        for (i : 0..ncandidates) {
-            int w = wins[i];
-            bool sum_it = false;
-            if (max == w) {
-                ++nwinners;
-                sum_it = true;
-            } else if (max < w) {
-                winner_ = i;
-                nwinners = 1;
-                max = w;
-                total_utility = 0.0;
-                sum_it = true;
-            }
-            if (sum_it) {
-                total_utility += candidates^[i].utility_;
+        for (c : 0..ncandidates) {
+            bit = 1 << c;
+            if (eligible & bit) {
+                winner_ = c;
+                break;
             }
         }
 
-        /*
-        average the utility for all candidates in the cycle if any.
-        accumulate for the summary.
-        */
-        float64 utility = total_utility / (float64=nwinners);
-        total_utility_ += utility;
+        /* accumulate the utility. */
+        candidate = ^candidates^[winner_];
+        total_utility_ += candidate^.utility_;
     }
 
     /*

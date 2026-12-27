@@ -36,7 +36,6 @@ ElectoralMethod : CopelandMethod() {
             wins[i] = 0;
         }
 
-        println("Copeland results:");
         /* count head to head victories. */
         for (i : 0..ncandidates) {
             for (k : (i + 1)..ncandidates) {
@@ -49,8 +48,6 @@ ElectoralMethod : CopelandMethod() {
                     a <--> b;
                     avotes <--> bvotes;
                 }
-                println(String + " " + candidates^[a].name_ + " (" + avotes
-                    + ") > " + candidates^[b].name_ + " (" + bvotes + ")");
                 ++wins[a];
             }
         }

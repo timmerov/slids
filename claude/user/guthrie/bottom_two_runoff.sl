@@ -38,7 +38,6 @@ ElectoralMethod : BottomTwoRunoffMethod() {
             wins[i] = 0;
         }
 
-        println("bottom two runoff results:");
         /* count head to head victories. */
         for (i : 0..ncandidates) {
             for (k : (i + 1)..ncandidates) {
@@ -51,8 +50,6 @@ ElectoralMethod : BottomTwoRunoffMethod() {
                     a <--> b;
                     avotes <--> bvotes;
                 }
-                println(String + " " + candidates^[a].name_ + " (" + avotes
-                    + ") > " + candidates^[b].name_ + " (" + bvotes + ")");
                 ++wins[a];
             }
         }

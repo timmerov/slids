@@ -42,7 +42,6 @@ ElectoralMethod : SchulzeMethod() {
             wins[i] = 0;
         }
 
-        println("Schulze results:");
         /* count head to head victories. */
         for (i : 0..ncandidates) {
             for (k : (i + 1)..ncandidates) {
@@ -55,8 +54,6 @@ ElectoralMethod : SchulzeMethod() {
                     a <--> b;
                     avotes <--> bvotes;
                 }
-                println(String + " " + candidates^[a].name_ + " (" + avotes
-                    + ") > " + candidates^[b].name_ + " (" + bvotes + ")");
                 ++wins[a];
             }
         }
