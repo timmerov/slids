@@ -87,13 +87,6 @@ ElectoralMethod : AntiPluralityMethod() {
             }
 
             /*
-            if A beats W (the winner) then strategically voting
-            to make A the winner is good strategic voting.
-            we're looking for both good and bad strategic voting.
-            */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-
-            /*
             the W>A voters are going to vote honestly.
             we need to know the W>A and A>W counts for each candidate.
             check the victory margin for A v X.
@@ -159,6 +152,13 @@ ElectoralMethod : AntiPluralityMethod() {
             if (deficit > surplus) {
                 continue;
             }
+
+            /*
+            if A beats W (the winner) then strategically voting
+            to make A the winner is good strategic voting.
+            we're looking for both good and bad strategic voting.
+            */
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
             /* save new minimums. */
             if (a_beats_w) {

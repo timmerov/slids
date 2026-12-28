@@ -86,13 +86,6 @@ ElectoralMethod : PluralityMethod() {
             }
 
             /*
-            if A beats W (the winner) then strategically voting
-            to make A the winner is good strategic voting.
-            otherwise it's bad strategic voting.
-            */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-
-            /*
             we never change votes for winner.
             we only add counts to A.
             so we only need to count A votes and W votes.
@@ -134,6 +127,13 @@ ElectoralMethod : PluralityMethod() {
             if (xtoa_pool < required) {
                 continue;
             }
+
+            /*
+            if A beats W (the winner) then strategically voting
+            to make A the winner is good strategic voting.
+            otherwise it's bad strategic voting.
+            */
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
             /* save new minimums. */
             if (a_beats_w) {

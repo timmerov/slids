@@ -145,13 +145,6 @@ ElectoralMethod : BordaMethod() {
             }
 
             /*
-            if A beats W (the winner) then strategically voting
-            to make A the winner is good strategic voting.
-            otherwise it's bad strategic voting.
-            */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-
-            /*
             the pool of minions is all A>W blocs.
             some are honest.
             some vote strategically.
@@ -308,6 +301,13 @@ ElectoralMethod : BordaMethod() {
                 row = LP:Expr + borda_expr[a] + lt_or_lte(a,c) + borda_expr[c];
                 lp.add_row(row);
             }
+
+            /*
+            if A beats W (the winner) then strategically voting
+            to make A the winner is good strategic voting.
+            otherwise it's bad strategic voting.
+            */
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find a solution. */
             lp.solve();

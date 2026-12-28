@@ -380,19 +380,7 @@ ElectoralMethod : StarMethod() {
                     lp.add_row(row);
                 }
 
-                /*
-                find a solution.
-                this problem is somewhat notorious for being difficult for the
-                linear programming solver to solve.
-                so we'll use the slower (possibly) safer experimental method.
-                */
-                /*
-                if (a_beats_w) {
-                    lp.solve_experimental(min_angels);
-                } else {
-                    lp.solve_experimental(min_minions);
-                }
-                */
+                /* find a solution. */
                 lp.solve();
                 if (a_beats_w) {
                     lp.solve_integral(min_angels);

@@ -107,13 +107,6 @@ ElectoralMethod : RangeMethod() {
             //dump(#a);
             //lp.verbose_ = (a == 2);
 
-            /*
-            if A beats W (the winner) then strategically voting
-            to make A the winner is good strategic voting.
-            otherwise it's bad strategic voting.
-            */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
-
             /* begin linear programming. */
             lp.reset();
 
@@ -191,6 +184,13 @@ ElectoralMethod : RangeMethod() {
                 row = rating_exprs[a] + gt_or_gte(a,c) + rating_exprs[c];
                 lp.add_row(row);
             }
+
+            /*
+            if A beats W (the winner) then strategically voting
+            to make A the winner is good strategic voting.
+            otherwise it's bad strategic voting.
+            */
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find a solution. */
             lp.solve();
