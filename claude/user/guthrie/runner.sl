@@ -1453,11 +1453,34 @@ TestRunner() {
 
         ntrials float = g_settings.ntrials_;
 
+        /* the first part. */
         println("Correlations by method:");
+        last_col = n / 2;
         for (a : 0..(n-1)) {
             metha = methods_[a];
             s = String + " " + sfmt*metha^.name_ + ":";
-            for (b : (n-1)..>a) {
+            lim = math:max(a, last_col);
+            for (b : (n-1)..>lim) {
+                count float = correlation_.count(a, b);
+                pct = 100.0 * count / ntrials;
+                s += nfmt*pct + "%";
+            }
+            if (a > last_col) {
+                methb = methods_[a];
+                s += "   ^-";
+                s += methb^.name_;
+            }
+            println(s);
+        }
+        meth = methods_[n-1];
+        s = sfmt*"" + "     ^-" + meth^.name_;
+        println(s);
+
+        /* the second part. */
+        for (a : 0..last_col) {
+            metha = methods_[a];
+            s = String + " " + sfmt*metha^.name_ + ":";
+            for (b : last_col..>a) {
                 count float = correlation_.count(a, b);
                 pct = 100.0 * count / ntrials;
                 s += nfmt*pct + "%";
@@ -1469,8 +1492,7 @@ TestRunner() {
             }
             println(s);
         }
-
-        meth = methods_[n-1];
+        meth = methods_[last_col];
         s = sfmt*"" + "     ^-" + meth^.name_;
         println(s);
     }
