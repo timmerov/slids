@@ -142,6 +142,7 @@ ElectoralMethod : InstantRunoffMethod() {
         quick feasibility test.
         if W has > 1/3 of the votes the election cannot be stolen.
         */
+        safe_from_villain = false;
         wvotes = 0;
         for (it : bloc_map^) {
             which = it^.rankings_[0];
@@ -150,7 +151,7 @@ ElectoralMethod : InstantRunoffMethod() {
             }
         }
         if (3*wvotes > nvoters) {
-            return;
+            safe_from_villain = true;
         }
 
         LP lp;
@@ -184,6 +185,13 @@ ElectoralMethod : InstantRunoffMethod() {
             otherwise it's bad strategic voting.
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+
+            /* apply the quick feasibility check. */
+            if (a_beats_w == false) {
+                if (safe_from_villain) {
+                    continue;
+                }
+            }
 
             /*
             the strategy:

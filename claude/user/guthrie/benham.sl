@@ -121,33 +121,26 @@ ElectoralMethod : BenhamMethod() {
     /*
     analyze strategic voting.
 
-    start with 3 candidates ABW.
-    if W has a majority* of the first place votes then W wins.
-    if W is the condorcet winner then A must manufacture a cycle.
-    if B>A then W wins.
-    if there are not enough AWB voters to become ABW (or BAW) then W wins.
-    in addition, A,B must have more first place votes than W.
-    if W has more than 1/3 of the first place votes W wins.
-    W must have fewer first place votes than A,B.
-    ABW voters switch to BAW.
+    start with 3 candidates ABC where A!=B, A!=C, A!=W, B!=W.
+    C may be W.
+    the W>A votes are fixed.
+    the A>W blocs may vote strategically.
+    we want A to win this contest.
+    two possibilities:
+    - A is the condorcet winner.
+    - ABC cycle and C is eliminated.
+    note: ACB where C!=W is tested a different 3 candidate set.
+    AWB where C=W can't happen because either
+    - A is the hero and A>B pairwise - no cycle, or
+    - A is the villain and W>A pairwise - no cycle.
 
     for each viable 3 way race, add a 4th candidate D.
-    D has at least one loss.
+    D has at least one loss - pick ABC.
     D has the fewest first place votes.
 
     for each viable 4 way race, add a 5th candidate E.
-    E has at least one loss.
+    E has at least one loss - pick ABCD.
     E has the fewest first place votes.
-
-    pick a round where A becomes the condorcet winner.
-    count pairwise votes.
-    for prior rounds:
-    pick an elimination order.
-    every eligible candidate must lose to some other candidate.
-    try all combinations.
-    prune impossible combinations.
-    can't have A>B and B>A.
-    if A>B by honest voters then the minion pool must be large enough to flip to B>A.
     */
     virtual void strategic_voting() {
 
@@ -158,8 +151,9 @@ ElectoralMethod : BenhamMethod() {
 
         /*
         quick feasibility test.
-        if W has > 1/3 of the votes the election cannot be stolen.
+        if W has > 1/3 of the votes the election cannot be stolen by a villain.
         */
+        safe_from_villain = false;
         wvotes = 0;
         for (it : bloc_map^) {
             which = it^.rankings_[0];
@@ -168,12 +162,17 @@ ElectoralMethod : BenhamMethod() {
             }
         }
         if (3*wvotes > nvoters) {
-            return;
+            safe_from_villain = true;
         }
 
         LP lp;
-        Vector<int> who_beats_whom;
-        who_beats_whom.resize(ncandidates);
+        Vector<BlocMapIter> aw_blocs;
+        Vector<BlocMapIter> wa_blocs;
+        Vector<int> first_place_votes;
+        first_place_votes.resize(ncandidates);
+        Vector<int> pairwise_votes;
+        sz = ncandidates * ncandidates;
+        pairwise_votes.resize(sz);
 
         /*
         we're looking for the minimum number of strategic
@@ -187,6 +186,7 @@ ElectoralMethod : BenhamMethod() {
 
         println(" Benham strategic voting:");
         for (a : 0..ncandidates) {
+            /* A cannot be the winner. */
             if (a == winner_) {
                 continue;
             }
@@ -198,8 +198,15 @@ ElectoralMethod : BenhamMethod() {
             */
             a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
+            /* apply the quick feasibility check. */
+            if (a_beats_w == false) {
+                if (safe_from_villain) {
+                    continue;
+                }
+            }
+
             aname = candidates^[a].name_;
-            s = String + "  " + aname + " is potential ";
+            s = String + "  " + aname + " is a potential ";
             if (a_beats_w) {
                 s += "hero.";
             } else {
@@ -207,66 +214,154 @@ ElectoralMethod : BenhamMethod() {
             }
             println(s);
 
-            /*
-            ==tsc==
-            we need enough minions to give W a loss.
-            if we can't do that then we're done.
-
-            */
-
-            for (round_a_wins : 0..(ncandidates-1)) {
-                println(String + "   wins in round: " + round_a_wins);
-
-                for (round : 0..round_a_wins) {
-                    println(String + "    round: " + round);
-
-                    /* initialize who beats whom. */
-                    for (who : 0..ncandidates) {
-                        for (whom : 0..ncandidates) {
-                            /* A cannot lose to A. */
-                            if (whom == who) {
-                                continue;
-                            }
-                            /* A cannot lose to B if A beats B. */
-                            if (whom < who) {
-                                if (who_beats_whom[whom] == who) {
-                                    continue;
-                                }
-                            }
-                            who_beats_whom[who] = whom;
-                            break;
-                        }
+            /* separate A>W and W>A blocs. */
+            aw_blocs.clear();
+            wa_blocs.clear();
+            pool = 0;
+            for (it : bloc_map^) {
+                for (which : it^.rankings_) {
+                    if (which == a) {
+                        aw_blocs.append(it);
+                        pool += it^.bloc_.size_;
+                        break;
                     }
-
-                    while() {
-                        s = String + "     " + who_beats_whom.to_string();
-                        println(s);
-
-                        /* advance who beats whom. */
-                        done = false;
-                        who = ncandidates - 1;
-                        whom = who_beats_whom[who];
-                        ++whom;
-                        if (who == whom) {
-                            ++whom;
-                        }
-                        if (whom < who) {
-                            if (who_beats_whom[whom] == who) {
-                                ++whom;
-                            }
-                        }
-                        if (whom >= ncandidates) {
-                            done = true;
-                        }
-                        if (done == false) {
-                            who_beats_whom[who] = whom;
-                        }
-                        if (done) {
-                            break;
-                        }
+                    if (which == winner_) {
+                        wa_blocs.append(it);
+                        break;
                     }
                 }
+            }
 
+            for (b : 0..ncandidates) {
+                /* B cannot be A or the winner. */
+                if (b == a || b == winner_) {
+                    continue;
+                }
+
+                for (c : 0..ncandidates) {
+                    /* C cannot be A or B. C can be the winner. */
+                    if (c == a || c == b) {
+                        continue;
+                    }
+
+                    /*
+                    we need to make A win.
+                    the W>A votes are fixed.
+                    A>W votes can be changed.
+                    A wins if A>B and A>C.
+                    A wins if A>B>C>A pairwise and C has fewest first place votes.
+                    */
+                    viable = false;
+
+                    /* clear vote counts. */
+                    for (p^ : pairwise_votes) {
+                        p^ = 0;
+                    }
+                    for (p^ : first_place_votes) {
+                        p^ = 0;
+                    }
+
+                    /* add fixed first place votes. */
+                    for (it : wa_blocs) {
+                        for (i : 0..ncandidates) {
+                            which = it^.rankings_[i];
+                            if (which == a || which == b || which == c) {
+                                first_place_votes[which] += it^.bloc_.size_;
+                                break;
+                            }
+                        }
+                    }
+
+                    /* add fixed pairwise votes. */
+                    for (it : wa_blocs) {
+                        for (i : 0..(ncandidates-1)) {
+                            ci = it^.rankings_[i];
+                            for (k : (i+1)..ncandidates) {
+                                ck = it^.rankings_[k];
+                                idx = ci * ncandidates + ck;
+                                pairwise_votes[idx] += it^.bloc_.size_;
+                            }
+                        }
+                    }
+
+                    /*
+                    convert pairwise vote counts to margins and deficits.
+                    >=0 is how many votes you can lose and still win.
+                    <0 is how many votes you need to gain in order to win.
+                    */
+                    for (i : 0..(ncandidates-1)) {
+                        for (k : (i+1)..ncandidates) {
+                            if (i == k) {
+                                continue;
+                            }
+
+                            ikx = i * ncandidates + k;
+                            kix = k * ncandidates + i;
+                            diff = pairwise_votes[ikx] - pairwise_votes[kix];
+                            pairwise_votes[ikx] = diff;
+                            pairwise_votes[kix] = - diff - 1;
+                        }
+                    }
+
+                    abx = a * ncandidates + b;
+                    acx = a * ncandidates + c;
+                    bcx = b * ncandidates + c;
+                    ab_margin = pairwise_votes[abx];
+                    ac_margin = pairwise_votes[acx];
+                    bc_margin = pairwise_votes[bcx];
+                    a_firsts = first_place_votes[a];
+                    b_firsts = first_place_votes[b];
+                    c_firsts = first_place_votes[c];
+
+                    /*
+                    check if A can be condorcet winner.
+                    make all minions vote ABC (or BAC).
+                    */
+                    if (ab_margin + pool >= 0 && ac_margin + pool >= 0) {
+                        viable = true;
+                    }
+
+                    /*
+                    check for ABC cycle that eliminates C.
+                    the pool must be able to cover the:
+                    - pairwise deficits and
+                    - first place deficits.
+                    */
+                    /* loose test. */
+                    if (ab_margin + pool >= 0 && bc_margin + pool >= 0) {
+                        a_needs = 0;
+                        if (a_firsts <= c_firsts) {
+                            a_needs = c_firsts - a_firsts;
+                            if (a > c) {
+                                ++a_needs;
+                            }
+                        }
+                        b_needs = 0;
+                        if (b_firsts <= c_firsts) {
+                            b_needs = c_firsts - b_firsts;
+                            if (b > c) {
+                                ++b_needs;
+                            }
+                        }
+                        if (a_needs + b_needs <= pool) {
+                            /* tight test. */
+                            if (ab_margin + pool - 2 * b_needs >= 0) {
+                                viable = true;
+                            }
+                        }
+                    }
+
+                    if (viable == false) {
+                        continue;
+                    }
+                    bname = candidates^[b].name_;
+                    cname = candidates^[c].name_;
+                    s = String + "   " + aname + bname + cname;
+                    println(s);
+                }
+            }
+
+            /*
                 lp.reset();
 
                 /* find a solution. */
@@ -287,7 +382,7 @@ ElectoralMethod : BenhamMethod() {
                         min_minions = lp.get_minimum();
                     }
                 }
-            }
+            */ lp; a_beats_w;
         }
 
         /* save stats for villains. */
