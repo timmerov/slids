@@ -148,7 +148,7 @@ ElectoralMethod : BaldwinMethod() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
         min_minions = -1;

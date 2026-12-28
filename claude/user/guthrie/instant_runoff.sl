@@ -136,6 +136,22 @@ ElectoralMethod : InstantRunoffMethod() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
+        nvoters = g_settings.nvoters_;
+
+        /*
+        quick feasibility test.
+        if W has > 1/3 of the votes the election cannot be stolen.
+        */
+        wvotes = 0;
+        for (it : bloc_map^) {
+            which = it^.rankings_[0];
+            if (which == winner_) {
+                wvotes += it^.bloc_.size_;
+            }
+        }
+        if (3*wvotes > nvoters) {
+            return;
+        }
 
         LP lp;
         votes_size = ncandidates * ncandidates;

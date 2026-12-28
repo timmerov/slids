@@ -121,147 +121,205 @@ ElectoralMethod : BenhamMethod() {
     /*
     analyze strategic voting.
 
-    A needs to create an A>B>W>A cycle.
-    where A>B and W>A head to head.
-    some AWB need to vote ABW.
-    this may change votes for XvB.
-    but they are harmless.
-    they can only help B.
-    B can never be the condorcet winner.
+    start with 3 candidates ABW.
+    if W has a majority* of the first place votes then W wins.
+    if W is the condorcet winner then A must manufacture a cycle.
+    if B>A then W wins.
+    if there are not enough AWB voters to become ABW (or BAW) then W wins.
+    in addition, A,B must have more first place votes than W.
+    if W has more than 1/3 of the first place votes W wins.
+    W must have fewer first place votes than A,B.
+    ABW voters switch to BAW.
 
-    nit: we need to make W lose to B without making B the condorcet winner.
-    the algorithm does that.
-    it doesn't require A to be in the cycle.
-    nor does it need to.
-    the cycle thinking is a mental shortcut.
+    for each viable 3 way race, add a 4th candidate D.
+    D has at least one loss.
+    D has the fewest first place votes.
+
+    for each viable 4 way race, add a 5th candidate E.
+    E has at least one loss.
+    E has the fewest first place votes.
+
+    pick a round where A becomes the condorcet winner.
+    count pairwise votes.
+    for prior rounds:
+    pick an elimination order.
+    every eligible candidate must lose to some other candidate.
+    try all combinations.
+    prune impossible combinations.
+    can't have A>B and B>A.
+    if A>B by honest voters then the minion pool must be large enough to flip to B>A.
     */
     virtual void strategic_voting() {
-
-        /*
-        abort if there is already a cycle.
-
-        ==tsc==
-        can a hero/villain break a cycle?
-        */
-        if (winner_ < 0) {
-            return;
-        }
 
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
+        nvoters = g_settings.nvoters_;
+
+        /*
+        quick feasibility test.
+        if W has > 1/3 of the votes the election cannot be stolen.
+        */
+        wvotes = 0;
+        for (it : bloc_map^) {
+            which = it^.rankings_[0];
+            if (which == winner_) {
+                wvotes += it^.bloc_.size_;
+            }
+        }
+        if (3*wvotes > nvoters) {
+            return;
+        }
+
+        LP lp;
+        Vector<int> who_beats_whom;
+        who_beats_whom.resize(ncandidates);
 
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
-        with a min/maxxing villain candidate.
+        with a min/maxxing villain or hero candidate.
         */
         villain = -1;
         min_minions = -1;
+        hero = -1;
+        min_angels = -1;
 
+        println(" Benham strategic voting:");
         for (a : 0..ncandidates) {
             if (a == winner_) {
                 continue;
             }
 
-            /* W is the condorcet winner: W>A pairwise. */
+            /*
+            if A beats W (the winner) then strategically voting
+            to make A the winner is good strategic voting.
+            otherwise it's bad strategic voting.
+            */
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
 
-            /* find a B minions can push ahead of W. */
-            for (b : 0..ncandidates) {
-                /* B cannot be A W or beat A head to head. */
-                if (b == winner_) {
-                    continue;
-                }
-                if (b == a) {
-                    continue;
-                }
-                b_beats_a = g_runner.pairwise_.is_winner(b, a);
-                if (b_beats_a) {
-                    continue;
-                }
+            aname = candidates^[a].name_;
+            s = String + "  " + aname + " is potential ";
+            if (a_beats_w) {
+                s += "hero.";
+            } else {
+                s += "villain.";
+            }
+            println(s);
 
-                /* count BvW votes. */
-                bvotes = 0;
-                wvotes = 0;
-                for (it : bloc_map^) {
-                    for (which : it^.rankings_) {
-                        if (which == b) {
-                            bvotes += it^.bloc_.size_;
+            /*
+            ==tsc==
+            we need enough minions to give W a loss.
+            if we can't do that then we're done.
+
+            */
+
+            for (round_a_wins : 0..(ncandidates-1)) {
+                println(String + "   wins in round: " + round_a_wins);
+
+                for (round : 0..round_a_wins) {
+                    println(String + "    round: " + round);
+
+                    /* initialize who beats whom. */
+                    for (who : 0..ncandidates) {
+                        for (whom : 0..ncandidates) {
+                            /* A cannot lose to A. */
+                            if (whom == who) {
+                                continue;
+                            }
+                            /* A cannot lose to B if A beats B. */
+                            if (whom < who) {
+                                if (who_beats_whom[whom] == who) {
+                                    continue;
+                                }
+                            }
+                            who_beats_whom[who] = whom;
                             break;
                         }
-                        if (which == winner_) {
-                            wvotes += it^.bloc_.size_;
+                    }
+
+                    while() {
+                        s = String + "     " + who_beats_whom.to_string();
+                        println(s);
+
+                        /* advance who beats whom. */
+                        done = false;
+                        who = ncandidates - 1;
+                        whom = who_beats_whom[who];
+                        ++whom;
+                        if (who == whom) {
+                            ++whom;
+                        }
+                        if (whom < who) {
+                            if (who_beats_whom[whom] == who) {
+                                ++whom;
+                            }
+                        }
+                        if (whom >= ncandidates) {
+                            done = true;
+                        }
+                        if (done == false) {
+                            who_beats_whom[who] = whom;
+                        }
+                        if (done) {
                             break;
                         }
                     }
                 }
 
-                /* W is the condorcet winner: W>A pairwise. */
+                lp.reset();
 
-                /* count AWB minions. */
-                minions = 0;
-                for (it : bloc_map^) {
-                    arank = 0;
-                    brank = 0;
-                    wrank = 0;
-                    for (i : 0..ncandidates) {
-                        which = it^.rankings_[i];
-                        if (which == a) {
-                            arank = i;
-                        } else if (which == b) {
-                            brank = i;
-                        } else if (which == winner_) {
-                            wrank = i;
-                        }
-                    }
-                    if (arank < wrank && wrank < brank) {
-                        minions += it^.bloc_.size_;
-                    }
+                /* find a solution. */
+                lp.solve();
+                if (a_beats_w) {
+                    lp.solve_integral(min_angels);
+                } else {
+                    lp.solve_integral(min_minions);
                 }
 
-                /*
-                find the margin of victory.
-                W can lose this many votes and still beat B.
-                */
-                margin = victory_margin(winner_, b, wvotes, bvotes);
-                required = margin/2 + 1;
-
-                /* not enough minions. */
-                if (minions < required) {
-                    continue;
-                }
-
-                /* we have a villian. */
-                if (min_minions < 0 || min_minions > required) {
-                    villain = a;
-                    min_minions = required;
+                /* every solution is better. save it. */
+                if (lp.get_state() == kSolvedIntegral) {
+                    if (a_beats_w) {
+                        hero = a;
+                        min_angels = lp.get_minimum();
+                    } else {
+                        villain = a;
+                        min_minions = lp.get_minimum();
+                    }
                 }
             }
         }
 
-        /* no villain. */
-        if (villain < 0) {
-            return;
+        /* save stats for villains. */
+        if (villain >= 0) {
+            namev = candidates^[villain].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
+                + " strategic voters.");
+
+            ++nvillains_;
+            nminions_ += min_minions;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
         }
 
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-            + " voters to vote strategically.");
+        /* save stats for heroes. */
+        if (hero >= 0) {
+            nameh = candidates^[hero].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
+                + " strategic voters.");
 
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
+            ++nheroes_;
+            nangels_ += min_angels;
         }
     }
 
     virtual void print_strategic_results() {
         ElectoralMethod:print_strategic_results();
         if (g_settings.explain_strategies_) { void;
-            println("  W>A, A>B pairwise. AWB voters shift to ABW to create cycle.");
-            println("  Note: no completion rule.");
+            println("  A>W voters vote strategically.");
         }
     }
 }
