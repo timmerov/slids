@@ -6,6 +6,7 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 schulze electoral method.
 */
 
+import slids.algorithm;
 import slids.string;
 import slids.vector;
 import schulze;
@@ -21,8 +22,7 @@ A<B scores 0.
 a beatpath for A>C is A>B and B>C.
 the beatpath score is the minimum of A>B and B>C.
 the A>C score may be raised to the beatpath score.
-A's score is the minimum of its A>X scores.
-A wins if their score is the maximum of all candidates.
+A wins if A's beatpath beats or ties all other candidates.
 */
 ElectoralMethod : SchulzeMethod() {
     _() { }
@@ -34,62 +34,90 @@ ElectoralMethod : SchulzeMethod() {
         int ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
 
-        /* initialize number of wins for each candidate. */
-        Vector<int> wins;
-        wins.reserve(ncandidates);
-        wins.resize(ncandidates);
-        for (i : 0..ncandidates) {
-            wins[i] = 0;
+        /* initialize beatpath for each pair of candidates. */
+        Vector<int> beatpath;
+        sz = ncandidates * ncandidates;
+        beatpath.reserve(sz);
+        beatpath.resize(sz);
+        for (p^ : beatpath) {
+            p^ = 0;
         }
 
-        /* count head to head victories. */
-        for (i : 0..ncandidates) {
-            for (k : (i + 1)..ncandidates) {
-                a = i;
-                b = k;
-                avotes = g_runner.pairwise_.count(a, b);
-                bvotes = g_runner.pairwise_.count(b, a);
-                bwins = g_runner.pairwise_.is_winner(b, a);
-                if (bwins) {
-                    a <--> b;
-                    avotes <--> bvotes;
+        /* initialize to the winner's votes for.  */
+        for (a : 0..ncandidates) {
+            for (b : 0..ncandidates) {
+                if (a == b) {
+                    continue;
                 }
-                ++wins[a];
+                awins = g_runner.pairwise_.is_winner(a, b);
+                if (awins) {
+                    idx = a * ncandidates + b;
+                    beatpath[idx] = g_runner.pairwise_.count(a, b);
+                }
             }
         }
 
-        /*
-        find the candidate with the most wins.
-        find the average utility while we're here.
-        */
-        int max = -1;
+        /* follow beatpaths until there are no changes. */
+        again = true;
+        while (again) {
+            again = false;
+            for (a : 0..ncandidates) {
+                for (b : 0..ncandidates) {
+                    if (a == b) {
+                        continue;
+                    }
+                    ab_idx = a * ncandidates + b;
+                    ab_score = beatpath[ab_idx];
+                    if (ab_score == 0) {
+                        continue;
+                    }
+                    for (c : 0..ncandidates) {
+                        if (a == c || b == c) {
+                            continue;
+                        }
+                        bc_idx = b * ncandidates + c;
+                        bc_score = beatpath[bc_idx];
+                        if (bc_score == 0) {
+                            continue;
+                        }
+                        path_score = math:min(ab_score, bc_score);
+                        ac_idx = a * ncandidates + c;
+                        ac_score = beatpath[ac_idx];
+                        if (ac_score < path_score) {
+                            again = true;
+                            beatpath[ac_idx] = path_score;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* the winner beats (or ties) all others. */
         winner_ = -1;
-        int nwinners = 0;
-        float64 total_utility = 0.0;
-        for (i : 0..ncandidates) {
-            int w = wins[i];
-            bool sum_it = false;
-            if (max == w) {
-                ++nwinners;
-                sum_it = true;
-            } else if (max < w) {
-                winner_ = i;
-                nwinners = 1;
-                max = w;
-                total_utility = 0.0;
-                sum_it = true;
+        for (a : 0..ncandidates) {
+            is_winner = true;
+            for (b : 0..ncandidates) {
+                if (a == b) {
+                    continue;
+                }
+                ab_idx = a * ncandidates + b;
+                ba_idx = b * ncandidates + a;
+                ab_score = beatpath[ab_idx];
+                ba_score = beatpath[ba_idx];
+                if (ab_score < ba_score) {
+                    is_winner = false;
+                    break;
+                }
             }
-            if (sum_it) {
-                total_utility += candidates^[i].utility_;
+            if (is_winner) {
+                winner_ = a;
+                break;
             }
         }
 
-        /*
-        average the utility for all candidates in the cycle if any.
-        accumulate for the summary.
-        */
-        float64 utility = total_utility / (float64=nwinners);
-        total_utility_ += utility;
+        /* accumulate the utility. */
+        candidate = ^candidates^[winner_];
+        total_utility_ += candidate^.utility_;
     }
 
     /*
