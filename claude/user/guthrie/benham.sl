@@ -119,6 +119,62 @@ ElectoralMethod : BenhamMethod() {
         total_utility_ += candidate^.utility_;
     }
 
+    /* delegate responsibility. */
+    virtual void strategic_voting() {
+        candidates = ^g_runner.candidates_;
+
+        StrategicVoting sv;
+        sv.run();
+
+        /* save stats for villains. */
+        if (sv.villain_ >= 0) {
+            namev = candidates^[sv.villain_].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + sv.min_minions_
+                + " strategic voters.");
+
+            ++nvillains_;
+            nminions_ += sv.min_minions_;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
+        }
+
+        /* save stats for heroes. */
+        if (sv.hero_ >= 0) {
+            nameh = candidates^[sv.hero_].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + sv.min_angels_
+                + " strategic voters.");
+
+            ++nheroes_;
+            nangels_ += sv.min_angels_;
+        }
+    }
+
+    virtual void print_strategic_results() {
+        ElectoralMethod:print_strategic_results();
+        if (g_settings.explain_strategies_) { void;
+            println("  A>W voters vote strategically.");
+        }
+    }
+}
+
+StrategicVoting(
+    /* outputs */
+    int villain_ = -1,
+    int min_minions_ = -1,
+    int hero_ = -1,
+    int min_angels_ = -1,
+
+    /* internals */
+    LP lp_,
+    Vector<BlocMapIter> aw_blocs_,
+    Vector<BlocMapIter> wa_blocs_,
+    Vector<int> first_place_votes_,
+    Vector<int> pairwise_votes_,
+    Vector<int> participants_
+) {
     /*
     analyze strategic voting.
 
@@ -143,12 +199,12 @@ ElectoralMethod : BenhamMethod() {
     E has at least one loss - pick ABCD.
     E has the fewest first place votes.
     */
-    virtual void strategic_voting() {
-
+    void run() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_settings.nvoters_;
+        winner = g_runner.benham_.winner_;
 
         /*
         quick feasibility test.
@@ -158,7 +214,7 @@ ElectoralMethod : BenhamMethod() {
         wvotes = 0;
         for (it : bloc_map^) {
             which = it^.rankings_[0];
-            if (which == winner_) {
+            if (which == winner) {
                 wvotes += it^.bloc_.size_;
             }
         }
@@ -166,31 +222,25 @@ ElectoralMethod : BenhamMethod() {
             safe_from_villain = true;
         }
 
-        LP lp;
-        Vector<BlocMapIter> aw_blocs;
-        Vector<BlocMapIter> wa_blocs;
-        Vector<int> first_place_votes;
-        first_place_votes.resize(ncandidates);
-        Vector<int> pairwise_votes;
+        first_place_votes_.resize(ncandidates);
         sz = ncandidates * ncandidates;
-        pairwise_votes.resize(sz);
-        Vector<int> participants;
-        participants.reserve(ncandidates);
+        pairwise_votes_.resize(sz);
+        participants_.reserve(ncandidates);
 
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        villain_ = -1;
+        min_minions_ = -1;
+        hero_ = -1;
+        min_angels_ = -1;
 
         println(" Benham strategic voting:");
         for (a : 0..ncandidates) {
             /* A cannot be the winner. */
-            if (a == winner_) {
+            if (a == winner) {
                 continue;
             }
 
@@ -199,7 +249,7 @@ ElectoralMethod : BenhamMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            a_beats_w = g_runner.pairwise_.is_winner(a, winner);
 
             /* apply the quick feasibility check. */
             if (a_beats_w == false) {
@@ -218,18 +268,18 @@ ElectoralMethod : BenhamMethod() {
             println(s);
 
             /* separate A>W and W>A blocs. */
-            aw_blocs.clear();
-            wa_blocs.clear();
+            aw_blocs_.clear();
+            wa_blocs_.clear();
             pool = 0;
             for (it : bloc_map^) {
                 for (which : it^.rankings_) {
                     if (which == a) {
-                        aw_blocs.append(it);
+                        aw_blocs_.append(it);
                         pool += it^.bloc_.size_;
                         break;
                     }
-                    if (which == winner_) {
-                        wa_blocs.append(it);
+                    if (which == winner) {
+                        wa_blocs_.append(it);
                         break;
                     }
                 }
@@ -237,7 +287,7 @@ ElectoralMethod : BenhamMethod() {
 
             for (b : 0..ncandidates) {
                 /* B cannot be A or the winner. */
-                if (b == a || b == winner_) {
+                if (b == a || b == winner) {
                     continue;
                 }
 
@@ -256,32 +306,32 @@ ElectoralMethod : BenhamMethod() {
                     */
 
                     /* clear vote counts. */
-                    for (p^ : pairwise_votes) {
+                    for (p^ : pairwise_votes_) {
                         p^ = 0;
                     }
-                    for (p^ : first_place_votes) {
+                    for (p^ : first_place_votes_) {
                         p^ = 0;
                     }
 
                     /* add fixed first place votes. */
-                    for (it : wa_blocs) {
+                    for (it : wa_blocs_) {
                         for (i : 0..ncandidates) {
                             which = it^.rankings_[i];
                             if (which == a || which == b || which == c) {
-                                first_place_votes[which] += it^.bloc_.size_;
+                                first_place_votes_[which] += it^.bloc_.size_;
                                 break;
                             }
                         }
                     }
 
                     /* add fixed pairwise votes. */
-                    for (it : wa_blocs) {
+                    for (it : wa_blocs_) {
                         for (i : 0..(ncandidates-1)) {
                             ci = it^.rankings_[i];
                             for (k : (i+1)..ncandidates) {
                                 ck = it^.rankings_[k];
                                 idx = ci * ncandidates + ck;
-                                pairwise_votes[idx] += it^.bloc_.size_;
+                                pairwise_votes_[idx] += it^.bloc_.size_;
                             }
                         }
                     }
@@ -299,21 +349,21 @@ ElectoralMethod : BenhamMethod() {
 
                             ikx = i * ncandidates + k;
                             kix = k * ncandidates + i;
-                            diff = pairwise_votes[ikx] - pairwise_votes[kix];
-                            pairwise_votes[ikx] = diff;
-                            pairwise_votes[kix] = - diff - 1;
+                            diff = pairwise_votes_[ikx] - pairwise_votes_[kix];
+                            pairwise_votes_[ikx] = diff;
+                            pairwise_votes_[kix] = - diff - 1;
                         }
                     }
 
                     abx = a * ncandidates + b;
                     acx = a * ncandidates + c;
                     bcx = b * ncandidates + c;
-                    ab_margin = pairwise_votes[abx];
-                    ac_margin = pairwise_votes[acx];
-                    bc_margin = pairwise_votes[bcx];
-                    a_firsts = first_place_votes[a];
-                    b_firsts = first_place_votes[b];
-                    c_firsts = first_place_votes[c];
+                    ab_margin = pairwise_votes_[abx];
+                    ac_margin = pairwise_votes_[acx];
+                    bc_margin = pairwise_votes_[bcx];
+                    a_firsts = first_place_votes_[a];
+                    b_firsts = first_place_votes_[b];
+                    c_firsts = first_place_votes_[c];
 
                     /*
                     check if A can be condorcet winner.
@@ -359,16 +409,16 @@ ElectoralMethod : BenhamMethod() {
                         continue;
                     }
 
-                    participants.clear();
-                    participants.append(a);
-                    participants.append(b);
-                    participants.append(c);
-                    println(String + "   " + participants.to_string()
+                    participants_.clear();
+                    participants_.append(a);
+                    participants_.append(b);
+                    participants_.append(c);
+                    println(String + "   " + participants_.to_string()
                         + " cw:" + viable_cw + " cycle:" + viable_cycle);
 
                     more = true;
                     while (more) {
-                        println(String + "    " + participants.to_string());
+                        println(String + "    " + participants_.to_string());
 
                         /*
                         check these participants.
@@ -388,59 +438,27 @@ ElectoralMethod : BenhamMethod() {
             }
 
             /*
-                lp.reset();
+                lp_.reset();
 
                 /* find a solution. */
-                lp.solve();
+                lp_.solve();
                 if (a_beats_w) {
-                    lp.solve_integral(min_angels);
+                    lp_.solve_integral(min_angels_);
                 } else {
-                    lp.solve_integral(min_minions);
+                    lp_.solve_integral(min_minions_);
                 }
 
                 /* every solution is better. save it. */
-                if (lp.get_state() == kSolvedIntegral) {
+                if (lp_.get_state() == kSolvedIntegral) {
                     if (a_beats_w) {
-                        hero = a;
-                        min_angels = lp.get_minimum();
+                        hero_ = a;
+                        min_angels_ = lp_.get_minimum();
                     } else {
-                        villain = a;
-                        min_minions = lp.get_minimum();
+                        villain_ = a;
+                        min_minions_ = lp_.get_minimum();
                     }
                 }
-            */ lp; a_beats_w;
-        }
-
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " strategic voters.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " strategic voters.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
-    }
-
-    virtual void print_strategic_results() {
-        ElectoralMethod:print_strategic_results();
-        if (g_settings.explain_strategies_) { void;
-            println("  A>W voters vote strategically.");
+            */ a_beats_w;
         }
     }
 }
@@ -579,4 +597,9 @@ A must beat E. solve and save.
 seems like we need almost N! strategic minions.
 it's always safe to never rank B first.
 B is the first candidate to be eliminated.
+*/
+
+/*
+we can eliminate options from the top and from the bottom.
+maybe alternate?
 */
