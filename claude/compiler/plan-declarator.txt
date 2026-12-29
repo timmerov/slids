@@ -209,7 +209,8 @@ an initializer." regardless of what the name resolves to (`int x; for (x)` still
 varlist slot may not be a bare "touch"). Canon: flow/for{long,array,tuple,range}.sl (the
 `for (x)` reuse-without-init form + its neg_typeless_const/function tests were REMOVED as
 wrong interpretation; the top-of-file comment is canon). LANDED: bindForVar (array + tuple)
-+ the long-for varlist + inferred-init all route the typeless decision through registerDeclarator;
++ the long-for varlist + inferred-init all route the typeless decision through registerDeclarator
+(a typeless for-var naming a FIELD is lowered to a self.field store before it gets there);
 the AnyScope conflict-mode + the existing_local reuse gate + the hand-rolled long-for-no-init
 branch are all gone.
 

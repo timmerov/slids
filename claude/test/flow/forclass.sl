@@ -1168,3 +1168,47 @@ int32 main() {
 //    for (k : v) { println("dead"); }
 //    return 0;
 //}
+
+// A typeless head naming a CONSTANT is an assignment to it, never a silent shadow.
+//-EXPECT-ERROR: Cannot assign to constant 'c'.
+//int neg_head_const() {
+//    const int c = 5;
+//    IdxVec v;
+//    for (c : v) { println(String + c); }
+//    return 0;
+//}
+
+// ...a FUNCTION...
+//-EXPECT-ERROR: Cannot assign to function 'negHeadFn'.
+//int negHeadFn() { return 1; }
+//int neg_head_function() {
+//    Count v;
+//    for (negHeadFn : v) { println("dead"); }
+//    return 0;
+//}
+
+// ...a CLASS, over class elements.
+//-EXPECT-ERROR: Cannot assign to class 'Plain'.
+//int neg_head_class() {
+//    PairVec v;
+//    for (Plain : v) { println("dead"); }
+//    return 0;
+//}
+
+// begin/end/next by VALUE: the loop variable is handed back to next(), so it cannot
+// be wider than the iterator — declared...
+//-EXPECT-ERROR: 'w' has type 'int64'; begin/end/next on type 'Count' return 'int' values, so the for-loop variable cannot be wider.
+//int neg_iter_wider_typed() {
+//    Count v;
+//    for (int64 w : v) { println(String + w); }
+//    return 0;
+//}
+
+// ...or reused.
+//-EXPECT-ERROR: 'w' has type 'int64'; begin/end/next on type 'Count' return 'int' values, so the for-loop variable cannot be wider.
+//int neg_iter_wider_reuse() {
+//    Count v;
+//    int64 w = 0;
+//    for (w : v) { println(String + w); }
+//    return 0;
+//}

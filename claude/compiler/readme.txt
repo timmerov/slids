@@ -952,6 +952,26 @@ ANONYMOUS TUPLES + #x (landed this phase; spans every stage)
     in @llvm.stacksave/stackrestore so a materializing call in a loop doesn't leak.
 
 
+THE LOOP VARIABLE of a short for (range / enum / array / tuple; for-class is in
+readme-classes.txt)
+
+  * a TYPED head is a fresh local. A TYPELESS one reuses a visible local, global or field
+    (resolve forVarReuseId), else declares; any other name rejects as an assignment would
+    (registerDeclarator, or rejectForVarName where the head never reaches it).
+  * A FIELD has no entry, so the loop-var node becomes a kStoreStmt whose [0] is the
+    `self.field` target. Range / enum: [self.field, start], made by the ordinary
+    assignment path. Array / tuple: [self.field] ALONE, made by bindForVar — desugar
+    supplies the element as the rhs. The lowerings copy that target wherever a local
+    would be named, and take the variable's type from its inferred_type.
+  * classify judges the variable by its own type (forVarType). rejectForVar: a class,
+    tuple or array is never a loop variable; for a range this runs BEFORE the start
+    store, which would otherwise dispatch a class op= and rewrite the node.
+    checkForBinding (array / tuple): by reference iff the variable's type is a reference
+    to the element, else by value under the implicit-conversion rules. desugar repeats
+    the by-reference test on the same type, so the two must stay in step.
+  * a tuple LITERAL's slots flex to a reused variable's type, as to a declared one.
+
+
 CLASSES — moved to the companion file readme-classes.txt
 
   The class cluster (CLASSES + CTOR/DTOR; CLASSES: NEW / DELETE / SIZEOF + .~();
@@ -3038,8 +3058,8 @@ STAGE FILES (.h / .cpp pairs)
             by-ref `Elem^` (a const element rides into the pointee), and REUSE is
             legal only for an enclosing `Elem^` / `(const Elem)^` — a primitive /
             iterator / const-dropping reference of the same name rejects, never
-            silently shadows (for-array checks at resolve; for-tuple, whose element
-            type classify discovers, checks in the kForTupleStmt arm); for-class it
+            silently shadows (for-array checks a local at resolve; fields and
+            for-tuple in classify's checkForBinding); for-class it
             selects the reference interpretation (readme-classes.txt); a RANGE or
             an ENUM yields values, so `ref^ :` rejects there. A real enum (a kNamespace with an
             underlying type) is rebuilt as a kForRangedStmt over the enum's

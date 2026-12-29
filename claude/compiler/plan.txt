@@ -5224,6 +5224,26 @@ RETURNING A POINTER PARAMETER (2026-12-22, from lib algorithm.slh `select`)
   Coverage: test/function/return_fn.sl, test/class/method.sl, test/template/function.sl,
   test/template/method_tmpl.sl; test/lib/algorithm.sl (select).
 
+SHORT-FOR LOOP VARIABLES: REUSE + THE SCALAR RULE (2026-12-29, from guthrie benham.sl
+`for (a_ : 0..n)`, a_ a field — desugar assert)
+  - a typeless loop variable REUSES an existing local, global or FIELD in every short for.
+    Range / enum asserted on a field, array / tuple rejected one, for-class shadowed
+    everything, and for-array shadowed a reference local over class elements or rows.
+  - the loop variable is a scalar or a reference (user), judged on ITS type, not just the
+    element's: a class, tuple or array is rejected however it got that type. A class with
+    op=(int) used to assert or emit bad IR.
+  - array / tuple elements must bind to a REUSED variable by the ordinary conversion rules
+    (several misfits asserted). A reused `T^` over T elements binds by reference in both.
+  - a constant / function / class name as a typeless head is "Cannot assign to <noun>"
+    in for-class and for-array too, not a shadow.
+  - for-class: a reused variable's type picks the protocol as a declared one would. By-value
+    begin/end/next hands the variable back to next(), so a WIDER one is rejected by name.
+  - after the loop: range / enum leave it one step past, begin/end/next as the iterator
+    leaves it equal to end(), every other shape leaves the last element.
+  - not built: seeing the type of an inferred reference local in for-class (todo.txt).
+  Detail: readme.txt THE LOOP VARIABLE; readme-classes.txt FOR-CLASS.
+  Coverage: test/flow/for{range,enum,long,array,tuple,class}.sl.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

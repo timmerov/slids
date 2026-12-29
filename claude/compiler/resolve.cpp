@@ -4310,6 +4310,24 @@ int forVarReuseId(parse::Tree const& tree, parse::Node const& var_decl) {
          || k == parse::EntryKind::kField) ? id : -1;
 }
 
+// A TYPELESS for-variable naming something that is not a variable (a constant, a function,
+// a class, ...) is the error an assignment to it would be, never a silent shadow — the
+// registrar's rule, for the array / class heads that settle their type before (or
+// without) reaching it. True when rejected.
+bool rejectForVarName(parse::Tree const& tree, parse::Node const& var_decl,
+                      diagnostic::Sink& diag) {
+    if (var_decl.return_type != widen::kNoType
+        || forVarReuseId(tree, var_decl) >= 0) return false;
+    int id = resolveName(tree, var_decl.name);
+    if (id < 0) return false;
+    parse::Entry const& prev = tree.entries[id];
+    std::string what = entryKindNoun(prev);
+    diagnostic::report(diag, {var_decl.file_id, var_decl.name_tok,
+        "Cannot assign to " + what + " '" + var_decl.name + "'.",
+        {{prev.file_id, prev.tok, what + " declared here"}}});
+    return true;
+}
+
 void bindForVar(parse::Tree& tree, parse::Node& var_decl, widen::TypeRef infer_type,
                 diagnostic::Sink& diag) {
     if (int fid = forVarFieldId(tree, var_decl); fid >= 0) {
@@ -4335,6 +4353,7 @@ Completion understandForArray(parse::Tree& tree, parse::Node& s, int arr_id,
                               diagnostic::Sink& diag) {
     parse::Node& arr_ref = *s.children[1];
     parse::Node& var_decl = *s.children[0];
+    if (rejectForVarName(tree, var_decl, diag)) return Completion::Normal;
     // Element type + length come off the array handle STRUCTURALLY (one subscript
     // strips the first dim). strip() sees through an alias-typed array.
     widen::TypeRef arrS = widen::strip(tree.entries[arr_id].slids_type);
@@ -4898,6 +4917,7 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
     // then steers the protocol / shape choice exactly as a declared type does. A local
     // whose type is still being inferred has none to offer here; it takes the inferred
     // head's defaults and classify judges the writes.
+    if (rejectForVarName(tree, var_decl, diag)) return Completion::Normal;
     int reuse_id = forVarReuseId(tree, var_decl);
     if (reuse_id >= 0) {
         widen::TypeRef pt = parse::entryType(tree, reuse_id);
@@ -5036,6 +5056,23 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
             }
             shape = 1;
             if (!has_type) var_decl.return_type = iter;
+            // The loop variable IS the iterator: it is handed back to next(), so it
+            // may not be WIDER than what begin/end/next trade in. (Any other misfit
+            // is reported by the begin() assignment itself.)
+            widen::TypeKind vk, ik;
+            widen::TypeRef common;
+            if (widen::classify(var_decl.return_type, vk) && widen::classify(iter, ik)
+                && vk.cat == ik.cat && vk.bits != ik.bits
+                && widen::commonType(var_decl.return_type, iter, common)
+                && widen::deepStrip(common) == widen::deepStrip(var_decl.return_type)) {
+                diagnostic::report(diag, {vfile, vtok,
+                    "'" + var_decl.name + "' has type '"
+                    + widen::spell(var_decl.return_type)
+                    + "'; begin/end/next on type '" + cname + "' return '"
+                    + widen::spell(iter) + "' values, so the for-loop variable cannot "
+                      "be wider.", {}});
+                return Completion::Normal;
+            }
         }
     } else {
         int op_id = findClassMethodByName(tree, cls, "op[]");

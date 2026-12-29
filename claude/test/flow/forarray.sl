@@ -936,3 +936,39 @@ int32 main() {
 //    println(String + b.b_);
 //    return 0;
 //}
+
+/* a typeless head naming a CONSTANT is an assignment to it, never a silent shadow —
+   over class elements... */
+//-EXPECT-ERROR: Cannot assign to constant 'c'.
+//int neg_head_const_class() {
+//    const int c = 5;
+//    Box a[2];
+//    for (c : a) { println("dead"); }
+//    return 0;
+//}
+
+/* ...over 2-D rows... */
+//-EXPECT-ERROR: Cannot assign to constant 'c'.
+//int neg_head_const_rows() {
+//    const int c = 5;
+//    int a[2, 2] = ((1, 2), (3, 4));
+//    for (c : a) { println("dead"); }
+//    return 0;
+//}
+
+/* ...and as `ref^ :`. */
+//-EXPECT-ERROR: Cannot assign to constant 'c'.
+//int neg_head_const_ref() {
+//    const int c = 5;
+//    int a[2] = (1, 2);
+//    for (c^ : a) { println("dead"); }
+//    return 0;
+//}
+
+/* a FUNCTION or CLASS name is rejected the same way. */
+//-EXPECT-ERROR: Cannot assign to class 'Box'.
+//int neg_head_class() {
+//    Box a[2];
+//    for (Box : a) { println("dead"); }
+//    return 0;
+//}

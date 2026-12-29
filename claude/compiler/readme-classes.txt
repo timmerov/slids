@@ -865,10 +865,17 @@ FOR-CLASS — ITERATING A CLASS BY ITS PROTOCOL (landed; resolve understandForCl
   * THE LOOP VARIABLE IS A SCALAR OR A REFERENCE — never a class by value (that
     would be a whole-class copy per iteration). Enforced three ways: an explicit
     non-reference loop var over a class element rejects ("must be a reference
-    ('T^')") on BOTH protocol sides; a typeless head naming an EXISTING local CLASS
-    variable rejects up front ("is a class variable" — the loop never reuses the
-    named object, and rejecting beats silently shadowing it); inference never
-    produces the class-by-value shape.
+    ('T^')") on BOTH protocol sides; a typeless head naming an EXISTING class
+    variable (local, global or field) rejects up front ("is a class variable"), as
+    does a tuple or array; inference never produces the class-by-value shape.
+  * REUSE: a typeless head naming a local, global or field declares nothing — the
+    synthesized writes, which are plain assignments by NAME, land in it. Its type steers
+    protocol and shape as an explicit type does. A local whose type is still being
+    inferred has none yet and takes the inferred head's defaults; Node.for_reuse_id
+    carries it to classify, which applies the scalar rule there. When the variable IS
+    the iterator it ends equal to end(), else on the last element.
+  * a VALUE-returning begin/end/next hands the loop variable back to next(), so one WIDER
+    than the iterator is rejected at the head ("cannot be wider").
   * LOWERED AT RESOLVE, not retagged for desugar (the array/tuple model). The lowering
     emits METHOD CALLS (begin/size/next/op[]), and a call minted in desugar is never
     classified — so understandForClass rebuilds the node as a kForLongStmt and
