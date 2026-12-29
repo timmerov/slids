@@ -4539,6 +4539,84 @@ bool applyCmp(T a, T b, std::string const& cmp) {
     return true;
 }
 
+// THE SHORT-FOR LOOP VARIABLE RULE: the variable of a range / enum / array / tuple
+// loop must be a SCALAR (a primitive, an enum, a pointer or an iterator) — the loop
+// (re)binds it by plain store, which a class, tuple or array is not. `type` is the
+// variable's own type (declared, reused, field or inferred); kNoType = not known yet
+// or already reported. True when rejected. (for-class enforces its own at resolve.)
+bool isAggregateForVar(widen::TypeRef type) {
+    if (type == widen::kNoType) return false;
+    widen::Type::Form f = widen::form(widen::strip(type));
+    return f == widen::Type::Form::kSlid || f == widen::Type::Form::kTuple
+        || f == widen::Type::Form::kArray;
+}
+bool rejectForVar(parse::Node const& var, widen::TypeRef type, diagnostic::Sink& diag) {
+    if (!isAggregateForVar(type)) return false;
+    diagnostic::report(diag, {var.file_id, var.name_tok,
+        "'" + var.name + "' has type " + quoteType(type) + "; the for-loop variable "
+        "must be a scalar or a reference.", {}});
+    return true;
+}
+
+// The type a for-loop variable has BEFORE the loop types it: as declared, a reused
+// local's, or a FIELD's (a kStoreStmt whose [0] is the `self.field` target, inferred
+// here). kNoType for a fresh typeless one.
+widen::TypeRef forVarType(parse::Tree& tree, parse::Node& var, diagnostic::Sink& diag) {
+    if (var.kind == parse::Kind::kStoreStmt) {
+        inferExpr(tree, *var.children[0], widen::kNoType, diag);
+        return var.children[0]->inferred_type;
+    }
+    if (var.return_type != widen::kNoType) return var.return_type;
+    return var.resolved_entry_id >= 0
+        ? parse::entryType(tree, var.resolved_entry_id) : widen::kNoType;
+}
+
+void checkPtrAssign(parse::Tree& tree, widen::TypeRef lvalue_type,
+                    parse::Node const& rhs, diagnostic::Sink& diag);
+void checkValueWiden(widen::TypeRef dest, widen::TypeRef src,
+                     int file_id, int tok, diagnostic::Sink& diag);
+
+// The per-iteration binding of an array / tuple loop, `var = element` or
+// `var = ^element`, judged before desugar builds it. By REFERENCE when the variable's
+// type is a reference to the element (the test desugar repeats): `ref^ :` and a
+// non-primitive element require that; a const element must keep its const. Otherwise
+// by VALUE, under the ordinary implicit-conversion rules. `vt` = the variable's type.
+void checkForBinding(parse::Tree& tree, parse::Node const& var, widen::TypeRef vt,
+                     widen::TypeRef elem, diagnostic::Sink& diag) {
+    if (vt == widen::kNoType || elem == widen::kNoType) return;
+    if (var.kind == parse::Kind::kStoreStmt
+        && rejectConstWrite(tree, *var.children[0], var.file_id, var.name_tok, diag))
+        return;
+    widen::TypeRef vs = widen::strip(vt);
+    bool by_ref = widen::form(vs) == widen::Type::Form::kPointer
+        && widen::deepStrip(widen::get(vs).pointee) == widen::deepStrip(elem);
+    bool aggregate = isAggregateForVar(elem);
+    if (by_ref || var.infer_ref || aggregate) {
+        if (by_ref && (elem == widen::removeConst(elem)
+                || widen::get(vs).pointee
+                       != widen::removeConst(widen::get(vs).pointee)))
+            return;
+        diagnostic::report(diag, {var.file_id, var.name_tok,
+            "'" + var.name + "' is declared " + quoteType(vt) + "; "
+            + (var.infer_ref ? "an infer-as-reference loop variable"
+               : aggregate   ? "a loop variable over non-primitive elements"
+                             : "a by-reference loop variable")
+            + " must reuse a reference to the element type ("
+            + quoteType(widen::internPointer(elem)) + ").", {}});
+        return;
+    }
+    if (isPtrLikeType(vt) || isPtrLikeType(elem)) {
+        parse::Node value;   // the element, as a pointer-assignment source
+        value.kind = parse::Kind::kIndexExpr;
+        value.inferred_type = elem;
+        value.file_id = var.file_id;
+        value.tok = var.name_tok;
+        checkPtrAssign(tree, vt, value, diag);
+        return;
+    }
+    checkValueWiden(vt, elem, var.file_id, var.name_tok, diag);
+}
+
 // Empty-range check for a ranged-for: both bounds constant (folded literals) and
 // `start cmp end` FALSE means the loop body can never run. Non-literal bounds ->
 // not decidable -> not an error.
@@ -9252,6 +9330,10 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             // by the ordinary typeless-decl path and RE-STAMPED once the common type
             // is known. Every other form keeps the original order (type the var, then
             // flow its type in as the bound/step context).
+            // The loop-variable rule comes FIRST: the start store into a class would
+            // dispatch its op= and rewrite the node.
+            parse::Node& lv = *s.children[0];
+            if (rejectForVar(lv, forVarType(tree, lv, diag), diag)) return;
             bool infer_var = s.children[0]->kind == parse::Kind::kVarDeclStmt
                 && s.children[0]->return_type == widen::kNoType
                 && !s.children[0]->children.empty();
@@ -9266,6 +9348,7 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             } else if (s.children[0]->resolved_entry_id >= 0) {
                 lvt = parse::entryType(tree, s.children[0]->resolved_entry_id);
             }
+            if (infer_var && rejectForVar(lv, lvt, diag)) return;
             if (infer_var && lvt != widen::kNoType && !isPtrLikeType(lvt)) {
                 // Fold the bound (and step) in. commonType fails on an operand no
                 // built-in type covers (a class, a pointer) — leave the start-inferred
@@ -9329,29 +9412,26 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             // here only the iterable's array type needs stamping (desugar reads its
             // element / length) and the body classified with the loop var in scope.
             assert(s.children.size() == 3 && "kForArrayStmt needs var+array+body");
+            widen::TypeRef lv_t = forVarType(tree, *s.children[0], diag);
+            if (rejectForVar(*s.children[0], lv_t, diag)) return;
             inferExpr(tree, *s.children[1], widen::kNoType, diag);
-            // BY-VALUE loop var that's too narrow for the element type narrows
-            // at each iteration's binding — catch at classify so widen::convert
-            // can assert.
-            widen::TypeRef lv_t = widen::kNoType;
-            if (s.children[0]->resolved_entry_id >= 0) {
-                lv_t = parse::entryType(tree, s.children[0]->resolved_entry_id);
+            // The element must bind to the loop var; the binding itself is built in
+            // desugar, so a misfit is caught here.
+            widen::TypeRef arr_t = widen::strip(s.children[1]->inferred_type);
+            // A sized-array PARAM munged to a pointer-to-array — the check reads the
+            // array through it (mirrors desugar's shape read).
+            if (widen::form(arr_t) == widen::Type::Form::kPointer
+                && widen::form(widen::strip(widen::get(arr_t).pointee))
+                       == widen::Type::Form::kArray) {
+                arr_t = widen::strip(widen::get(arr_t).pointee);
             }
-            if (lv_t != widen::kNoType && !isPtrLikeType(lv_t)) {
-                widen::TypeRef arr_t = widen::strip(s.children[1]->inferred_type);
-                // A sized-array PARAM munged to a pointer-to-array — the narrow
-                // check reads the array through it (mirrors desugar's shape read).
-                if (widen::form(arr_t) == widen::Type::Form::kPointer
-                    && widen::form(widen::strip(widen::get(arr_t).pointee))
-                           == widen::Type::Form::kArray) {
-                    arr_t = widen::strip(widen::get(arr_t).pointee);
-                }
-                if (widen::form(arr_t) == widen::Type::Form::kArray) {
-                    widen::TypeRef elem_t = widen::get(arr_t).elem;
-                    checkValueWiden(lv_t, elem_t,
-                                    s.children[0]->file_id,
-                                    s.children[0]->tok, diag);
-                }
+            if (widen::form(arr_t) == widen::Type::Form::kArray) {
+                widen::TypeRef elem_t = widen::get(arr_t).elem;
+                std::vector<int> dims = widen::get(arr_t).dims;
+                if (dims.size() > 1)   // rows of a multi-dim array
+                    elem_t = widen::internArray(elem_t,
+                        std::vector<int>(dims.begin() + 1, dims.end()));
+                checkForBinding(tree, *s.children[0], lv_t, elem_t, diag);
             }
             classifyStmt(tree, *s.children[2], fn_return_type, diag);
             return;
@@ -9366,14 +9446,24 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             parse::Node& it_ref = *s.children[1];
             bool by_ref = widen::form(widen::strip(var_decl.return_type))
                           == widen::Type::Form::kPointer;
+            // A non-scalar loop variable lends the literal no context: the slots keep
+            // their own type, so the element check below judges the ELEMENTS.
+            widen::TypeRef var_type = forVarType(tree, var_decl, diag);
             widen::TypeRef context = widen::kNoType;
-            if (var_decl.return_type != widen::kNoType
+            if (var_decl.return_type != widen::kNoType && !isAggregateForVar(var_type)
                 && it_ref.kind == parse::Kind::kTupleExpr) {
                 widen::TypeRef velem = by_ref
                     ? widen::get(widen::strip(var_decl.return_type)).pointee
                     : var_decl.return_type;
                 int n = static_cast<int>(it_ref.children.size());
                 context = widen::internTuple(std::vector<widen::TypeRef>(n, velem));
+            } else if (var_type != widen::kNoType && !isAggregateForVar(var_type)
+                && !isPtrLikeType(var_type) && !var_decl.infer_ref
+                && it_ref.kind == parse::Kind::kTupleExpr) {
+                // A REUSED local / field lends its value type the same way. (A pointer
+                // could be the element or a reference to it — the slots decide.)
+                context = widen::internTuple(std::vector<widen::TypeRef>(
+                    it_ref.children.size(), var_type));
             }
             inferExpr(tree, it_ref, context, diag);
             widen::TypeRef itup = widen::strip(it_ref.inferred_type);
@@ -9427,6 +9517,8 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
                         std::string("A for-loop over a ") + noun + " with "
                         "non-primitive elements must use a reference loop variable.",
                         {}});
+                } else if (rejectForVar(var_decl, var_type, diag)) {
+                    return;
                 }
                 // An EXPLICITLY by-reference loop var (`T^ p`) must reference the
                 // element type — mirrors the for-array by-ref check. (A typeless
@@ -9460,35 +9552,12 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
                         (elem_aggregate || var_decl.infer_ref)
                             ? widen::internPointer(elem) : elem;
                 }
-                // An infer-as-reference REUSE must reuse a compatible reference —
-                // `Elem^` or `(const Elem)^`, never a primitive or an iterator,
-                // and a const element keeps its const (the flow rule). Mirrors
-                // the for-array rule (enforced there at resolve; here the element
-                // type is only known now).
-                if (var_decl.infer_ref
-                    && var_decl.kind == parse::Kind::kAssignStmt
-                    && var_decl.resolved_entry_id >= 0 && !slots.empty()) {
-                    widen::TypeRef rt =
-                        parse::entryType(tree, var_decl.resolved_entry_id);
-                    widen::TypeRef rs = widen::strip(rt);
-                    widen::TypeRef elem0 = slots[0];
-                    bool ok = widen::form(rs) == widen::Type::Form::kPointer
-                        && widen::deepStrip(widen::get(rs).pointee)
-                               == widen::deepStrip(elem0)
-                        && (elem0 == widen::removeConst(elem0)
-                            || widen::get(rs).pointee
-                                   != widen::removeConst(widen::get(rs).pointee));
-                    if (!ok) {
-                        diagnostic::report(diag, {var_decl.file_id,
-                            var_decl.name_tok,
-                            "'" + var_decl.name + "' is declared "
-                            + quoteType(rt)
-                            + "; an infer-as-reference loop variable must reuse "
-                              "a reference to the element type ("
-                            + quoteType(widen::internPointer(elem0)) + ").",
-                            {}});
-                    }
-                }
+                // Every other head — a reuse, a field, a typed by-value var — binds
+                // under the shared rule. (A declared reference was judged above; a
+                // fresh typeless var just took the element's own type.)
+                if (!by_ref && !(elem_aggregate
+                                 && var_decl.return_type != widen::kNoType))
+                    checkForBinding(tree, var_decl, var_type, elem, diag);
             } else if (it_ref.inferred_type != widen::kNoType) {
                 // An unknown-typed iterable the dispatcher routed here on faith (a
                 // typeless local — arrays are always typed — or an inferred-typed

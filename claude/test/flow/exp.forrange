@@ -59,4 +59,5 @@ field own_bound() = 1
 field kinds() = 9
 field typed() = 67
 field local_wins() = 67
+iterator range = 123
 field inherited(3) = 123

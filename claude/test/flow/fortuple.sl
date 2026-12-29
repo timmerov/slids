@@ -141,6 +141,83 @@ int sumRef((int, int, int)^ p) {
     return t;
 }
 
+/* a bare FIELD as the loop variable: each element is stored into the field itself,
+   so a method called from the body sees it and the field keeps the last one. */
+FieldTupItem(int n_ = 0) { }
+FieldTup(int i_ = 7, int64 w_ = 0, int8 b_ = 0, int^ p_ = nullptr, FieldTupItem^ it_ = nullptr,
+        int sum_ = 0) {
+    void add() { sum_ = sum_ * 10 + i_; }
+    int by_value() {
+        (int, int, int) src = (1, 2, 3);
+        sum_ = 0;
+        for (i_ : src) { add(); }
+        return sum_ * 10 + i_;
+    }
+    int broken() {
+        (int, int, int) src = (1, 2, 3);
+        for (i_ : src) {
+            if (i_ == 1) { continue; }
+            if (i_ == 2) { break; }
+        }
+        return i_;
+    }
+    /* the field may be wider than the element. */
+    int64 widened() {
+        (int, int, int) src = (1, 2, 3);
+        for (w_ : src) { }
+        return w_;
+    }
+    /* a literal's elements take the field's type. */
+    int narrow_literal() {
+        int s = 0;
+        for (b_ : (4, 5, 6)) { s = s * 10 + b_; }
+        return s;
+    }
+    /* a REFERENCE field is reseated onto each element; writes land in place. */
+    int by_ref() {
+        (int, int, int) src = (1, 2, 3);
+        for (p_^ : src) { p_^ = p_^ + 1; }
+        for (p_ : src) { p_^ = p_^ * 2; }
+        p_ = nullptr;
+        return src[0] * 100 + src[1] * 10 + src[2];
+    }
+    /* a non-primitive element needs a reference field. */
+    int classes() {
+        (FieldTupItem, FieldTupItem) items;
+        int n = 0;
+        for (it_ : items) { ++n; it_^.n_ = n; }
+        it_ = nullptr;
+        return items[0].n_ * 10 + items[1].n_;
+    }
+    /* POINTER elements are stored by value. */
+    int pointers() {
+        int x = 3;
+        int y = 4;
+        (int^, int^) refs = (^x, ^y);
+        int s = 0;
+        for (p_ : refs) { s = s * 10 + p_^; }
+        p_ = nullptr;
+        return s;
+    }
+    /* a TYPED loop variable is a fresh local; the field is untouched. */
+    int typed() {
+        (int, int, int) src = (1, 2, 3);
+        i_ = 7;
+        int s = 0;
+        for (int i_ : src) { s = s + i_; }
+        return s * 10 + self.i_;
+    }
+}
+/* an INHERITED field works the same way. */
+FieldTup : FieldTupDer() {
+    int inherited() {
+        (int, int, int) src = (1, 2, 3);
+        sum_ = 0;
+        for (i_ : src) { add(); }
+        return sum_;
+    }
+}
+
 int32 main() {
 
     /* by value, tuple literal */
@@ -361,6 +438,27 @@ int32 main() {
     int shv = 0;
     for (v : ntp) { shv = shv + v; int v = 1; shv = shv + v; }
     println(String + "shadow= " + shv);                 // 7
+
+    /* FIELD loop variables. */
+    FieldTup fv;
+    println(String + "field by_value= " + fv.by_value());   // 1233
+    println(String + "field broken= " + fv.broken());   // 2
+    println(String + "field widened= " + fv.widened());   // 3
+    println(String + "field narrow_literal= " + fv.narrow_literal());   // 456
+    println(String + "field by_ref= " + fv.by_ref());   // 468
+    println(String + "field classes= " + fv.classes());   // 12
+    println(String + "field pointers= " + fv.pointers());   // 34
+    println(String + "field typed= " + fv.typed());   // 67
+    FieldTupDer fvd;
+    println(String + "field inherited= " + fvd.inherited());   // 123
+
+    /* a typeless head reusing an `int^` local binds by reference. */
+    {
+        (int, int, int) src = (1, 2, 3);
+        int^ rp = nullptr;
+        for (rp : src) { rp^ = rp^ * 3; }
+        println(String + "reuse ref= " + src[0] + src[1] + src[2]);   // 369
+    }
     return 0;
 }
 
@@ -440,4 +538,88 @@ negatives — one //-block uncommented per run.
 //        s = s + v;
 //    }
 //    return s + v;
+//}
+
+/* the loop variable must be a scalar or a reference: a reused class local
+   is rejected, op=(int) or not... */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_tuple_class_reuse() {
+//    NegK k;
+//    for (k : (1, 2, 3)) { println(String + k.v_); }
+//    return 0;
+//}
+
+/* ...a declared class over primitive slots: the VARIABLE is at fault, not the
+   elements... */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_tuple_class_typed() {
+//    for (NegK k : (1, 2, 3)) { println(String + k.v_); }
+//    return 0;
+//}
+
+/* ...and a reused tuple, even when the slots match it. */
+//-EXPECT-ERROR: 't' has type '(int, int)'; the for-loop variable must be a scalar or a reference.
+//int neg_tuple_tuple_reuse() {
+//    (int, int) t = (0, 0);
+//    for (t : ((1, 2), (3, 4))) { println("dead"); }
+//    println(String + t[0]);
+//    return 0;
+//}
+
+/* a field keeps its declared type: an element too wide for it is rejected. */
+//-EXPECT-ERROR: Cannot implicitly narrow 'int' to 'int8'; use an explicit type conversion.
+//NegTup(int8 b_ = 0) {
+//    void run() {
+//        (int, int, int) src = (1, 2, 3);
+//        for (b_ : src) { println(String + b_); }
+//    }
+//}
+
+/* a class-typed field cannot be the loop variable. */
+//-EXPECT-ERROR: 'k_' has type 'NegTupK'; the for-loop variable must be a scalar or a reference.
+//NegTupK(int v_ = 0) { op=(int x) { v_ = x; } }
+//NegTup(NegTupK k_) {
+//    void run() {
+//        (int, int, int) src = (1, 2, 3);
+//        for (k_ : src) { println("dead"); }
+//    }
+//}
+
+/* `field^ :` needs a REFERENCE field. */
+//-EXPECT-ERROR: 'i_' is declared 'int'; an infer-as-reference loop variable must reuse a reference to the element type ('int^').
+//NegTup(int i_ = 0) {
+//    void run() {
+//        (int, int, int) src = (1, 2, 3);
+//        for (i_^ : src) { println("dead"); }
+//    }
+//}
+
+/* ...and so do non-primitive elements. */
+//-EXPECT-ERROR: a loop variable over non-primitive elements must reuse a reference to the element type
+//NegTupK(int v_ = 0) { }
+//NegTup(int i_ = 0) {
+//    void run() {
+//        (NegTupK, NegTupK) src;
+//        for (i_ : src) { println("dead"); }
+//    }
+//}
+
+/* a const element keeps its const: a plain `int^` field would drop it. */
+//-EXPECT-ERROR: 'p_' is declared 'int^'; an infer-as-reference loop variable must reuse a reference to the element type
+//NegTup(int^ p_ = nullptr) {
+//    void run() {
+//        const (int, int, int) src = (1, 2, 3);
+//        for (p_^ : src) { println(String + p_^); }
+//    }
+//}
+
+/* a REUSED local is held to the same fit. */
+//-EXPECT-ERROR: Cannot implicitly narrow 'int' to 'int8'; use an explicit type conversion.
+//int neg_reuse_narrow() {
+//    (int, int, int) src = (1, 2, 3);
+//    int8 b = 0;
+//    for (b : src) { println(String + b); }
+//    return 0;
 //}

@@ -743,6 +743,11 @@ int32 main() {
     println(String + "field kinds() = " + fl.kinds());          // 9
     println(String + "field typed() = " + fl.typed());          // 67
     println(String + "field local_wins() = " + fl.local_wins());  // 67
+    /* an ITERATOR is a scalar: it walks an array by address. */
+    int walk[4] = (1, 2, 3, 4);
+    int walked = 0;
+    for (int[] p : ^walk[0]..^walk[3]) { walked = walked * 10 + p^; }
+    println(String + "iterator range = " + walked);             // 123
     FieldLoopDer fld;
     println(String + "field inherited(3) = " + fld.inherited(3));  // 123
     return 0;
@@ -904,4 +909,50 @@ negatives — one //-block uncommented per run.
 //int neg_class_var() {
 //    for (NegClassVar : 0..3) { println("dead"); }
 //    return 0;
+//}
+
+/* the loop variable must be a scalar or a reference: a reused CLASS local is
+   rejected, op=(int) or not. */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_range_class_reuse() {
+//    NegK k;
+//    for (k : 0..3) { println("dead"); }
+//    return 0;
+//}
+
+/* ...a declared class... */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_range_class_typed() {
+//    for (NegK k : 0..3) { println("dead"); }
+//    return 0;
+//}
+
+/* ...a reused tuple... */
+//-EXPECT-ERROR: 't' has type '(int, int)'; the for-loop variable must be a scalar or a reference.
+//int neg_range_tuple_reuse() {
+//    (int, int) t = (1, 2);
+//    for (t : 0..3) { println("dead"); }
+//    println(String + t[0]);
+//    return 0;
+//}
+
+/* ...a type inferred from class bounds... */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_range_class_inferred() {
+//    NegK a;
+//    NegK b;
+//    for (k : a..b) { println("dead"); }
+//    return 0;
+//}
+
+/* ...and a class-typed FIELD. */
+//-EXPECT-ERROR: 'k_' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//NegHolder(NegK k_) {
+//    void run() {
+//        for (k_ : 0..3) { println("dead"); }
+//    }
 //}

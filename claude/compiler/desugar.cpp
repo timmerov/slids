@@ -1112,18 +1112,21 @@ std::unique_ptr<ast::Node> lowerForArray(parse::Node const& p,
     // (a declared `T^ v : T[]`, or the classify forced-by-ref). A typeless var, or
     // a `T^ v` over a POINTER-element array (`int^ v : int^[]`, where the pointee
     // `int` isn't the element `int^`), is by VALUE — it copies the pointer element.
-    bool by_ref = lvp.return_type != widen::kNoType
-        && widen::form(widen::strip(lvp.return_type)) == widen::Type::Form::kPointer
-        && widen::deepStrip(widen::get(widen::strip(lvp.return_type)).pointee)
-               == widen::deepStrip(elem);
+    // Judged on bind_type below, so a REUSED `T^` binds by reference too.
     bool reuse = (lvp.kind == parse::Kind::kAssignStmt);
+    // A FIELD loop var is a kStoreStmt holding the `self.field` target: no entry.
+    bool is_field = (lvp.kind == parse::Kind::kStoreStmt);
     // The binding's declared type: as-written (typed / by-ref) or the element
     // (typeless fresh, off the entry resolve typed — always resolved). Reuse needs
     // no type.
-    assert(v_id >= 0 && "lowerForArray: loop var resolved");
-    widen::TypeRef bind_type = (lvp.return_type != widen::kNoType)
+    assert((is_field || v_id >= 0) && "lowerForArray: loop var resolved");
+    widen::TypeRef bind_type = is_field ? lvp.children[0]->inferred_type
+        : (lvp.return_type != widen::kNoType)
         ? lvp.return_type
         : tree.entries[v_id].slids_type;
+    bool by_ref = widen::form(widen::strip(bind_type)) == widen::Type::Form::kPointer
+        && widen::deepStrip(widen::get(widen::strip(bind_type)).pointee)
+               == widen::deepStrip(elem);
 
     int afile = arrp.file_id, atok = arrp.tok;
     int vfile = lvp.file_id, vtok = lvp.name_tok;
@@ -1200,7 +1203,13 @@ std::unique_ptr<ast::Node> lowerForArray(parse::Node const& p,
         init = std::move(index_expr);
     }
     std::unique_ptr<ast::Node> binding;
-    if (reuse) {
+    if (is_field) {
+        binding = std::make_unique<ast::Node>();
+        binding->kind = ast::Kind::kStoreStmt;
+        binding->file_id = vfile; binding->tok = vtok;
+        binding->children.push_back(copyNode(*lvp.children[0], tree, next_id));
+        binding->children.push_back(std::move(init));
+    } else if (reuse) {
         binding = std::make_unique<ast::Node>();
         binding->kind = ast::Kind::kAssignStmt;
         binding->name = lvp.name; binding->resolved_entry_id = v_id;
@@ -1283,8 +1292,11 @@ std::unique_ptr<ast::Node> lowerForTuple(parse::Node const& p,
     // The binding's declared type: as-written (typed / by-ref) or the element
     // (typeless fresh, off the entry — classify forces a reference for a
     // non-primitive element; the loop var is always resolved). Reuse needs no type.
-    assert(v_id >= 0 && "lowerForTuple: loop var resolved");
-    widen::TypeRef bind_type = (lvp.return_type != widen::kNoType)
+    // A FIELD loop var is a kStoreStmt holding the `self.field` target: no entry.
+    bool is_field = (lvp.kind == parse::Kind::kStoreStmt);
+    assert((is_field || v_id >= 0) && "lowerForTuple: loop var resolved");
+    widen::TypeRef bind_type = is_field ? lvp.children[0]->inferred_type
+        : (lvp.return_type != widen::kNoType)
         ? lvp.return_type
         : tree.entries[v_id].slids_type;
     // By reference iff the loop var's resolved type is a reference to the element T:
@@ -1415,7 +1427,13 @@ std::unique_ptr<ast::Node> lowerForTuple(parse::Node const& p,
         init->children.push_back(ident("_$iter", iter_id, iter_type, vfile, vtok));
     }
     std::unique_ptr<ast::Node> binding;
-    if (reuse) {
+    if (is_field) {
+        binding = std::make_unique<ast::Node>();
+        binding->kind = ast::Kind::kStoreStmt;
+        binding->file_id = vfile; binding->tok = vtok;
+        binding->children.push_back(copyNode(*lvp.children[0], tree, next_id));
+        binding->children.push_back(std::move(init));
+    } else if (reuse) {
         binding = std::make_unique<ast::Node>();
         binding->kind = ast::Kind::kAssignStmt;
         binding->name = lvp.name; binding->resolved_entry_id = v_id;

@@ -4288,11 +4288,25 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s,
 // Bind a for-loop variable through registerDeclarator: normal lexical scoping (a for-var
 // may shadow an enclosing const / fn / class), a typeless one REUSES a visible local
 // (DeclareOrReuse). The loop frame is already pushed, so the for-var lives in its own
-// scope and an enclosing same-name entry is a legal shadow. `infer_type` types a freshly-
+// scope and an enclosing same-name entry is a legal shadow. A typeless one naming a FIELD
+// drives the field: the node becomes a kStoreStmt holding just the `self.field` target
+// ([0]); desugar supplies the element as the rhs. `infer_type` types a freshly-
 // declared typeless var (the element type, or kNoType when classify infers it). Sets the
 // loop-var node and flags a reuse as a store.
+int forVarFieldId(parse::Tree const& tree, parse::Node const& var_decl) {
+    if (var_decl.return_type != widen::kNoType) return -1;   // typed: a fresh local
+    int id = resolveName(tree, var_decl.name);
+    return (id >= 0 && tree.entries[id].kind == parse::EntryKind::kField) ? id : -1;
+}
+
 void bindForVar(parse::Tree& tree, parse::Node& var_decl, widen::TypeRef infer_type,
                 diagnostic::Sink& diag) {
+    if (int fid = forVarFieldId(tree, var_decl); fid >= 0) {
+        var_decl.children.push_back(buildFieldLvalue(tree, var_decl.name, fid,
+            var_decl.file_id, var_decl.name_tok, diag));
+        var_decl.kind = parse::Kind::kStoreStmt;
+        return;
+    }
     bool typeless = (var_decl.return_type == widen::kNoType);
     DeclInfo d;
     d.name = var_decl.name;
@@ -4381,7 +4395,9 @@ Completion understandForArray(parse::Tree& tree, parse::Node& s, int arr_id,
                 "reference loop variable.", {}});
             return Completion::Normal;
         }
-        var_decl.return_type = widen::internPointer(elemRef);   // -> `^arr[i]`
+        // A FIELD keeps its own type (classify checks it IS a compatible reference).
+        if (forVarFieldId(tree, var_decl) < 0)
+            var_decl.return_type = widen::internPointer(elemRef);   // -> `^arr[i]`
         by_ref = true;
     }
     // `ref^ :` — infer-as-reference over a primitive element (an aggregate element
@@ -4392,7 +4408,9 @@ Completion understandForArray(parse::Tree& tree, parse::Node& s, int arr_id,
     // const ELEMENT must keep its const through the reference (the flow rule).
     if (var_decl.infer_ref && !by_ref) {
         int prev = resolveName(tree, var_decl.name);
-        if (prev >= 0
+        if (forVarFieldId(tree, var_decl) >= 0) {
+            // A field may still be untyped here; classify applies the same rule.
+        } else if (prev >= 0
             && (tree.entries[prev].kind == parse::EntryKind::kLocalVar
              || tree.entries[prev].kind == parse::EntryKind::kGlobalVar)) {
             widen::TypeRef pt = widen::strip(parse::entryType(tree, prev));

@@ -508,3 +508,21 @@ negatives — one //-block uncommented per run.
 //        for (i_ : Down) { println(String + i_); }
 //    }
 //}
+
+/* the loop variable must be a scalar or a reference: a reused class local
+   is rejected... */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_enum_class_reuse() {
+//    NegK k;
+//    for (k : Color) { println("dead"); }
+//    return 0;
+//}
+
+/* ...and so is a declared one. */
+//-EXPECT-ERROR: 'k' has type 'NegK'; the for-loop variable must be a scalar or a reference.
+//NegK(int v_ = 0) { op=(int x) { v_ = x; } }
+//int neg_enum_class_typed() {
+//    for (NegK k : Color) { println("dead"); }
+//    return 0;
+//}
