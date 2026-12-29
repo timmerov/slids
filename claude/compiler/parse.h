@@ -291,6 +291,10 @@ struct Node {
                                  // lowers to): the `..` token (>= 0 marks
                                  // range-derived; the caret for the "Invalid
                                  // range." empty-range check)
+    int for_reuse_id = -1;       // kForLongStmt a for-class lowers to: the EXISTING
+                                 // variable its typeless head reuses (Tree::entries
+                                 // index; name / name_tok = the head's). classify
+                                 // judges its type, which resolve may not know yet.
     // A loop's explicit `:label` (empty = the keyword default for/while), parsed
     // after the body. On a kBreakStmt/kContinueStmt: `text` holds a numbered
     // argument (digits), `name` a named argument (label, incl. the for/while

@@ -403,6 +403,76 @@ int sumThrough(IdxVec^ v) {
     return t;
 }
 
+// A bare FIELD as the loop variable, once per desugar shape: the loop writes the
+// field itself, so a method called from the body sees each element.
+FieldCls(int i_ = 9, int64 w_ = 0, int^ r_ = nullptr, Pair^ p_ = nullptr, int sum_ = 0) {
+    void add() { sum_ = sum_ * 10 + i_; }
+    // size/op[], by value — ends on the last element.
+    int op_value() {
+        IdxVec v;
+        sum_ = 0;
+        for (i_ : v) { add(); }
+        return sum_ * 10 + i_;
+    }
+    // begin/end/next by VALUE — the field is the iterator, and ends equal to end().
+    int iter_value() {
+        Count c;
+        sum_ = 0;
+        for (i_ : c) { add(); }
+        return sum_ * 10 + i_;
+    }
+    // begin/end/next returning references, by value.
+    int iter_deref() {
+        Buf3 b;
+        sum_ = 0;
+        for (i_ : b) { add(); }
+        return sum_ * 10 + i_;
+    }
+    // ...and by reference: writes land in the container.
+    int iter_ref() {
+        Buf3 b;
+        for (r_^ : b) { r_^ = r_^ - 4; }
+        r_ = nullptr;
+        return b.b0_ * 100 + b.b1_ * 10 + b.b2_;
+    }
+    // size/op[], by reference, over class elements.
+    int op_ref() {
+        PairVec v;
+        for (p_ : v) { p_^.x_ = p_^.x_ + 1; }
+        p_ = nullptr;
+        return v.p_.x_ * 10 + v.q_.x_;
+    }
+    // BOTH protocols: the field's type selects. A scalar takes size/op[] (three
+    // elements), a reference takes begin/end/next (two).
+    int both() {
+        Both b;
+        int n = 0;
+        for (i_ : b) { ++n; }
+        for (r_ : b) { n = n + 10; }
+        r_ = nullptr;
+        return n;
+    }
+    // an rvalue container is spilled; the field may be wider than the element.
+    int64 spilled() {
+        for (w_ : makeVec()) { }
+        return w_;
+    }
+    int broken() {
+        IdxVec v;
+        for (i_ : v) { if (i_ == 2) { break; } }
+        return i_;
+    }
+    // a TYPED head is a fresh local; the field is untouched.
+    int typed() {
+        IdxVec v;
+        i_ = 9;
+        int s = 0;
+        for (int i_ : v) { s = s + i_; }
+        return s * 10 + self.i_;
+    }
+}
+global int greuse = 0;
+
 int32 main() {
     // ---- size/op[] ----
     IdxVec v;
@@ -715,13 +785,11 @@ int32 main() {
     for (x : nv) { shc = shc + x; int x = 2; shc = shc + x; }
     println(String + "shadow: " + shc);                        // 12
 
-    // ---- a typeless PRIMITIVE head naming an existing local: the class form
-    //      declares its var in the loop's own frame (the desugar's varlist),
-    //      so the enclosing local is untouched after the loop — unlike the
-    //      array / range / enum / tuple forms, which reuse it. ----
+    // ---- a typeless head naming an existing local REUSES it, as the array /
+    //      range / enum / tuple forms do: it keeps the last element. ----
     int cre = 0;
     for (cre : nv) { cre; }
-    println(String + "class head reuse: " + cre);              // 0
+    println(String + "class head reuse: " + cre);              // 3
 
     // ---- POINTER elements are scalar: by value unless spelled as a
     //      reference. Both protocols: by value = size/op[] (both slots),
@@ -754,6 +822,43 @@ int32 main() {
     ps = 0;
     for (Pair^ p : ptv) { ps += p^.x_; }
     println(String + "pointer size/op[] ref write: " + ps);    // 10
+
+    // ---- FIELD loop variables ----
+    FieldCls fc;
+    println(String + "field op_value: " + fc.op_value());   // 1233
+    println(String + "field iter_value: " + fc.iter_value());   // 123
+    println(String + "field iter_deref: " + fc.iter_deref());   // 5677
+    println(String + "field iter_ref: " + fc.iter_ref());   // 123
+    println(String + "field op_ref: " + fc.op_ref());   // 24
+    println(String + "field both: " + fc.both());   // 23
+    println(String + "field spilled: " + fc.spilled());   // 6
+    println(String + "field broken: " + fc.broken());   // 2
+    println(String + "field typed: " + fc.typed());   // 69
+
+    // ---- reused LOCALS and a GLOBAL: every shape ----
+    {
+        Count rc;
+        int ri = 9;
+        for (ri : rc) { ri; }
+        println(String + "reuse iter value: " + ri);           // 3 (end())
+        Buf3 rb;
+        for (ri : rb) { ri; }
+        println(String + "reuse iter deref: " + ri);           // 7
+        Both both;
+        int^ rr = nullptr;
+        int rn = 0;
+        for (rr : both) { rr^ = rr^ + 10; ++rn; }
+        println(String + "reuse both ref: " + rn + " " + both.a_ + " " + both.b_ + " " + both.c_);  // 2 11 12 3
+        rn = 0;
+        for (ri : both) { ++rn; }
+        println(String + "reuse both value: " + rn + " " + ri);   // 3 3
+        PairVec rpv;
+        Pair^ rp = nullptr;
+        for (rp : rpv) { rp^.y_ = 0; }
+        println(String + "reuse class ref: " + rp^.x_ + " " + rpv.q_.y_);   // 3 0
+        for (greuse : rb) { ++rn; }
+        println(String + "reuse global: " + greuse);           // 7
+    }
     return 0;
 }
 
@@ -992,4 +1097,74 @@ int32 main() {
 //        s = s + v;
 //    }
 //    return s + v;
+//}
+
+// A reused SCALAR cannot hold a class element.
+//-EXPECT-ERROR: The element type 'Pair' is a class; the for-loop variable must be a reference ('Pair^').
+//int neg_reuse_scalar_over_class() {
+//    PairVec v;
+//    int n = 0;
+//    for (n : v) { println(String + n); }
+//    return 0;
+//}
+
+// `ref^ :` must reuse a reference.
+//-EXPECT-ERROR: 'n' is declared 'int'; an infer-as-reference loop variable must reuse a reference to the element type ('int^').
+//int neg_reuse_infer_ref() {
+//    IdxVec v;
+//    int n = 0;
+//    for (n^ : v) { println("dead"); }
+//    return 0;
+//}
+
+// A reused reference to the WRONG type.
+//-EXPECT-ERROR: Cannot implicitly cast
+//int neg_reuse_wrong_ref() {
+//    PairVec v;
+//    int^ r = nullptr;
+//    for (r : v) { println(String + r^); }
+//    return 0;
+//}
+
+// A reused scalar too narrow for the element.
+//-EXPECT-ERROR: Cannot implicitly narrow 'int' to 'int8'
+//int neg_reuse_narrow() {
+//    IdxVec v;
+//    int8 n = 0;
+//    for (n : v) { println(String + n); }
+//    return 0;
+//}
+
+// A reused tuple can never be the loop variable.
+//-EXPECT-ERROR: 't' has type '(int, int)'; the for-loop variable must be a scalar or a reference.
+//int neg_reuse_tuple() {
+//    IdxVec v;
+//    (int, int) t = (1, 2);
+//    for (t : v) { println("dead"); }
+//    println(String + t[0]);
+//    return 0;
+//}
+
+// ...nor a class-typed FIELD.
+//-EXPECT-ERROR: is a class variable
+//NegClsField(Pair p_) {
+//    void run() {
+//        PairVec v;
+//        for (p_ : v) { println("dead"); }
+//    }
+//}
+
+// A reused local whose class type is only INFERRED (an operator result) is caught too.
+//-EXPECT-ERROR: 'k' has type 'NegInfK'; the for-loop variable must be a scalar or a reference.
+//NegInfK(int v_ = 0) {
+//    op+(NegInfK^ a, NegInfK^ b) { v_ = a^.v_ + b^.v_; }
+//}
+//int neg_reuse_inferred_class() {
+//    PairVec v;
+//    NegInfK a;
+//    NegInfK b;
+//    k = a + b;
+//    println(String + k.v_);
+//    for (k : v) { println("dead"); }
+//    return 0;
 //}

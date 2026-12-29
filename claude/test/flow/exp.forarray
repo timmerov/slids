@@ -63,3 +63,5 @@ field pointers= 34
 field typed= 67
 field inherited= 123
 reuse ref= 369
+reuse class ref= 58
+reuse row ref= 04

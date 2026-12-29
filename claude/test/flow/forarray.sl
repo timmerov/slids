@@ -632,6 +632,19 @@ int32 main() {
         for (rp : src) { rp^ = rp^ * 3; }
         println(String + "reuse ref= " + src[0] + src[1] + src[2]);   // 369
     }
+
+    /* over CLASS elements and 2-D rows a typeless head reuses a reference local too. */
+    {
+        Box rboxes[2];
+        Box^ rbp = nullptr;
+        for (rbp : rboxes) { rbp^.b_ = rbp^.b_ + 5; }
+        rbp^.b_ = 8;
+        println(String + "reuse class ref= " + rboxes[0].b_ + rboxes[1].b_);   // 58
+        int rgrid[2, 2] = ((1, 2), (3, 4));
+        int[2]^ rrow = nullptr;
+        for (rrow^ : rgrid) { rrow^[0] = 0; }
+        println(String + "reuse row ref= " + rrow^[0] + rrow^[1]);   // 04
+    }
     return 0;
 }
 
@@ -901,5 +914,25 @@ int32 main() {
 //    int src[3] = (1, 2, 3);
 //    int8 b = 0;
 //    for (b : src) { println(String + b); }
+//    return 0;
+//}
+
+/* a reused SCALAR over class elements is an error, never a silent shadow. */
+//-EXPECT-ERROR: 'n' is declared 'int'; a loop variable over non-primitive elements must reuse a reference to the element type ('Box^').
+//int neg_reuse_scalar_over_class() {
+//    Box a[2];
+//    int n = 0;
+//    for (n : a) { println("dead"); }
+//    println(String + n);
+//    return 0;
+//}
+
+/* ...and so is a reused class variable. */
+//-EXPECT-ERROR: 'b' has type 'Box'; the for-loop variable must be a scalar or a reference.
+//int neg_reuse_class_over_class() {
+//    Box a[2];
+//    Box b;
+//    for (b : a) { println("dead"); }
+//    println(String + b.b_);
 //    return 0;
 //}

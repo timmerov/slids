@@ -4299,6 +4299,17 @@ int forVarFieldId(parse::Tree const& tree, parse::Node const& var_decl) {
     return (id >= 0 && tree.entries[id].kind == parse::EntryKind::kField) ? id : -1;
 }
 
+// The existing variable a TYPELESS for-variable names — a local, a global or a field —
+// or -1. Canon: a loop variable is re-used if it exists in an enclosing scope.
+int forVarReuseId(parse::Tree const& tree, parse::Node const& var_decl) {
+    if (var_decl.return_type != widen::kNoType) return -1;   // typed: a fresh local
+    int id = resolveName(tree, var_decl.name);
+    if (id < 0) return -1;
+    parse::EntryKind k = tree.entries[id].kind;
+    return (k == parse::EntryKind::kLocalVar || k == parse::EntryKind::kGlobalVar
+         || k == parse::EntryKind::kField) ? id : -1;
+}
+
 void bindForVar(parse::Tree& tree, parse::Node& var_decl, widen::TypeRef infer_type,
                 diagnostic::Sink& diag) {
     if (int fid = forVarFieldId(tree, var_decl); fid >= 0) {
@@ -4395,8 +4406,9 @@ Completion understandForArray(parse::Tree& tree, parse::Node& s, int arr_id,
                 "reference loop variable.", {}});
             return Completion::Normal;
         }
-        // A FIELD keeps its own type (classify checks it IS a compatible reference).
-        if (forVarFieldId(tree, var_decl) < 0)
+        // A REUSED variable keeps its own type (classify checks it IS a compatible
+        // reference).
+        if (forVarReuseId(tree, var_decl) < 0)
             var_decl.return_type = widen::internPointer(elemRef);   // -> `^arr[i]`
         by_ref = true;
     }
@@ -4881,21 +4893,33 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
     bool has_type = (var_decl.return_type != widen::kNoType);
     bool lv_is_ref = has_type && isReferenceType(var_decl.return_type);
 
-    // A TYPELESS head naming an EXISTING CLASS variable: the head spelling
-    // reads as "loop into my object", which for-class never does (the loop
-    // declares its own variable), and a class can never BE the loop variable
-    // — reject rather than silently shadow.
-    if (!has_type) {
-        int prev = resolveName(tree, var_decl.name);
-        if (prev >= 0 && tree.entries[prev].kind == parse::EntryKind::kLocalVar) {
-            widen::TypeRef pt = widen::strip(parse::entryType(tree, prev));
-            if (widen::form(pt) == widen::Type::Form::kSlid
-                && tree.classes.count(pt) > 0) {
-                diagnostic::report(diag, {vfile, vtok,
-                    "'" + var_decl.name + "' is a class variable; the for-loop "
-                    "variable must be a scalar or a reference.", {}});
-                return Completion::Normal;
-            }
+    // A TYPELESS head naming an EXISTING variable (local, global, field) REUSES it: no
+    // loop variable is declared, and the writes below land in the existing one. Its type
+    // then steers the protocol / shape choice exactly as a declared type does. A local
+    // whose type is still being inferred has none to offer here; it takes the inferred
+    // head's defaults and classify judges the writes.
+    int reuse_id = forVarReuseId(tree, var_decl);
+    if (reuse_id >= 0) {
+        widen::TypeRef pt = parse::entryType(tree, reuse_id);
+        widen::Type::Form pf = pt == widen::kNoType
+            ? widen::Type::Form::kNone : widen::form(widen::strip(pt));
+        // A class / tuple / array can never BE the loop variable.
+        if (pf == widen::Type::Form::kSlid) {
+            diagnostic::report(diag, {vfile, vtok,
+                "'" + var_decl.name + "' is a class variable; the for-loop "
+                "variable must be a scalar or a reference.", {}});
+            return Completion::Normal;
+        }
+        if (pf == widen::Type::Form::kTuple || pf == widen::Type::Form::kArray) {
+            diagnostic::report(diag, {vfile, vtok,
+                "'" + var_decl.name + "' has type '" + widen::spell(pt)
+                + "'; the for-loop variable must be a scalar or a reference.", {}});
+            return Completion::Normal;
+        }
+        if (pt != widen::kNoType) {
+            var_decl.return_type = pt;
+            has_type = true;
+            lv_is_ref = isReferenceType(pt);
         }
     }
 
@@ -5033,6 +5057,18 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
         }
     }
 
+    // `ref^ :` reusing a variable that is not a reference to the element.
+    if (reuse_id >= 0 && var_decl.infer_ref && shape != 3 && shape != 5) {
+        widen::TypeRef elem = elemOf(use_bnn ? bnn : soi);
+        diagnostic::report(diag, {vfile, vtok,
+            "'" + var_decl.name + "' is declared '"
+            + widen::spellOrEmpty(var_decl.return_type)
+            + "'; an infer-as-reference loop variable must reuse a "
+              "reference to the element type ('"
+            + widen::spell(widen::internPointer(elem)) + "').", {}});
+        return Completion::Normal;
+    }
+
     // ---- lower to a kForLongStmt over the protocol's method calls --------------
     int fid = s.file_id, tk = s.tok;
     std::unique_ptr<parse::Node> loopVar = std::move(s.children[0]);
@@ -5126,9 +5162,13 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
 
     if (shape == 1 || shape == 3) {
         // loop var IS the iterator: init = begin(), advance = next(loopvar).
-        loopVar->children.clear();
-        loopVar->children.push_back(mcall("begin", nullptr));
-        varlist.push_back(std::move(loopVar));
+        if (reuse_id >= 0) {
+            varlist.push_back(assign(lv, mcall("begin", nullptr)));
+        } else {
+            loopVar->children.clear();
+            loopVar->children.push_back(mcall("begin", nullptr));
+            varlist.push_back(std::move(loopVar));
+        }
         varlist.push_back(vdecl(sEnd, bnn.ret, mcall("end", nullptr)));
         cond = bin("!=", ident(lv), ident(sEnd));
         std::vector<std::unique_ptr<parse::Node>> up;
@@ -5138,7 +5178,7 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
         // hidden reference iterator; loop var = element by value.
         varlist.push_back(vdecl(sRef, bnn.ret, mcall("begin", nullptr)));
         varlist.push_back(vdecl(sEnd, bnn.ret, mcall("end", nullptr)));
-        varlist.push_back(std::move(loopVar));
+        if (reuse_id < 0) varlist.push_back(std::move(loopVar));
         cond = bin("!=", ident(sRef), ident(sEnd));
         std::vector<std::unique_ptr<parse::Node>> up;
         up.push_back(assign(sRef, mcall("next", ident(sRef))));
@@ -5148,7 +5188,7 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
         // size/op[]: index 0.._$fc_size-1; by-value var = c[i], by-ref ref = ^c[i].
         varlist.push_back(vdecl(sSize, size_ret, mcall("size", nullptr)));
         varlist.push_back(vdecl(sCount, count_ty, intlit("0")));
-        varlist.push_back(std::move(loopVar));
+        if (reuse_id < 0) varlist.push_back(std::move(loopVar));
         cond = bin("<", ident(sCount), ident(sSize));
         std::vector<std::unique_ptr<parse::Node>> up;
         up.push_back(assign(sCount, bin("+", ident(sCount), intlit("1"))));
@@ -5164,6 +5204,8 @@ Completion understandForClass(parse::Tree& tree, parse::Node& s,
 
     auto buildForLong = [&](parse::Node& n) {
         n.kind = parse::Kind::kForLongStmt;
+        n.for_reuse_id = reuse_id;
+        if (reuse_id >= 0) { n.name = lv; n.name_tok = vtok; }
         n.children.clear();
         n.children.push_back(std::move(cond));     // [0]
         n.children.push_back(std::move(update));   // [1]

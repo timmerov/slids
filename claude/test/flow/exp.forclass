@@ -142,10 +142,25 @@ inferred address-of index: 60
 inferred deref index: 60
 class_range: 6
 shadow: 12
-class head reuse: 0
+class head reuse: 3
 pointer inferred: 4
 pointer explicit: 4
 pointer infer-ref: 1
 pointer explicit ref: 1
 pointer ref write: 8
 pointer size/op[] ref write: 10
+field op_value: 1233
+field iter_value: 123
+field iter_deref: 5677
+field iter_ref: 123
+field op_ref: 24
+field both: 23
+field spilled: 6
+field broken: 2
+field typed: 69
+reuse iter value: 3
+reuse iter deref: 7
+reuse both ref: 2 11 12 3
+reuse both value: 3 3
+reuse class ref: 3 0
+reuse global: 7

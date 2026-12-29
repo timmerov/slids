@@ -9275,6 +9275,12 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
         case parse::Kind::kForLongStmt: {
             // children[0]=cond, [1]=update, [2]=body, [3..]=varlist decls.
             assert(s.children.size() >= 3 && "kForLongStmt needs cond+update+body");
+            // A for-class REUSING a variable whose type was still being inferred at
+            // resolve: the loop-variable rule is judged here, before the synthesized
+            // writes to it raise errors of their own.
+            if (s.for_reuse_id >= 0
+                && rejectForVar(s, parse::entryType(tree, s.for_reuse_id), diag))
+                return;
             // The loop var [3] is classified first so a typeless (inferred) loop
             // var has its type stamped before the rest of the varlist (a later
             // varlist decl may reference it).

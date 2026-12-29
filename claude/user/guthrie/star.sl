@@ -358,8 +358,8 @@ ElectoralMethod : StarMethod() {
                 lp.add_row(row);
 
                 /* add the honest minion bloc size constraints. */
-                for (row : constraints) {
-                    lp.add_row(row^);
+                for (constraint : constraints) {
+                    lp.add_row(constraint^);
                 }
 
                 /* add the pool size constraint. */

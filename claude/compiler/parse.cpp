@@ -421,6 +421,7 @@ std::unique_ptr<Node> cloneNode(Node const& n) {
     c->name_tok = n.name_tok;
     c->resolved_entry_id = n.resolved_entry_id;
     c->range_dotdot_tok = n.range_dotdot_tok;
+    c->for_reuse_id = n.for_reuse_id;
     c->label = n.label;
     c->loop_levels = n.loop_levels;
     c->is_const = n.is_const;
