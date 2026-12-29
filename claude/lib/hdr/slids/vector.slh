@@ -91,6 +91,9 @@ Vector<T>(...) {
     */
     T^ insert(intptr index);
 
+    /* remove the last element */
+    void remove();
+
     /* remove elements by index. */
     void remove(intptr index, intptr count = 1);
 

@@ -240,6 +240,12 @@ Vector<T>(
         return ^self[index];
     }
 
+    /* remove the last element. */
+    void remove() {
+        idx = size_ - 1;
+        remove(idx, 1);
+    }
+
     /* remove elements by index. */
     void remove(intptr index, intptr count = 1) {
         /*

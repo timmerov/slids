@@ -6,6 +6,7 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 benham electoral method.
 */
 
+import slids.dump;
 import slids.string;
 import slids.vector;
 import benham;
@@ -173,6 +174,8 @@ ElectoralMethod : BenhamMethod() {
         Vector<int> pairwise_votes;
         sz = ncandidates * ncandidates;
         pairwise_votes.resize(sz);
+        Vector<int> participants;
+        participants.reserve(ncandidates);
 
         /*
         we're looking for the minimum number of strategic
@@ -251,7 +254,6 @@ ElectoralMethod : BenhamMethod() {
                     A wins if A>B and A>C.
                     A wins if A>B>C>A pairwise and C has fewest first place votes.
                     */
-                    viable = false;
 
                     /* clear vote counts. */
                     for (p^ : pairwise_votes) {
@@ -317,8 +319,9 @@ ElectoralMethod : BenhamMethod() {
                     check if A can be condorcet winner.
                     make all minions vote ABC (or BAC).
                     */
+                    viable_cw = false;
                     if (ab_margin + pool >= 0 && ac_margin + pool >= 0) {
-                        viable = true;
+                        viable_cw = true;
                     }
 
                     /*
@@ -327,6 +330,7 @@ ElectoralMethod : BenhamMethod() {
                     - pairwise deficits and
                     - first place deficits.
                     */
+                    viable_cycle = false;
                     /* loose test. */
                     if (ab_margin + pool >= 0 && bc_margin + pool >= 0) {
                         a_needs = 0;
@@ -346,18 +350,40 @@ ElectoralMethod : BenhamMethod() {
                         if (a_needs + b_needs <= pool) {
                             /* tight test. */
                             if (ab_margin + pool - 2 * b_needs >= 0) {
-                                viable = true;
+                                viable_cycle = true;
                             }
                         }
                     }
 
-                    if (viable == false) {
+                    if (viable_cw == false && viable_cycle == false) {
                         continue;
                     }
-                    bname = candidates^[b].name_;
-                    cname = candidates^[c].name_;
-                    s = String + "   " + aname + bname + cname;
-                    println(s);
+
+                    participants.clear();
+                    participants.append(a);
+                    participants.append(b);
+                    participants.append(c);
+                    println(String + "   " + participants.to_string()
+                        + " cw:" + viable_cw + " cycle:" + viable_cycle);
+
+                    more = true;
+                    while (more) {
+                        println(String + "    " + participants.to_string());
+
+                        /*
+                        check these participants.
+                        if not viable then done.
+                        add a candidate D.
+                        D cannot be the condorcet winner.
+                        D must lose to some other candidate X.
+                        D must have the smallest number of first place votes.
+                        repeat for all X.
+                        add another candidate - repeat.
+                        repeat for all D.
+                        */
+
+                        more = false;
+                    }
                 }
             }
 
@@ -418,3 +444,139 @@ ElectoralMethod : BenhamMethod() {
         }
     }
 }
+
+/*
+seems like we want to do strategic voting top down.
+W is honest winner.
+A is hero/villain.
+the W>A votes are fixed.
+the A>W voters are minions.
+can A+minions beat B? no, next B.
+add candidate C.
+can A be the condorcet winner? yes, done.
+can we give C the fewest first place votes? no, done.
+this distributes some of the pool to A or B first.
+they are effectively added to the fixed votes.
+can we give every candidate a loss?
+two possible cycles: ABC ACB.
+if no, then B or C is condorcet winner. done.
+
+
+minions are AW >= ABW + AWB + BAW.
+ABW = ABWC + ABCW + ACBW + CABW
+ABCW = ABCWD + ABCDW + ABDCW + ADBCW + DABCW
+for A>B we need WAB + ABW + AWB > WBA + BAW
+for A>C we need WAC + ACW + AWC > WCA + CAW
+
+elimination order: - round 0:
+make A the condorcet winner.
+elimination order: B round 0:
+B must have the fewest first place votes.
+this ties up a bunch of minion votes.
+every candidate must have at least one loss.
+try all possibilities?
+round 1:
+make A the condorcet winner.
+try all B's.
+elimination order: BC round 0:
+C must have the fewest first place votes.
+every candidate must have at least one loss.
+*/
+
+/*
+this isn't quite right:
+
+elimination order: XX_XX_XX A.
+A must beat B,C,D,E else next order.
+elimination order: Bb_XX_XX A.
+B must have the fewest first place votes else next order.
+A must beat C,D,E else next order.
+B must lose to a b in ACDE else next b, order.
+elimination order: Bb_Cc_XX A.
+B must have the fewest first place votes else next order.
+eliminate B.
+C must have the fewest first place votes else next order.
+eliminate C.
+A must beat D,E else next order.
+B must lose to a b in ACDE else next b, order.
+C must lose to a c in ADE else next c then next b, order.
+elimination order: Bb_Cc_Dd A.
+B must have the fewest first place votes else next order.
+eliminate B.
+C must have the fewest first place votes else next order.
+eliminate C.
+D must have the fewest first place votes else next order.
+eliminate D.
+A must beat E else next order.
+B must lose to a b in ACDE else next b, order.
+C must lose to a c in ADE else next c, b, order.
+D must lose to a d in AE else next d, c, b, order.
+
+reasons:
+A must be the first candidate to be the CW.
+must ensure every candidate has a loss in prior rounds.
+every eligible candidate except A must have a bully.
+
+improvement:
+we know which matchups can't be changed.
+like A might always lose to B.
+skip those tests.
+
+improvement:
+if the CW test fails keep diving.
+if the other tests fail then they will always fail.
+prune this tree.
+
+improvement:
+B loses to b every round until b is eliminated.
+then B needs to find a new bully.
+*/
+
+/*
+order A:
+A must beat BCDE.
+check for auto-wins and auto-losses.
+
+order B_A, bullies: xabcd
+B must have fewest first place votes.
+BCDE must have bullies.
+if infeasible then advance B backtrack, do not dive.
+eliminate B.
+A must beat CDE. solve and save.
+dive.
+permute bullies. repeat.
+we must check all bullies.
+excepting auto-losses.
+
+order BC_A, bullies: xabcd, xaacd
+preserve bullies until the bully is eliminated.
+only need to check when the bully changes.
+eliminating a candidate doesn't change the relative rankings of any surviving pair.
+B must have fewest first place votes in round 0.
+BCDE must have bullies.
+eliminiate B.
+C must have fewest first place votes in round 1.
+CDE must have bullies.
+if infeasible then advance C backtrack, do not dive.
+eliminate C.
+A must beat DE. solve and save.
+dive.
+permute bullies. repeat.
+
+order BCD_A, bullies: xabcd, xaacd, xaaad
+B must have fewest first place votes in round 0.
+BCDE must have bullies.
+eliminiate B.
+C must have fewest first place votes in round 1.
+CDE must have bullies.
+eliminiate C.
+D must have fewest first place votes in round 2.
+DE must have bullies.
+if infeasible then advance D backtrack, do not dive.
+eliminate D.
+A must beat E. solve and save.
+
+seems like we need almost N! strategic minions.
+it's always safe to never rank B first.
+B is the first candidate to be eliminated.
+*/

@@ -48,3 +48,9 @@ it has the same vulnerabilities as instant runoff.
 it eliminates centrists and clones.
 which makes instant runoff -like methods look good.
 and condorcet -like methods look bad.
+
+need to redefine the hero/villain test to compare utility to winner.
+for all methods.
+drop the condorcet method.
+runner finds the condorcet winner if there is one.
+and loser.
