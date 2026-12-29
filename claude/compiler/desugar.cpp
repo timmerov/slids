@@ -950,13 +950,17 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
     // p.children: [0]=loop-var decl (init=start), [1]=end, [2]=step|null,
     // [3]=body. p.text = cmp, p.name = op.
     parse::Node const& lvp = *p.children[0];
+    // A FIELD loop var is a kStoreStmt [self.field, start]: it has no entry of its
+    // own, so the cond/update read and write a copy of the lvalue instead.
+    bool is_field = lvp.kind == parse::Kind::kStoreStmt;
     int lv_id = lvp.resolved_entry_id;
     // The loop var's type drives the bound/step allocas and the cond/update ops.
     // Read it off the entry (correct for a fresh decl AND a reuse, where the decl
     // is a kAssignStmt whose return_type isn't the loop var type). resolve always
     // resolves the loop var, and desugar runs only on classify-clean trees.
-    assert(lv_id >= 0 && "lowerForRanged: loop var resolved");
-    widen::TypeRef T = tree.entries[lv_id].slids_type;
+    assert((is_field || lv_id >= 0) && "lowerForRanged: loop var resolved");
+    widen::TypeRef T = is_field ? lvp.children[0]->inferred_type
+                                : tree.entries[lv_id].slids_type;
     std::string vname = lvp.name;
     int file = p.file_id;
     int tok = (p.range_dotdot_tok >= 0) ? p.range_dotdot_tok : p.tok;
@@ -967,6 +971,11 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
         n->name = nm; n->resolved_entry_id = id; n->inferred_type = T;
         n->file_id = file; n->tok = tok;
         return n;
+    };
+    // The loop var as an expression (a read, or a field store's target).
+    auto loopVar = [&]() {
+        return is_field ? copyNode(*lvp.children[0], tree, next_id)
+                        : ident(vname, lv_id);
     };
     auto helperDecl = [&](std::string const& nm, int id,
                           std::unique_ptr<ast::Node> init) {
@@ -1004,7 +1013,7 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
     cond->inferred_type = widen::intern("bool");
     cond->op_type = T;
     cond->file_id = file; cond->tok = tok;
-    cond->children.push_back(ident(vname, lv_id));
+    cond->children.push_back(loopVar());
     cond->children.push_back(ident("_$end", end_id));
 
     // update block: `{ var = var op step }`; step = _$step ident or the literal 1.
@@ -1034,12 +1043,17 @@ std::unique_ptr<ast::Node> lowerForRanged(parse::Node const& p,
     bin->inferred_type = T;
     bin->op_type = T;
     bin->file_id = file; bin->tok = tok;
-    bin->children.push_back(ident(vname, lv_id));
+    bin->children.push_back(loopVar());
     bin->children.push_back(std::move(step_val));
     auto assign = std::make_unique<ast::Node>();
-    assign->kind = ast::Kind::kAssignStmt;
-    assign->name = vname;
-    assign->resolved_entry_id = lv_id;
+    if (is_field) {
+        assign->kind = ast::Kind::kStoreStmt;
+        assign->children.push_back(loopVar());
+    } else {
+        assign->kind = ast::Kind::kAssignStmt;
+        assign->name = vname;
+        assign->resolved_entry_id = lv_id;
+    }
     assign->file_id = file; assign->tok = tok;
     assign->children.push_back(std::move(bin));
     auto update = std::make_unique<ast::Node>();

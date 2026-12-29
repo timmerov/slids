@@ -32,3 +32,4 @@ for-ref body
 for-iter body
 for_switch(10) = 4
 for_all_empty(3) = 3
+field run(4) = 1234

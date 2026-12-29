@@ -613,6 +613,73 @@ int down_explicit_up(int n) {
     return s;
 }
 
+/* a bare FIELD as the loop variable: the loop drives the field itself, so a method
+   called from the body sees each value and the field keeps the final value. */
+FieldLoop(int i_ = 7, int8 b_ = 0, char c_ = 0, float f_ = 0.0, int sum_ = 0) {
+    void add() { sum_ = sum_ * 10 + i_; }
+    int up(int n) {
+        sum_ = 0;
+        for (i_ : 0..n) { add(); }
+        return sum_ * 10 + i_;
+    }
+    int down(int n) {
+        sum_ = 0;
+        for (i_ : n..>0) { add(); }
+        return sum_ * 10 + i_;
+    }
+    int stepped(int n, int k) {
+        sum_ = 0;
+        for (i_ : 1..<=n*k) { add(); }
+        return sum_;
+    }
+    int broken(int n) {
+        for (i_ : 0..n) {
+            if (i_ == 1) { continue; }
+            if (i_ == 3) { break; }
+        }
+        return i_;
+    }
+    /* the end is evaluated ONCE, after the field takes the start: 0..1. */
+    int own_bound() {
+        int count = 0;
+        i_ = 4;
+        for (i_ : 0..(i_ + 1)) { ++count; }
+        return count;
+    }
+    int kinds() {
+        int count = 0;
+        for (b_ : 0..3) { ++count; }
+        for (c_ : 'a'..<='d') { ++count; }
+        for (f_ : 0.0..2.0) { ++count; }
+        return count;
+    }
+    /* a TYPED loop variable is a fresh local; the field is untouched. */
+    int typed() {
+        i_ = 7;
+        int s = 0;
+        for (int i_ : 0..4) { s = s + i_; }
+        return s * 10 + self.i_;
+    }
+    /* a local shadows the field: the local is reused. */
+    int local_wins() {
+        i_ = 7;
+        int s = 0;
+        {
+            int i_ = 0;
+            for (i_ : 0..4) { s = s + i_; }
+        }
+        return s * 10 + i_;
+    }
+}
+/* an INHERITED field drives the loop the same way. */
+FieldLoop : FieldLoopDer() {
+    int inherited(int n) {
+        sum_ = 0;
+        for (i_ : 0..n) { add(); }
+        return sum_ * 10 + i_;
+    }
+}
+
 int32 main() {
     println(String + "sum_range(5) = " + sum_range(5));        // 10
     println(String + "sum_incl(5) = " + sum_incl(5));          // 15
@@ -667,6 +734,17 @@ int32 main() {
     println(String + "up_default_float() = " + up_default_float());  // 3
     println(String + "down_default_negative_end() = " + down_default_negative_end());  // 7
     println(String + "down_explicit_up(4) = " + down_explicit_up(4));  // 456
+    FieldLoop fl;
+    println(String + "field up(4) = " + fl.up(4));              // 1234
+    println(String + "field down(4) = " + fl.down(4));          // 43210
+    println(String + "field stepped(9, 3) = " + fl.stepped(9, 3));  // 139
+    println(String + "field broken(9) = " + fl.broken(9));      // 3
+    println(String + "field own_bound() = " + fl.own_bound());  // 1
+    println(String + "field kinds() = " + fl.kinds());          // 9
+    println(String + "field typed() = " + fl.typed());          // 67
+    println(String + "field local_wins() = " + fl.local_wins());  // 67
+    FieldLoopDer fld;
+    println(String + "field inherited(3) = " + fld.inherited(3));  // 123
     return 0;
 }
 
@@ -802,4 +880,28 @@ negatives — one //-block uncommented per run.
 //        s = s + i;
 //    }
 //    return s + i;
+//}
+
+/* a constant empty range over a FIELD loop variable is flagged the same way. */
+//-EXPECT-ERROR: Invalid range.
+//NegFieldEmpty(int i_ = 0) {
+//    void run() {
+//        for (i_ : 5..0) { println(String + i_); }
+//    }
+//}
+
+/* a field loop variable keeps its declared type, so a wider bound narrows. */
+//-EXPECT-ERROR: Cannot implicitly narrow 'int64' to 'int'; use an explicit type conversion.
+//NegFieldNarrow(int i_ = 0) {
+//    void run(int64 hi) {
+//        for (i_ : 0..hi) { println(String + i_); }
+//    }
+//}
+
+/* a bare class name is not a loop variable. */
+//-EXPECT-ERROR: Cannot assign to class 'NegClassVar'.
+//NegClassVar(int i_ = 0) { }
+//int neg_class_var() {
+//    for (NegClassVar : 0..3) { println("dead"); }
+//    return 0;
 //}

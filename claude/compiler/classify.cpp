@@ -9261,7 +9261,9 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             }
             classifyStmt(tree, *s.children[0], fn_return_type, diag);
             widen::TypeRef lvt = widen::kNoType;
-            if (s.children[0]->resolved_entry_id >= 0) {
+            if (s.children[0]->kind == parse::Kind::kStoreStmt) {
+                lvt = s.children[0]->children[0]->inferred_type;   // a FIELD loop var
+            } else if (s.children[0]->resolved_entry_id >= 0) {
                 lvt = parse::entryType(tree, s.children[0]->resolved_entry_id);
             }
             if (infer_var && lvt != widen::kNoType && !isPtrLikeType(lvt)) {
@@ -9311,9 +9313,10 @@ void classifyStmt(parse::Tree& tree, parse::Node& s,
             }
             classifyStmt(tree, *s.children[3], fn_return_type, diag);
             // Empty-range check: both bounds constant and `start cmp end` false ->
-            // the body never runs. start = the loop-var init; end = children[1].
+            // the body never runs. start = the loop-var init (the LAST child: a field
+            // loop var is a store [lvalue, start]); end = children[1].
             if (s.range_dotdot_tok >= 0 && !s.children[0]->children.empty()
-                && rangeFirstTestFalse(*s.children[0]->children[0],
+                && rangeFirstTestFalse(*s.children[0]->children.back(),
                                        *s.children[1], s.text)) {
                 diagnostic::report(diag, {s.file_id, s.range_dotdot_tok,
                     "Invalid range.", {}});

@@ -26,3 +26,5 @@ sum_small_int8() = -6
 count_small() = 3
 nested_enum_range() = 3
 enum_shadow() = 24
+field enum run() = 123
+field enum typed_field() = 12

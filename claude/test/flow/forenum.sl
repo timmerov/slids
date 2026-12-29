@@ -340,6 +340,22 @@ int enum_shadow() {
     return s;
 }
 
+/* a bare FIELD as the loop variable: the loop drives the field itself, so a method
+   called from the body sees each member and the field ends one past the last. */
+FieldEnum(int i_ = 7, Color c_ = 0, int sum_ = 0) {
+    void add() { sum_ = sum_ * 10 + i_; }
+    int run() {
+        sum_ = 0;
+        for (i_ : Color) { add(); }
+        return sum_ * 10 + i_;
+    }
+    int typed_field() {
+        int s = 0;
+        for (c_ : Color) { s = s * 10 + c_; }
+        return s;
+    }
+}
+
 int32 main() {
     println(String + "count_colors() = " + count_colors());    // 3
     println(String + "sum_colors() = " + sum_colors());        // 3
@@ -369,6 +385,9 @@ int32 main() {
     println(String + "count_small() = " + count_small());          // 3
     println(String + "nested_enum_range() = " + nested_enum_range());  // 3
     println(String + "enum_shadow() = " + enum_shadow());          // 24
+    FieldEnum fe;
+    println(String + "field enum run() = " + fe.run());         // 123
+    println(String + "field enum typed_field() = " + fe.typed_field());  // 12
     return 0;
 }
 
@@ -480,4 +499,12 @@ negatives — one //-block uncommented per run.
 //        s = s + v;
 //    }
 //    return s;
+//}
+
+/* a descending enum over a FIELD loop variable is flagged the same way. */
+//-EXPECT-ERROR: Invalid range.
+//NegFieldEnum(int i_ = 0) {
+//    void run() {
+//        for (i_ : Down) { println(String + i_); }
+//    }
 //}

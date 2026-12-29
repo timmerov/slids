@@ -6203,7 +6203,22 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag
                 && lv.return_type == widen::kNoType && !isQualified(lv)
                 && !lv.children.empty()) {
                 lv.kind = parse::Kind::kAssignStmt;
+                // A bare CLASS name is not a loop variable: as an assignment target it
+                // would store to a NAMELESS object, which the cond/update cannot read
+                // back. Rejected with the funnel's non-assignable wording.
+                int cid = resolveName(tree, lv.name);
+                if (cid >= 0 && tree.entries[cid].kind == parse::EntryKind::kClass) {
+                    parse::Entry const& ce = tree.entries[cid];
+                    diagnostic::report(diag, {lv.file_id, lv.name_tok,
+                        "Cannot assign to class '" + lv.name + "'.",
+                        {{ce.file_id, ce.tok, "class declared here"}}});
+                    tree.body_locals = std::move(saved_body_locals);
+                    parse::popFrame(tree);
+                    return Completion::Normal;
+                }
             }
+            // A bare FIELD name becomes a kStoreStmt [self.field, start] here (the
+            // ordinary field-write rewrite): the loop drives the field itself.
             resolveStmt(tree, lv, diag);
             // The cond/update read the loop var on every pass, so it is never an
             // unused local — mark it read (the body alone may not touch it).

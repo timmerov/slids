@@ -460,6 +460,17 @@ int for_all_empty(int n) {
     return i;
 }
 
+/* a bare FIELD in the varlist: the loop drives the field itself, so a method called
+   from the body sees each value and the field keeps the final value. */
+FieldLong(int i_ = 7, int sum_ = 0) {
+    void add() { sum_ = sum_ * 10 + i_; }
+    int run(int n) {
+        sum_ = 0;
+        for (i_ = 0) (i_ < n) { ++i_; } { add(); }
+        return sum_ * 10 + i_;
+    }
+}
+
 int32 main() {
     println(String + "sum_for(5) = " + sum_for(5));                // 10
     println(String + "empty_clauses(4) = " + empty_clauses(4));    // 6
@@ -504,6 +515,8 @@ int32 main() {
     }
     println(String + "for_switch(10) = " + for_switch(10));        // 4
     println(String + "for_all_empty(3) = " + for_all_empty(3));    // 3
+    FieldLong fl;
+    println(String + "field run(4) = " + fl.run(4));               // 1234
     return 0;
 }
 
@@ -691,4 +704,3 @@ negatives — one //-block uncommented per run.
 //    }
 //    return 0;
 //}
-
