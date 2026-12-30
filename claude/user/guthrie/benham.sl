@@ -203,26 +203,52 @@ StrategicVoting(
 
     ==tsc== comment out of date.
 
-    start with 3 candidates ABC where A!=B, A!=C, A!=W, B!=W.
-    C may be W.
-    the W>A votes are fixed.
-    the A>W blocs may vote strategically.
-    we want A to win this contest.
-    two possibilities:
-    - A is the condorcet winner.
-    - ABC cycle and C is eliminated.
-    note: ACB where C!=W is tested a different 3 candidate set.
-    AWB where C=W can't happen because either
-    - A is the hero and A>B pairwise - no cycle, or
-    - A is the villain and W>A pairwise - no cycle.
+    this is a blinkin' mess.
+    it mixes pairwise vote counts with first place vote counts.
+    be careful.
 
-    for each viable 3 way race, add a 4th candidate D.
-    D has at least one loss - pick ABC.
-    D has the fewest first place votes.
+    pick a partial elimination order.
+    so far, so good.
+    make sure the eliminated candidate in each round has the fewest first place votes.
+    yes, easy.
+    now is a good time to test the solve.
+    if it fails all elimination orders starting with this sequence will fail.
+    bail immediately. go to the next elimination order.
+    ok.
+    continuing...
+    make sure no candidate is the condorcet winner in any elimination round.
+    wait, what? not the cw? lp doesn't do or. shit.
+    we need to pick one bully candidate per elegible candidate that pairwise beats the mark.
+    worse, we need to try all possible bullies.
+    we can skip bullies that can't possibly beat the eliminated candidate.
+    two candidates can't directly bully each other: B bullies C. C cannot bully B.
+    we need to assign and test bullies in the first round.
+    we don't need to test bullies that can't possibly lose to the eliminated candidate.
+    we can re-use the same bully in subsequent rounds.
+    unless the bully was eliminated.
+    then we need to pick a new one and test it.
+    frick. yeah.
+    it might be worthwhile to test the bullies every round.
+    if no bully can be found for any candidate then bail.
+    sigh.
+    ensure A is the condorcet winner.
+    if so, save.
+    easy.
+    we're not done yet.
+    even if A!=CW we still extend the elimination order and recurse.
+    oh god. yeah.
 
-    for each viable 4 way race, add a 5th candidate E.
-    E has at least one loss - pick ABCD.
-    E has the fewest first place votes.
+    lemme count here...
+    2^N elimination orders.
+    N candidates have N possible bullies.
+    that's like N-1^N.
+    by round we need N*N-1 + N-1*N-2 + ... + 2*1
+
+    it's worse.
+    how can it get worse?
+    we pretty much need all N! possible strategic voters.
+    oh.
+    at least we can pre-generate the rankings.
     */
     void run() {
         /*
@@ -897,136 +923,6 @@ StrategicVoting(
         }
     }
 
-    /* no longer used. */
-    /*
-    void try_all_partners() {
-        ncandidates = g_settings.ncandidates_;
-        winner = g_runner.benham_.winner_;
-
-        for (b : 0..ncandidates) {
-            /* B cannot be A or the winner. */
-            if (b == a_ || b == winner) {
-                continue;
-            }
-
-            for (c : 0..ncandidates) {
-                /* C cannot be A or B. C can be the winner. */
-                if (c == a_ || c == b) {
-                    continue;
-                }
-
-                /*
-                we need to make A win.
-                the W>A votes are fixed.
-                A>W votes can be changed.
-                A wins if A>B and A>C.
-                A wins if A>B>C>A pairwise and C has fewest first place votes.
-                */
-                eligible = (1 << a_) | (1 << b) | (1 << c);
-                count_first_place_votes(eligible);
-
-                abx = a_ * ncandidates + b;
-                acx = a_ * ncandidates + c;
-                bcx = b * ncandidates + c;
-                ab_margin = pairwise_votes_[abx];
-                ac_margin = pairwise_votes_[acx];
-                bc_margin = pairwise_votes_[bcx];
-                a_firsts = first_place_votes_[a_];
-                b_firsts = first_place_votes_[b];
-                c_firsts = first_place_votes_[c];
-
-                /*
-                check if A can be condorcet winner.
-                make all minions vote ABC (or BAC).
-                */
-                viable_cw = false;
-                if (ab_margin + pool_ >= 0 && ac_margin + pool_ >= 0) {
-                    viable_cw = true;
-                }
-
-                /*
-                check for ABC cycle that eliminates C.
-                the pool must be able to cover the:
-                - pairwise deficits and
-                - first place deficits.
-                */
-                viable_cycle = false;
-                /* loose test. */
-                if (ab_margin + pool_ >= 0 && bc_margin + pool_ >= 0) {
-                    a_needs = 0;
-                    if (a_firsts <= c_firsts) {
-                        a_needs = c_firsts - a_firsts;
-                        if (a_ > c) {
-                            ++a_needs;
-                        }
-                    }
-                    b_needs = 0;
-                    if (b_firsts <= c_firsts) {
-                        b_needs = c_firsts - b_firsts;
-                        if (b > c) {
-                            ++b_needs;
-                        }
-                    }
-                    if (a_needs + b_needs <= pool_) {
-                        /* tight test. */
-                        if (ab_margin + pool_ - 2 * b_needs >= 0) {
-                            viable_cycle = true;
-                        }
-                    }
-                }
-
-                if (viable_cw == false && viable_cycle == false) {
-                    continue;
-                }
-
-                participants_.clear();
-                participants_.append(a_);
-                participants_.append(b);
-                participants_.append(c);
-                println(String + "   " + participants_.to_string()
-                    + " cw:" + viable_cw + " cycle:" + viable_cycle);
-
-                more = true;
-                while (more) {
-                    println(String + "    " + participants_.to_string());
-
-                    /*
-                    check these participants.
-                    if not viable then done.
-                    add a candidate D.
-                    D cannot be the condorcet winner.
-                    D must lose to some other candidate X.
-                    D must have the smallest number of first place votes.
-                    repeat for all X.
-                    add another candidate - repeat.
-                    repeat for all D.
-                    */
-
-                    more = false;
-                }
-            }
-        }
-
-        /*
-            lp_.reset();
-
-            /* find a solution. */
-            lp_.solve();
-            if (a_beats_w) {
-                lp_.solve_integral(min_angels_);
-            } else {
-                lp_.solve_integral(min_minions_);
-            }
-
-            /* every solution is better. save it. */
-            if (lp_.get_state() == kSolvedIntegral) {
-                helpers = lp_.get_minimum();
-                update_results(helpers);
-            }
-        */
-    }
-    */
-
     /* count first place votes cast for eligible candidates. */
     void count_first_place_votes(
         int eligible
@@ -1087,144 +983,3 @@ StrategicVoting(
         }
     }
 }
-
-/*
-seems like we want to do strategic voting top down.
-W is honest winner.
-A is hero/villain.
-the W>A votes are fixed.
-the A>W voters are minions.
-can A+minions beat B? no, next B.
-add candidate C.
-can A be the condorcet winner? yes, done.
-can we give C the fewest first place votes? no, done.
-this distributes some of the pool to A or B first.
-they are effectively added to the fixed votes.
-can we give every candidate a loss?
-two possible cycles: ABC ACB.
-if no, then B or C is condorcet winner. done.
-
-
-minions are AW >= ABW + AWB + BAW.
-ABW = ABWC + ABCW + ACBW + CABW
-ABCW = ABCWD + ABCDW + ABDCW + ADBCW + DABCW
-for A>B we need WAB + ABW + AWB > WBA + BAW
-for A>C we need WAC + ACW + AWC > WCA + CAW
-
-elimination order: - round 0:
-make A the condorcet winner.
-elimination order: B round 0:
-B must have the fewest first place votes.
-this ties up a bunch of minion votes.
-every candidate must have at least one loss.
-try all possibilities?
-round 1:
-make A the condorcet winner.
-try all B's.
-elimination order: BC round 0:
-C must have the fewest first place votes.
-every candidate must have at least one loss.
-*/
-
-/*
-this isn't quite right:
-
-elimination order: XX_XX_XX A.
-A must beat B,C,D,E else next order.
-elimination order: Bb_XX_XX A.
-B must have the fewest first place votes else next order.
-A must beat C,D,E else next order.
-B must lose to a b in ACDE else next b, order.
-elimination order: Bb_Cc_XX A.
-B must have the fewest first place votes else next order.
-eliminate B.
-C must have the fewest first place votes else next order.
-eliminate C.
-A must beat D,E else next order.
-B must lose to a b in ACDE else next b, order.
-C must lose to a c in ADE else next c then next b, order.
-elimination order: Bb_Cc_Dd A.
-B must have the fewest first place votes else next order.
-eliminate B.
-C must have the fewest first place votes else next order.
-eliminate C.
-D must have the fewest first place votes else next order.
-eliminate D.
-A must beat E else next order.
-B must lose to a b in ACDE else next b, order.
-C must lose to a c in ADE else next c, b, order.
-D must lose to a d in AE else next d, c, b, order.
-
-reasons:
-A must be the first candidate to be the CW.
-must ensure every candidate has a loss in prior rounds.
-every eligible candidate except A must have a bully.
-
-improvement:
-we know which matchups can't be changed.
-like A might always lose to B.
-skip those tests.
-
-improvement:
-if the CW test fails keep diving.
-if the other tests fail then they will always fail.
-prune this tree.
-
-improvement:
-B loses to b every round until b is eliminated.
-then B needs to find a new bully.
-*/
-
-/*
-order A:
-A must beat BCDE.
-check for auto-wins and auto-losses.
-
-order B_A, bullies: xabcd
-B must have fewest first place votes.
-BCDE must have bullies.
-if infeasible then advance B backtrack, do not dive.
-eliminate B.
-A must beat CDE. solve and save.
-dive.
-permute bullies. repeat.
-we must check all bullies.
-excepting auto-losses.
-
-order BC_A, bullies: xabcd, xaacd
-preserve bullies until the bully is eliminated.
-only need to check when the bully changes.
-eliminating a candidate doesn't change the relative rankings of any surviving pair.
-B must have fewest first place votes in round 0.
-BCDE must have bullies.
-eliminiate B.
-C must have fewest first place votes in round 1.
-CDE must have bullies.
-if infeasible then advance C backtrack, do not dive.
-eliminate C.
-A must beat DE. solve and save.
-dive.
-permute bullies. repeat.
-
-order BCD_A, bullies: xabcd, xaacd, xaaad
-B must have fewest first place votes in round 0.
-BCDE must have bullies.
-eliminiate B.
-C must have fewest first place votes in round 1.
-CDE must have bullies.
-eliminiate C.
-D must have fewest first place votes in round 2.
-DE must have bullies.
-if infeasible then advance D backtrack, do not dive.
-eliminate D.
-A must beat E. solve and save.
-
-seems like we need almost N! strategic minions.
-it's always safe to never rank B first.
-B is the first candidate to be eliminated.
-*/
-
-/*
-we can eliminate options from the top and from the bottom.
-maybe alternate?
-*/
