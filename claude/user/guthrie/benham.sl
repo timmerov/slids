@@ -720,10 +720,123 @@ StrategicVoting(
         add_pool_constraint();
         add_elimination_constraints();
         solve_lp();
-        lp_.print();
-        if (lp_.get_state() == kSolvedIntegral) {
-            //test_bullies_cw_dive();
+
+        success = (lp_.get_state() == kSolvedIntegral);
+        println(String + "    prefix test: " + success);
+
+        if (success) {
+            test_bullies_cw_dive();
         }
+    }
+
+    /*
+    find the first candidate who needs a bully.
+    find a suitable bully.
+    recurse.
+    cycle through all eligible bullies.
+    bail if no bully was found.
+    */
+    bool test_bullies_cw_dive(
+        int start_victim = 0
+    ) {
+        ncandidates = g_settings.ncandidates_;
+        candidates = ^g_runner.candidates_;
+
+        /* stop condition. */
+        if (start_victim >= ncandidates) {
+            /*
+            we have found bullies for all candidates.
+            dive!
+            */
+            //test_cw_dive();
+            return true;
+        }
+
+        /*
+        track previously eliminated candidates.
+        keep the current eliminate-ee.
+        */
+        eliminated = 0;
+        neliminated int = elimination_order_.size();
+        for (i : 0..(neliminated-1)) {
+            which = elimination_order_[i];
+            bit = 1 << which;
+            eliminated |= bit;
+        }
+
+        /* everyone eliminated. */
+        no_bullies = (1 << ncandidates) - 1;
+
+        /* find the first candidate with a bully. */
+        for (victim : start_victim..ncandidates) {
+            /* skip eliminated candidates. */
+            vbit = 1 << victim;
+            if (eliminated & vbit) {
+                continue;
+            }
+
+            /*
+            if this victim has a bully that always wins we're done.
+            we can advance to the next victim.
+            */
+            /*
+            if (big_bully) {
+                /*
+                we could iterate.
+                but recursing is cleaner code.
+                */
+                success = test_bullies_cw_dive(victim+1);
+                return success;
+            }*/
+
+            /* the current candidate cannot be their own bully. */
+            not_bully = eliminated | vbit;
+
+            /* two candidates cannot bully each other. */
+
+            /* the bully must be able to beat the victim pairwise. */
+
+            /* this candidate has no eligible bullies. bail. */
+            if (not_bully == no_bullies) {
+                return false;
+            }
+
+            /* cycle through all possible bullies. */
+            for (bully : 0..ncandidates) {
+                bbit = 1 << bully;
+                if (not_bully & bbit) {
+                    continue;
+                }
+
+                vname = candidates^[victim].name_;
+                bname = candidates^[bully].name_;
+                println(String + "     " + vname + " is bullied by " + bname + ".");
+
+                /* update bully list. */
+
+                /* go to the next victim. */
+                success = test_bullies_cw_dive(victim + 1);
+
+                /*
+                failure means an eligible candidate has no bullies.
+                pass the failure up the chain.
+                */
+                if (success == false) {
+                    return false;
+                }
+            }
+
+            /*
+            we're done.
+            we handle this victim.
+            someoene else handled other victims.
+            */
+            return true;
+        }
+
+        /* only eliminated candidates remain. */
+        //test_cw_dive();
+        return true;
     }
 
     /*
