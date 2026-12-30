@@ -2722,7 +2722,17 @@ STAGE FILES (.h / .cpp pairs)
             before the "needs a namespace qualifier" diagnostic (the kIdentExpr
             arm) — fallback ONLY, so nothing that resolved before changes
             meaning, and `int x = kMix;` still needs its qualifier or an
-            `alias Enum;`. Sites (each sets tree.ctx_enum_frame around its rhs
+            `alias Enum;`. DIAGNOSTICS (2026-12-29): a bare name that is some
+            enum's member (enumMemberExists) reports "Enum member 'kMix' needs
+            a namespace qualifier when used out of context."; any other
+            namespace member keeps "'X' needs a namespace qualifier.". When the
+            context is missing because a call names a METHOD ITS CLASS DOES NOT
+            HAVE, the member is not the error: reportMissingMethod says "Class
+            'C' has no method 'm'." instead, at a comparison (either operand),
+            a switch (once, not per label) and the call's own arguments. It
+            fires only where a bare member would have failed (isBareEnumMember);
+            every other missing method is still classify's report.
+            Sites (each sets tree.ctx_enum_frame around its rhs
             through the scoped EnumContext guard): a typed decl's init, an
             assignment to an enum-typed variable, a parameter default, a field
             default, `return member;` (tree.ctx_ret_enum, set per

@@ -5244,6 +5244,19 @@ SHORT-FOR LOOP VARIABLES: REUSE + THE SCALAR RULE (2026-12-29, from guthrie benh
   Detail: readme.txt THE LOOP VARIABLE; readme-classes.txt FOR-CLASS.
   Coverage: test/flow/for{range,enum,long,array,tuple,class}.sl.
 
+A MISSING METHOD OUTRANKS THE ENUM MEMBER IT STRANDS (2026-12-29, from guthrie benham.sl
+`if (lp_.get_status() == kSolvedIntegral)` — "'kSolvedIntegral' needs a namespace qualifier")
+  - THE GAP. The method is spelled get_state. With no such method there is no return type to
+    peek, so the member had no enum context; resolve blamed it and halted before classify
+    could say "Class 'LP' has no method 'get_status'.".
+  - resolve now reports the missing method itself, when a bare enum member depends on it: a
+    comparison's other operand, a switch's labels, the missing method's own arguments.
+  - the member's own message says why (user's wording): "Enum member 'kMix' needs a namespace
+    qualifier when used out of context." Consts, aliases, functions and types keep the old
+    one — context never helps them.
+  Detail: readme.txt ENUM CONTEXT.
+  Coverage: test/constfold/enum.sl nc10-nc13 and the dkp^.recite case; namespace_cls.sl.
+
 CURRENT STATE — per-stage implementation notes live in readme.txt (the
 "KNOWN GAPS" detail that used to sit here was a duplicate of readme's
 stage-by-stage descriptions; readme.txt is the maintained source).

@@ -554,19 +554,19 @@ int32 main() {
     println(String + "ctx arg method ptr = " + dkp^.speak(kForth));                      // 3
 
     /* NOT in context: a plain int target still needs the qualifier... */
-    //-EXPECT-ERROR: 'kC' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kC' needs a namespace qualifier when used out of context.
     //int nc1 = kC;
 
     /* ...so does a member of a DIFFERENT enum than the target's... */
-    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kNorth' needs a namespace qualifier when used out of context.
     //Lang nc2 = kNorth;
 
     /* ...a call argument to an int parameter... */
-    //-EXPECT-ERROR: 'kCpp' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kCpp' needs a namespace qualifier when used out of context.
     //int nc3 = takes_int(kCpp);
 
     /* ...a call argument of a DIFFERENT enum than the parameter's... */
-    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kNorth' needs a namespace qualifier when used out of context.
     //int nc8 = ctx_arg(kNorth);
 
     /* ...a call argument naming a member of BOTH overloads' enums... */
@@ -575,20 +575,35 @@ int32 main() {
 
     /* ...and a variable inferred from a call to overloads that DISAGREE on the
        return type (the winner is picked only in classify). */
-    //-EXPECT-ERROR: 'kC' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kC' needs a namespace qualifier when used out of context.
     //nc4 = twin(1);
     //nc4 = kC;
 
     /* ...and a field store of a member of a DIFFERENT enum than the field's. */
-    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kNorth' needs a namespace qualifier when used out of context.
     //tk.tongue_ = kNorth;
 
     /* ...as does a comparison of a field against a member of a DIFFERENT enum. */
-    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kNorth' needs a namespace qualifier when used out of context.
     //bool nc6 = tk.tongue_ == kNorth;
 
+    /* a comparison with a method the class does not have: the method is the error,
+       not the member it left without a context — either side, value or pointer. */
+    //-EXPECT-ERROR: Class 'Desk' has no method 'get_tongue'.
+    //bool nc10 = dk.get_tongue() == kC;
+    //-EXPECT-ERROR: Class 'Desk' has no method 'get_tongue'.
+    //bool nc11 = kC != dkp^.get_tongue();
+
+    /* ...the same for switch labels, and for an argument of the missing method. */
+    //-EXPECT-ERROR: Class 'Desk' has no method 'get_tongue'.
+    //switch (dk.get_tongue()) { kC: { println(String + "nc12"); } kCpp: { } }
+    //-EXPECT-ERROR: Class 'Desk' has no method 'recite'.
+    //int nc13 = dk.recite(kC, 1);
+    //-EXPECT-ERROR: Class 'Desk' has no method 'recite'.
+    //dkp^.recite(kC);
+
     /* ...and a switch label of a DIFFERENT enum than its scrutinee field's. */
-    //-EXPECT-ERROR: 'kNorth' needs a namespace qualifier
+    //-EXPECT-ERROR: Enum member 'kNorth' needs a namespace qualifier when used out of context.
     //switch (tk.tongue_) { kNorth: { println(String + "nc7"); } }
 
     alias Direction;
@@ -691,5 +706,5 @@ int underlying. distinguished from the non-constant cases above.
 //int32 qType() { Geo:ax x = Geo:Dir:north; return 0; }
 
 /* a namespaced enum member referenced bare needs a qualifier. */
-//-EXPECT-ERROR: needs a namespace qualifier
+//-EXPECT-ERROR: Enum member 'north' needs a namespace qualifier when used out of context.
 //int32 qBare() { int z = north; return 0; }

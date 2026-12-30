@@ -218,7 +218,7 @@ int32 main() {
 //int neg_leak_enum() { Count c = Space:Count:kZero; return 0; }
 
 /* file-scope class (Space): a member enum value is not visible bare. */
-//-EXPECT-ERROR: 'kOne' needs a namespace qualifier.
+//-EXPECT-ERROR: Enum member 'kOne' needs a namespace qualifier when used out of context.
 //int neg_leak_enum_value() { println(String + kOne); return 0; }
 
 /* file-scope class (Space): the enum keeps its name in the path — its members
@@ -252,7 +252,7 @@ int32 main() {
 //int neg_hoist_enum() { Count c = HostEnum:Mem:Count:kZero; return 0; }
 
 /* hoisted class (Host:Mem): a member enum value is not visible bare. */
-//-EXPECT-ERROR: 'kOne' needs a namespace qualifier.
+//-EXPECT-ERROR: Enum member 'kOne' needs a namespace qualifier when used out of context.
 //HostEnumVal(int x_) {
 //    Mem(int y_) { enum int Count (kZero, kOne, kTwo); }
 //}
@@ -304,7 +304,7 @@ int32 main() {
 //}
 
 /* local class (Loc): a member enum value is not visible bare. */
-//-EXPECT-ERROR: 'kOne' needs a namespace qualifier.
+//-EXPECT-ERROR: Enum member 'kOne' needs a namespace qualifier when used out of context.
 //int neg_local_enum_value() {
 //    Loc(int x_) { enum int Count (kZero, kOne, kTwo); }
 //    println(String + kOne);

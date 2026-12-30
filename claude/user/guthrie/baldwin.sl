@@ -4,6 +4,9 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 
 /*
 baldwin electoral method.
+
+==tsc== known to be very slow with 6+ candidates.
+sometimes slow >20s with 5.
 */
 
 import slids.string;

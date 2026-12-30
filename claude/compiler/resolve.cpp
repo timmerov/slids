@@ -1347,6 +1347,29 @@ bool namespaceMemberExists(parse::Tree const& tree, std::string const& name) {
     return false;
 }
 
+// Is `ns_frame` the member frame of an ENUM? (An enum's namespace facet carries the
+// enum's type; a plain namespace carries none.)
+bool isEnumFrame(parse::Tree const& tree, int ns_frame) {
+    if (ns_frame < 0) return false;
+    for (parse::Entry const& ns : tree.entries) {
+        if (ns.kind == parse::EntryKind::kNamespace && ns.ns_frame_id == ns_frame
+            && ns.slids_type != widen::kNoType)
+            return true;
+    }
+    return false;
+}
+
+// Does any enum have a member of the given name? Such a name may be spelled bare in
+// ENUM CONTEXT, so its "needs a qualifier" says so.
+bool enumMemberExists(parse::Tree const& tree, std::string const& name) {
+    for (parse::Entry const& e : tree.entries) {
+        if (e.kind == parse::EntryKind::kConst && e.name == name
+            && isEnumFrame(tree, e.owner_ns_frame))
+            return true;
+    }
+    return false;
+}
+
 // Find a member `name` in namespace frame `ns_frame` among LIVE entries (so a
 // member that has dropped out of scope is not found). Returns entry id or -1.
 int findMemberLive(parse::Tree const& tree, int ns_frame,
@@ -2259,6 +2282,36 @@ int peekEnumFrame(parse::Tree& tree, parse::Node& n, diagnostic::Sink& diag) {
     return entryEnumFrame(tree, id);
 }
 
+// A BARE name nothing in scope answers to but some enum has as a member — it reads
+// only in ENUM CONTEXT.
+bool isBareEnumMember(parse::Tree const& tree, parse::Node const& n) {
+    return n.kind == parse::Kind::kIdentExpr && !isQualified(n)
+        && resolveName(tree, n.name) < 0 && enumMemberExists(tree, n.name);
+}
+
+// A call to a method its class does not have lends no ENUM CONTEXT, so a bare member
+// that wanted it — a comparison's other operand (`lp.get_status() == kSolved`), a
+// switch label, an argument of the call itself — would take the blame in resolve and
+// hide classify's report. A site holding such a member (isBareEnumMember) reports the
+// METHOD instead. True when it reported.
+bool reportMissingMethod(parse::Tree& tree, parse::Node& call, diagnostic::Sink& diag) {
+    if (call.kind != parse::Kind::kMethodCallStmt || call.children.empty()
+        || !call.children[0])
+        return false;
+    widen::TypeRef cls = widen::strip(widen::removeConst(widen::strip(
+        peekIterableType(tree, *call.children[0], diag, /*peek_calls=*/true))));
+    if (widen::form(cls) != widen::Type::Form::kSlid || tree.classes.count(cls) == 0)
+        return false;
+    for (int fr : parse::classAndBaseFrames(tree, cls)) {
+        if (fr < 0) continue;
+        for (parse::Entry const& e : tree.entries)
+            if (e.owner_ns_frame == fr && e.name == call.name) return false;
+    }
+    diagnostic::report(diag, {call.file_id, call.name_tok,
+        "Class '" + widen::spell(cls) + "' has no method '" + call.name + "'.", {}});
+    return true;
+}
+
 // An INFERRED variable initialized from an enum member (`l = Lang:kC;`) is typed
 // by that enum: stamp the frame so a later `l = kSlids;` reads in context. Any
 // other init shape (a call, arithmetic) leaves it unstamped — its enum is known
@@ -2268,15 +2321,9 @@ void stampInferredEnum(parse::Tree& tree, int var_id, parse::Node const* rhs) {
         || rhs->resolved_entry_id < 0)
         return;
     parse::Entry const& ce = tree.entries[rhs->resolved_entry_id];
-    if (ce.kind != parse::EntryKind::kConst || ce.owner_ns_frame < 0) return;
-    for (parse::Entry const& ns : tree.entries) {
-        if (ns.kind == parse::EntryKind::kNamespace
-            && ns.ns_frame_id == ce.owner_ns_frame
-            && ns.slids_type != widen::kNoType) {
-            tree.entries[var_id].enum_frame = ce.owner_ns_frame;
-            return;
-        }
-    }
+    if (ce.kind != parse::EntryKind::kConst) return;
+    if (isEnumFrame(tree, ce.owner_ns_frame))
+        tree.entries[var_id].enum_frame = ce.owner_ns_frame;
 }
 
 // An INFERRED variable whose init's type reads off its STRUCTURE gets that type
@@ -3178,7 +3225,11 @@ void resolveExpr(parse::Tree& tree, parse::Node& e, diagnostic::Sink& diag,
                     }
                     if (reportPrivateImport(tree, e.name, e.file_id, e.tok, diag))
                         return;
-                    if (namespaceMemberExists(tree, e.name)) {
+                    if (enumMemberExists(tree, e.name)) {
+                        diagnostic::report(diag, {e.file_id, e.tok,
+                            "Enum member '" + e.name + "' needs a namespace "
+                            "qualifier when used out of context.", {}});
+                    } else if (namespaceMemberExists(tree, e.name)) {
                         diagnostic::report(diag, {e.file_id, e.tok,
                             "'" + e.name + "' needs a namespace qualifier.", {}});
                     } else {
@@ -3327,6 +3378,11 @@ void resolveExpr(parse::Tree& tree, parse::Node& e, diagnostic::Sink& diag,
             // resolving, then resolve each side under the OTHER's context.
             if (isComparisonOp(e.text) && e.children.size() == 2
                 && e.children[0] && e.children[1]) {
+                if ((isBareEnumMember(tree, *e.children[1])
+                     && reportMissingMethod(tree, *e.children[0], diag))
+                    || (isBareEnumMember(tree, *e.children[0])
+                        && reportMissingMethod(tree, *e.children[1], diag)))
+                    return;
                 int lf = peekEnumFrame(tree, *e.children[0], diag);
                 int rf = peekEnumFrame(tree, *e.children[1], diag);
                 { EnumContext c(tree, rf); resolveExpr(tree, *e.children[0], diag, unevaluated); }
@@ -4239,6 +4295,10 @@ void resolveMethodCallArgs(parse::Tree& tree, parse::Node& s, diagnostic::Sink& 
             b = widen::strip(widen::get(b).pointee);
         cands = methodCandidates(tree, b, s.name);
     }
+    bool bare_arg = false;
+    for (std::size_t i = 1; i < s.children.size(); i++)
+        if (s.children[i] && isBareEnumMember(tree, *s.children[i])) bare_arg = true;
+    if (bare_arg && reportMissingMethod(tree, s, diag)) return;
     if (!s.children.empty() && s.children[0])
         resolveExpr(tree, *s.children[0], diag, unevaluated);
     resolveCallArgs(tree, s, /*first=*/1, cands, /*offset=*/1, diag, unevaluated);
@@ -6671,7 +6731,16 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag
             // bare class FIELD, `obj.f`, `p^.f`, `arr[i]`, a call). Read after resolving,
             // a bare field had already lowered to `_$recv^.field` and lent nothing.
             int sw_enum = peekEnumFrame(tree, *s.children[0], diag);
-            resolveExpr(tree, *s.children[0], diag);
+            // A scrutinee calling a missing method: that is the error, reported once —
+            // not each bare label it left without a context.
+            bool bare_label = false;
+            for (std::size_t i = 1; i < s.children.size(); i++) {
+                auto const& ch = s.children[i]->children;   // labels..., body
+                for (std::size_t j = 0; j + 1 < ch.size(); j++)
+                    if (ch[j] && isBareEnumMember(tree, *ch[j])) bare_label = true;
+            }
+            bool no_method = bare_label && reportMissingMethod(tree, *s.children[0], diag);
+            if (!no_method) resolveExpr(tree, *s.children[0], diag);
             std::set<int> entry = tree.initialized_locals;   // S
             bool has_default = false;
             std::set<int> after;
@@ -6687,6 +6756,8 @@ Completion resolveStmt(parse::Tree& tree, parse::Node& s, diagnostic::Sink& diag
                 std::size_t nlabel = clause.children.size() - 1;   // body = back()
                 for (std::size_t j = 0; j < nlabel; j++) {
                     if (clause.children[j]) {
+                        if (no_method && isBareEnumMember(tree, *clause.children[j]))
+                            continue;
                         EnumContext ectx(tree, sw_enum);
                         resolveExpr(tree, *clause.children[j], diag);
                     } else {

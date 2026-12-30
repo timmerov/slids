@@ -6,6 +6,7 @@ Copyright (C) 2012-2026 tim cotter. All rights reserved.
 benham electoral method.
 */
 
+import slids.algorithm;
 import slids.dump;
 import slids.string;
 import slids.vector;
@@ -177,7 +178,9 @@ StrategicVoting(
     Vector<BlocMapIter> wa_blocs_,
     Vector<int> first_place_votes_,
     Vector<int> pairwise_votes_,
-    Vector<int> participants_
+    Vector<int> participants_,
+    Vector<LP:Expr> constraints_,
+    Vector<int> elimination_order_
 ) {
     /*
     analyze strategic voting.
@@ -227,6 +230,7 @@ StrategicVoting(
         first_place_votes_.resize(ncandidates);
         pairwise_votes_.resize(sz);
         participants_.reserve(ncandidates);
+        elimination_order_.reserve(ncandidates);
     }
 
     /*
@@ -274,6 +278,26 @@ StrategicVoting(
                 }
             }
 
+            /* separate the fixed W>A blocs from the minion A>W blocs. */
+            separate_blocs();
+
+            /* pairwise votes don't change when candidates are eliminated. */
+            count_fixed_pairwise_votes();
+
+            /*
+            quick check.
+            A must be able to beat at least one candidate in the final round.
+            if A cannot beat any other candidate then we're done.
+            */
+            unbeatable = count_unbeatable_foes();
+            if (unbeatable == ncandidates-1) {
+                aname = candidates^[a_].name_;
+                println(String + "  " + aname + " has " + unbeatable +
+                    " unbeatable foes. " + aname + " cannot be a villain.");
+                continue;
+            }
+
+            /* debug spam. */
             aname = candidates^[a_].name_;
             s = String + "  " + aname + " is a potential ";
             if (a_beats_w_) {
@@ -282,15 +306,14 @@ StrategicVoting(
                 s += "villain.";
             }
             println(s);
+            print_pairwise_margins();
 
-            /* separate the fixed W>A blocs from the minion A>W blocs. */
-            separate_blocs();
+            /* make A the condorcet winner in round 0. */
+            try_instant_win();
 
-            /* pairwise votes don't change when candidates are eliminated. */
-            count_fixed_pairwise_votes();
-
-            /* try all possible combinations. */
-            try_all_partners();
+            /* try everything. */
+            elimination_order_.clear();
+            try_elimination_order();
         }
     }
 
@@ -360,6 +383,289 @@ StrategicVoting(
                 pairwise_votes_[kix] = - diff - 1;
             }
         }
+    }
+
+    void print_pairwise_margins() {
+        ncandidates = g_settings.ncandidates_;
+        candidates = ^g_runner.candidates_;
+
+        Format fmt;
+        fmt.justify_ = kRightJustify;
+        fmt.min_width_ = 6;
+
+        println(String + "pool: " + pool_);
+        for (i : 0..ncandidates) {
+            s = String + candidates^[i].name_ + ":";
+            for (k : 0..ncandidates) {
+                if (i == k) {
+                    s += fmt * "-";
+                } else {
+                    idx = i * ncandidates + k;
+                    margin = pairwise_votes_[idx];
+                    s += fmt * margin;
+                }
+            }
+            println(s);
+        }
+    }
+
+    void try_instant_win() {
+        /* villains can never be the condorcet winner in round 0. */
+        /*if (a_beats_w_ == false) {
+            return;
+        }*/
+
+        ncandidates = g_settings.ncandidates_;
+        candidates = ^g_runner.candidates_;
+
+        aname = candidates^[a_].name_;
+
+        /*
+        quick check:
+        A cannot be the condorcet winner if there is a candidate
+        A cannot beat even with the help of all of the minions.
+        */
+        nunbeatable = count_unbeatable_foes();
+        if (nunbeatable > 0) {
+            println(String + "   " + aname + " has " + nunbeatable + " unbeatable foes. "
+                + aname + " cannot be the condorcet winner in round 0.");
+        }
+
+        /* determine how many angels the hero needs. */
+        lp_.reset();
+
+        /*
+        count the fixed votes.
+        technically we're counting margins.
+        should be okay.
+        better because the tie breaker is already applied.
+        */
+        Vector<LP:Expr> votes;
+        votes.resize(ncandidates);
+        idx = a_ * ncandidates;
+        for (c : 0..ncandidates) {
+            votes[c] = pairwise_votes_[idx + c];
+        }
+
+        /* add honest and strategic minion variables. */
+        LP:Expr pool = pool_;
+        constraints_.clear();
+        for (it : aw_blocs_) {
+            /* honest minions are not costly. */
+            name = String + "h" + it^.rankings_.to_string();
+            var = lp_.add_var(name, false);
+            pool -= var;
+            row = constraints_.append();
+            row^ = LP:Expr + var + LP:lte + it^.bloc_.size_;
+
+            /* add honest votes for each candidate. */
+            before_a = true;
+            for (which : it^.rankings_) {
+                if (which == a_) {
+                    before_a = false;
+                    continue;
+                }
+                if (before_a) {
+                    /* subtract votes. */
+                    votes[which] -= var;
+                } else {
+                    /* add votes. */
+                    votes[which] += var;
+                }
+            }
+        }
+
+        /* the strategic minion is costly. */
+        name = String + "s" + aname;
+        var = lp_.add_var(name, true);
+        pool -= var;
+
+        /* add strategic votes. */
+        for (c : 0..ncandidates) {
+            if (c == a_) {
+                continue;
+            }
+            votes[c] += var;
+        }
+
+        /* add the honest minion constraints. */
+        for (constraint : constraints_) {
+            lp_.add_row(constraint);
+        }
+
+        /* add the minion pool constraint. */
+        pool += LP:Expr + LP:eq + 0;
+        lp_.add_row(pool);
+
+        /* add voting requirements. */
+        for (c : 0..ncandidates) {
+            if (c == a_) {
+                continue;
+            }
+            row = votes[c] + LP:gte + 0;
+            lp_.add_row(row);
+        }
+
+        /* find a solution and save it. */
+        solve_and_save_lp();
+        //lp_.print();
+    }
+
+    /*
+    return the number of eligible candidates A cannot beat
+    even with help from all available minions.
+    */
+    int count_unbeatable_foes(
+        int eliminated = 0
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        nunbeatable = 0;
+        idx = a_ * ncandidates;
+        for (c : 0..ncandidates) {
+            if (c == a_) {
+                continue;
+            }
+            bit = 1 << c;
+            if (eliminated & bit) {
+                continue;
+            }
+            margin = pairwise_votes_[idx + c];
+            surplus = margin + pool_;
+            if (surplus < 0) {
+                ++nunbeatable;
+            }
+        }
+
+        return nunbeatable;
+    }
+
+    /*
+    return all unbeatable foes in a bit field.
+    */
+    int get_unbeatable_foes(
+        int eliminated = 0
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        unbeatable = 0;
+        idx = a_ * ncandidates;
+        for (c : 0..ncandidates) {
+            if (c == a_) {
+                continue;
+            }
+            bit = 1 << c;
+            if (eliminated & bit) {
+                continue;
+            }
+            margin = pairwise_votes_[idx + c];
+            surplus = margin + pool_;
+            if (surplus < 0) {
+                unbeatable |= bit;
+            }
+        }
+
+        return unbeatable;
+    }
+
+    void try_elimination_order() {
+        ncandidates = g_settings.ncandidates_;
+        candidates = ^g_runner.candidates_;
+
+        /* stop condition. */
+        neliminated int = elimination_order_.size();
+        nspots = ncandidates-2 - neliminated;
+        if (nspots <= 0) {
+            return;
+        }
+
+        /* track eliminated candidates. */
+        eliminated = 0;
+        for (which : elimination_order_) {
+            bit = 1 << which;
+            eliminated |= bit;
+        }
+
+        /* done if we have more unbeatable foes than spots. */
+        nunbeatable = count_unbeatable_foes(eliminated);
+        if (nunbeatable > nspots) {
+            return;
+        }
+
+        /* sometimes we must eliminate an unbeatable foe. */
+        unbeatable = get_unbeatable_foes(eliminated);
+        beatable = ~unbeatable;
+
+        /* find a candidate to eliminate. */
+        for (b : 0..ncandidates) {
+            /* can't eliminate A. */
+            if (b == a_) {
+                continue;
+            }
+
+            /* we might have to pick an unbeatable foe. */
+            bbit = 1 << b;
+            if (nunbeatable == nspots) {
+                if (beatable & bbit) {
+                    continue;
+                }
+            }
+
+            /* can't already be eliminated. */
+            if (eliminated & bbit) {
+                continue;
+            }
+            eliminated |= bbit;
+
+            /* add B to the elimination order. */
+            elimination_order_.append(b);
+            bname = candidates^[b].name_;
+            println(String + "   " + bname + " is a potential eliminatee: "
+                + elimination_order_.to_string());
+
+            /* do the work. */
+            test_eliminations_bullies_cw_dive();
+
+            /* pop B. */
+            elimination_order_.remove();
+            eliminated &= ~bbit;
+        }
+    }
+
+    void test_eliminations_bullies_cw_dive() {
+        /*
+        do stuff:
+        every eliminated candidate must have the fewest
+        first place votes in their elimination round.
+        every eligible candidate must have a bully.
+        only need to test new bullies that were eliminated last round.
+        maybe, they might be auto-wins.
+        done if solve fails.
+        redo prefix.
+        test if A is cw.
+        dive regardless.
+        */
+        /*
+        N candidates have N-1 bullies.
+        so that's N^(N-1) possible solves.
+        some bullies are infeasible out of the box.
+        some bullies are auto-wins out of the box.
+        others need to dive.
+        */
+        /*
+        step 1:
+        ensure the elimination order can be eliminated.
+        then dive.
+        */
+        /*
+        lp_.reset();
+        add_variables();
+        add_elimination_constraints();
+        solve_lp();
+        if solved integral
+            /* dive */
+            //try_elimination_order();
+        */
     }
 
     void try_all_partners() {
@@ -483,13 +789,8 @@ StrategicVoting(
 
             /* every solution is better. save it. */
             if (lp_.get_state() == kSolvedIntegral) {
-                if (a_beats_w) {
-                    hero_ = a;
-                    min_angels_ = lp_.get_minimum();
-                } else {
-                    villain_ = a;
-                    min_minions_ = lp_.get_minimum();
-                }
+                helpers = lp_.get_minimum();
+                update_results(helpers);
             }
         */
     }
@@ -514,6 +815,42 @@ StrategicVoting(
                     first_place_votes_[which] += it^.bloc_.size_;
                     break;
                 }
+            }
+        }
+    }
+
+    /* solve and save the lp. */
+    void solve_and_save_lp() {
+        solve_lp();
+        if (lp_.get_state() == kSolvedIntegral) {
+            z = lp_.get_minimum();
+            update_results(z);
+        }
+    }
+
+    /* solve the lp. */
+    void solve_lp() {
+        lp_.solve();
+        if (a_beats_w_) {
+            lp_.solve_integral(min_angels_);
+        } else {
+            lp_.solve_integral(min_minions_);
+        }
+    }
+
+    /* save the best result for heros and villains. */
+    void update_results(
+        int helpers
+    ) {
+        if (a_beats_w_) {
+            if (hero_ < 0 || helpers < min_angels_) {
+                hero_ = a_;
+                min_angels_ = helpers;
+            }
+        } else {
+            if (villain_ < 0 || helpers < min_minions_) {
+                villain_ = a_;
+                min_minions_ = helpers;
             }
         }
     }
