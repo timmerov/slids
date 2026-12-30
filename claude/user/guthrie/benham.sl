@@ -196,7 +196,8 @@ StrategicVoting(
     Vector<LP:Expr> constraints_,
     Vector<int> elimination_order_,
     Vector<LP:Expr> votes_,
-    StrategicMinions strategic_minions_
+    StrategicMinions strategic_minions_,
+    Vector<int> bullies_
 ) {
     /*
     analyze strategic voting.
@@ -276,6 +277,8 @@ StrategicVoting(
         participants_.reserve(ncandidates);
         elimination_order_.reserve(ncandidates);
         votes_.resize(ncandidates);
+        bullies_.resize(sz);
+
         init_strategic_minions();
     }
 
@@ -383,8 +386,16 @@ StrategicVoting(
             /* make A the condorcet winner in round 0. */
             try_instant_win();
 
-            /* try everything. */
+            /*
+            reset the elimination order.
+            clear the bully list.
+            */
             elimination_order_.clear();
+            for (p^ : bullies_) {
+                p^ = -1;
+            }
+
+            /* try everything. */
             try_elimination_order();
         }
     }
@@ -611,34 +622,6 @@ StrategicVoting(
         return nunbeatable;
     }
 
-    /*
-    return all unbeatable foes in a bit field.
-    */
-    int get_unbeatable_foes(
-        int eliminated = 0
-    ) {
-        ncandidates = g_settings.ncandidates_;
-
-        unbeatable = 0;
-        idx = a_ * ncandidates;
-        for (c : 0..ncandidates) {
-            if (c == a_) {
-                continue;
-            }
-            bit = 1 << c;
-            if (eliminated & bit) {
-                continue;
-            }
-            margin = pairwise_votes_[idx + c];
-            surplus = margin + pool_;
-            if (surplus < 0) {
-                unbeatable |= bit;
-            }
-        }
-
-        return unbeatable;
-    }
-
     void try_elimination_order() {
         ncandidates = g_settings.ncandidates_;
         candidates = ^g_runner.candidates_;
@@ -664,7 +647,7 @@ StrategicVoting(
         }
 
         /* sometimes we must eliminate an unbeatable foe. */
-        unbeatable = get_unbeatable_foes(eliminated);
+        unbeatable = get_unbeatable_foes(a_, eliminated);
         beatable = ~unbeatable;
 
         /* find a candidate to eliminate. */
@@ -694,6 +677,11 @@ StrategicVoting(
             println(String + "   " + bname + " is a potential eliminatee: "
                 + elimination_order_.to_string());
 
+            /* clear this round's bullies. */
+            for (i : 0..ncandidates) {
+                set_victims_bully(i, -1);
+            }
+
             /* do the work. */
             test_eliminations_bullies_cw_dive();
 
@@ -711,7 +699,6 @@ StrategicVoting(
         /*
         ensure the elimination order can be eliminated.
         then dive.
-            //try_elimination_order();
         */
         lp_.reset();
         add_honest_vars();
@@ -748,7 +735,7 @@ StrategicVoting(
             we have found bullies for all candidates.
             dive!
             */
-            //test_cw_dive();
+            test_cw_dive();
             return true;
         }
 
@@ -769,6 +756,11 @@ StrategicVoting(
 
         /* find the first candidate with a bully. */
         for (victim : start_victim..ncandidates) {
+            /* A does not need a bully. */
+            if (victim == a_) {
+                continue;
+            }
+
             /* skip eliminated candidates. */
             vbit = 1 << victim;
             if (eliminated & vbit) {
@@ -776,25 +768,63 @@ StrategicVoting(
             }
 
             /*
+            if this victim has a bully from a previous round.
+            and that bully is still eligible.
+            then keep it.
+            go to the next victim.
+            */
+            if (neliminated > 1) {
+                idx = (neliminated - 2) * ncandidates + victim;
+                bully = bullies_[idx];
+                if (bully >= 0) {
+                    bbit = 1 << bully;
+                    eligible = ~eliminated;
+                    if (eligible & bbit) {
+                        /* keep this bully. */
+                        set_victims_bully(victim, bully);
+
+                        /* go to the next victim. */
+                        success = test_bullies_cw_dive(victim + 1);
+
+                        /* update bully list. */
+                        set_victims_bully(victim, -1);
+                        return success;
+                    }
+                }
+                else {
+                    vname = candidates^[victim].name_;
+                    println(String + "==tsc== error: victim " + vname +
+                        " has no bully from previous round " + (neliminated-1));
+                }
+            }
+
+            /*
             if this victim has a bully that always wins we're done.
             we can advance to the next victim.
             */
-            /*
-            if (big_bully) {
-                /*
-                we could iterate.
-                but recursing is cleaner code.
-                */
-                success = test_bullies_cw_dive(victim+1);
+            big_bully = find_bully_always_wins(victim, eliminated);
+            if (big_bully >= 0) {
+                /* update bully list. */
+                set_victims_bully(victim, big_bully);
+
+                /* go to the next victim. */
+                success = test_bullies_cw_dive(victim + 1);
+
+                /* update bully list. */
+                set_victims_bully(victim, -1);
                 return success;
-            }*/
+            }
 
             /* the current candidate cannot be their own bully. */
             not_bully = eliminated | vbit;
 
-            /* two candidates cannot bully each other. */
+            /* the victim cannot be bullied by someone they've bullied. */
+            victims_victims = find_victims(victim /*is a bully*/);
+            not_bully |= victims_victims;
 
             /* the bully must be able to beat the victim pairwise. */
+            wimps = get_harmless_foes(victim, eliminated);
+            not_bully |= wimps;
 
             /* this candidate has no eligible bullies. bail. */
             if (not_bully == no_bullies) {
@@ -802,6 +832,7 @@ StrategicVoting(
             }
 
             /* cycle through all possible bullies. */
+            a_bully_succeeded = false;
             for (bully : 0..ncandidates) {
                 bbit = 1 << bully;
                 if (not_bully & bbit) {
@@ -813,30 +844,197 @@ StrategicVoting(
                 println(String + "     " + vname + " is bullied by " + bname + ".");
 
                 /* update bully list. */
+                set_victims_bully(victim, bully);
 
                 /* go to the next victim. */
                 success = test_bullies_cw_dive(victim + 1);
 
+                /* update bully list. */
+                set_victims_bully(victim, -1);
+
                 /*
-                failure means an eligible candidate has no bullies.
-                pass the failure up the chain.
+                failure means a later victim has no bullies.
+                this could be because our bully choice eliminated theirs.
+                keep trying our bullies.
                 */
-                if (success == false) {
-                    return false;
+                if (success) {
+                    a_bully_succeeded = true;
                 }
             }
 
             /*
-            we're done.
-            we handle this victim.
-            someoene else handled other victims.
+            fail when all of our bullies cause all of theirs to fail.
             */
-            return true;
+            return a_bully_succeeded;
         }
 
         /* only eliminated candidates remain. */
-        //test_cw_dive();
+        test_cw_dive();
         return true;
+    }
+
+    /*
+    ensure A is the condorcet winner.
+    and dive!
+    oddly,
+    we don't care if there is a solution - there might be a better solution.
+    we don't care if there is no solution - there might find a solution.
+    */
+    void test_cw_dive() {
+        /*
+        build the lp.
+        add the cw constraints.
+        solve and save.
+        */
+        /* dive! */
+        try_elimination_order();
+    }
+
+    /*
+    set the victim's bully.
+    */
+    void set_victims_bully(
+        int victim,
+        int bully
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        round int = elimination_order_.size() - 1;
+        if (round < 0 || round >= ncandidates) {
+            return;
+        }
+
+        idx = round * ncandidates + victim;
+        bullies_[idx] = bully;
+    }
+
+    /*
+    find the first bully that always beats the victim.
+    assume the victim is eliminated.
+    */
+    int find_bully_always_wins(
+        int victim,
+        int eliminated
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        /* eliminate the victim. */
+        bit = 1 << victim;
+        eliminated |= bit;
+
+        /* search candidates. */
+        idx = victim * ncandidates;
+        for (bully : 0..ncandidates) {
+            bit = 1 << bully;
+            if (eliminated & bit) {
+                continue;
+            }
+            margin = pairwise_votes_[idx + bully];
+            surplus = margin + pool_;
+            if (surplus < 0) {
+                return bully;
+            }
+        }
+
+        return -1;
+    }
+
+    /*
+    find victims bullies by the bully.
+    in this round or in previous rounds.
+    */
+    int find_victims(
+        int bully
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        victims = 0;
+        neliminated int = elimination_order_.size();
+        this_round = neliminated - 1;
+
+        /* find victims from previous rounds. */
+        for (round : 0..this_round) {
+            for (victim : 0..ncandidates) {
+                idx = round * ncandidates + victim;
+                b = bullies_[idx];
+                if (b == bully) {
+                    vbit = 1 << victim;
+                    victims |= vbit;
+                }
+            }
+        }
+
+        /* find victims from this round. */
+        for (victim : 0..bully) {
+            idx = this_round * ncandidates + victim;
+            b = bullies_[idx];
+            if (b == bully) {
+                vbit = 1 << victim;
+                victims |= vbit;
+            }
+        }
+
+        return victims;
+    }
+
+    /*
+    return in a bit field, all foes who cannot be beaten by the opponent.
+    even with all the minions in the pool.
+    */
+    int get_unbeatable_foes(
+        int opponent,
+        int eliminated
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        /* ignore opponent. */
+        eliminated |= 1 << opponent;
+
+        unbeatable = 0;
+        idx = opponent * ncandidates;
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+            margin = pairwise_votes_[idx + c];
+            surplus = margin + pool_;
+            if (surplus < 0) {
+                unbeatable |= cbit;
+            }
+        }
+
+        return unbeatable;
+    }
+
+    /*
+    return in a bit field, all foes who cannot beat the opponent.
+    even with all the minions in the pool.
+    */
+    int get_harmless_foes(
+        int opponent,
+        int eliminated
+    ) {
+        ncandidates = g_settings.ncandidates_;
+
+        /* ignore opponent. */
+        eliminated |= 1 << opponent;
+
+        harmless = 0;
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+            idx = c * ncandidates + opponent;
+            margin = pairwise_votes_[idx];
+            surplus = margin + pool_;
+            if (surplus < 0) {
+                harmless |= cbit;
+            }
+        }
+
+        return harmless;
     }
 
     /*
