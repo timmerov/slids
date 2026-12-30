@@ -9,7 +9,7 @@ benham electoral method.
 import slids.algorithm;
 import slids.dump;
 import slids.string;
-import slids.vector;
+import+ slids.vector;
 import benham;
 import method;
 import runner;
@@ -161,6 +161,20 @@ ElectoralMethod : BenhamMethod() {
     }
 }
 
+HonestMinion(
+    BlocMapIter bmit_,
+    LP:Var var_
+) {
+}
+alias HonestMinions = Vector<HonestMinion>;
+
+StrategicMinion(
+    Rankings rankings_,
+    LP:Var var_
+) {
+}
+alias StrategicMinions = Vector<StrategicMinion>;
+
 StrategicVoting(
     /* outputs */
     int villain_ = -1,
@@ -174,16 +188,20 @@ StrategicVoting(
     int a_ = -1,
     int pool_,
     LP lp_,
-    Vector<BlocMapIter> aw_blocs_,
+    HonestMinions honest_minions_,
     Vector<BlocMapIter> wa_blocs_,
     Vector<int> first_place_votes_,
     Vector<int> pairwise_votes_,
     Vector<int> participants_,
     Vector<LP:Expr> constraints_,
-    Vector<int> elimination_order_
+    Vector<int> elimination_order_,
+    Vector<LP:Expr> votes_,
+    StrategicMinions strategic_minions_
 ) {
     /*
     analyze strategic voting.
+
+    ==tsc== comment out of date.
 
     start with 3 candidates ABC where A!=B, A!=C, A!=W, B!=W.
     C may be W.
@@ -231,6 +249,34 @@ StrategicVoting(
         pairwise_votes_.resize(sz);
         participants_.reserve(ncandidates);
         elimination_order_.reserve(ncandidates);
+        votes_.resize(ncandidates);
+        init_strategic_minions();
+    }
+
+    /*
+    initialize rankings for strategic minions.
+    */
+    void init_strategic_minions() {
+        /* reserve space. */
+        ncandidates = g_settings.ncandidates_;
+        sz = 1;
+        for (i : 2..<=ncandidates) {
+            sz *= i;
+        }
+        strategic_minions_.reserve(sz);
+
+        /* initialize the permutation. */
+        elimination_order_.resize(ncandidates);
+        for (i : 0..ncandidates) {
+            elimination_order_[i] = i;
+        }
+
+        for (done = false) (done == false) {
+            done = permute(elimination_order_);
+        } {
+            minion = strategic_minions_.append();
+            minion^.rankings_ = elimination_order_;
+        }
     }
 
     /*
@@ -322,13 +368,14 @@ StrategicVoting(
         bloc_map = ^g_runner.bloc_map_;
         winner = g_runner.benham_.winner_;
 
-        aw_blocs_.clear();
+        honest_minions_.clear();
         wa_blocs_.clear();
         pool_ = 0;
         for (it : bloc_map^) {
             for (which : it^.rankings_) {
                 if (which == a_) {
-                    aw_blocs_.append(it);
+                    minion = honest_minions_.append();
+                    minion^.bmit_ = it;
                     pool_ += it^.bloc_.size_;
                     break;
                 }
@@ -367,10 +414,6 @@ StrategicVoting(
         */
         for (i : 0..(ncandidates-1)) {
             for (k : (i+1)..ncandidates) {
-                if (i == k) {
-                    continue;
-                }
-
                 /*
                 the -1 comes from the tie breaker rule.
                 the lower indexed candidate i wins ties.
@@ -429,6 +472,7 @@ StrategicVoting(
         if (nunbeatable > 0) {
             println(String + "   " + aname + " has " + nunbeatable + " unbeatable foes. "
                 + aname + " cannot be the condorcet winner in round 0.");
+            return;
         }
 
         /* determine how many angels the hero needs. */
@@ -447,11 +491,12 @@ StrategicVoting(
             votes[c] = pairwise_votes_[idx + c];
         }
 
-        /* add honest and strategic minion variables. */
+        /* add honest minion variables. */
         LP:Expr pool = pool_;
         constraints_.clear();
-        for (it : aw_blocs_) {
+        for (minion : honest_minions_) {
             /* honest minions are not costly. */
+            it = minion^.bmit_;
             name = String + "h" + it^.rankings_.to_string();
             var = lp_.add_var(name, false);
             pool -= var;
@@ -632,42 +677,228 @@ StrategicVoting(
         }
     }
 
+    /*
+    test eliminations.
+    then hand off to test bullies cw and dive.
+    */
     void test_eliminations_bullies_cw_dive() {
         /*
-        do stuff:
-        every eliminated candidate must have the fewest
-        first place votes in their elimination round.
-        every eligible candidate must have a bully.
-        only need to test new bullies that were eliminated last round.
-        maybe, they might be auto-wins.
-        done if solve fails.
-        redo prefix.
-        test if A is cw.
-        dive regardless.
-        */
-        /*
-        N candidates have N-1 bullies.
-        so that's N^(N-1) possible solves.
-        some bullies are infeasible out of the box.
-        some bullies are auto-wins out of the box.
-        others need to dive.
-        */
-        /*
-        step 1:
         ensure the elimination order can be eliminated.
         then dive.
-        */
-        /*
-        lp_.reset();
-        add_variables();
-        add_elimination_constraints();
-        solve_lp();
-        if solved integral
-            /* dive */
             //try_elimination_order();
         */
+        lp_.reset();
+        add_honest_vars();
+        add_strategic_vars();
+        add_honest_var_constraints();
+        add_pool_constraint();
+        add_elimination_constraints();
+        solve_lp();
+        lp_.print();
+        if (lp_.get_state() == kSolvedIntegral) {
+            //test_bullies_cw_dive();
+        }
     }
 
+    /*
+    one honest minion per voting bloc.
+    honest minions are not costly.
+    */
+    void add_honest_vars() {
+        for (minion : honest_minions_) {
+            it = minion^.bmit_;
+            s = String + "h" + it^.rankings_.to_string();
+            minion^.var_ = lp_.add_var(s, false);
+        }
+    }
+
+    /*
+    honest minions limited by bloc size.
+    */
+    void add_honest_var_constraints() {
+        for (minion : honest_minions_) {
+            it = minion^.bmit_;
+            var LP:Expr = minion^.var_;
+            row = var + LP:lte + it^.bloc_.size_;
+            lp_.add_row(row);
+        }
+    }
+
+    /*
+    unfortunately we need a pile of strategic variables.
+    strategic minions are costly.
+    */
+    void add_strategic_vars() {
+        for (minion : strategic_minions_) {
+            name = String + "s" + minion^.rankings_.to_string();
+            minion^.var_ = lp_.add_var(name, true);
+        }
+    }
+
+    /*
+    honest minions plus strategic minions equals the pool size.
+    */
+    void add_pool_constraint() {
+        LP:Expr minions;
+        /* add honest minions */
+        for (minion : honest_minions_) {
+            minions += minion^.var_;
+        }
+        /* add strategic minions */
+        for (minion : strategic_minions_) {
+            minions += minion^.var_;
+        }
+        /* add the constraint. */
+        row = minions + LP:eq + pool_;
+        lp_.add_row(row);
+    }
+
+    /*
+    every eliminated candidate must have the fewest first place votes.
+    */
+    void add_elimination_constraints() {
+        ncandidates = g_settings.ncandidates_;
+
+        neliminated int = elimination_order_.size();
+        eliminated = 0;
+
+        /* test every eliminated candidate. */
+        for (i : 0..neliminated) {
+            /* count fixed votes. */
+            eligible = ~eliminated;
+            count_first_place_votes(eligible);
+
+            /* initialize vote counts. */
+            votes_.clear();
+            votes_.resize(ncandidates);
+
+            /* count fixed votes. */
+            for (c : 0..ncandidates) {
+                cbit = 1 << c;
+                if (eligible & cbit) {
+                    votes_[c] += first_place_votes_[c];
+                }
+            }
+
+            /* count honest minion votes. */
+            for (minion : honest_minions_) {
+                it = minion^.bmit_;
+                for (which : it^.rankings_) {
+                    bit = 1 << which;
+                    if (eligible & bit) {
+                        votes_[which] += minion^.var_;
+                        break;
+                    }
+                }
+            }
+
+            /* count strategic minion votes. */
+            for (minion : strategic_minions_) {
+                for (which : minion^.rankings_) {
+                    bit = 1 << which;
+                    if (eligible & bit) {
+                        votes_[which] += minion^.var_;
+                        break;
+                    }
+                }
+            }
+
+            /* remove the eliminated candidate. */
+            e = elimination_order_[i];
+            ebit = 1 << e;
+            eliminated |= ebit;
+
+            /* add the constraints. */
+            for (c : 0..ncandidates) {
+                cbit = 1 << c;
+                if (eliminated & cbit) {
+                    continue;
+                }
+
+                row = votes_[c] + gt_or_gte(c,e) + votes_[e];
+                lp_.add_row(row);
+            }
+        }
+    }
+
+    /*
+    A must be the condorcet winner after the last candidate is eliminated.
+    */
+    void add_cw_constraints() {
+        ncandidates = g_settings.ncandidates_;
+
+        /* track eliminated candidates. */
+        eliminated = 1 << a_;
+        for (which : elimination_order_) {
+            bit = 1 << which;
+            eliminated |= bit;
+        }
+
+        /* initialize the vote counts. */
+        votes_.clear();
+        votes_.resize(ncandidates);
+
+        /* count the fixed votes. */
+        idx = a_ * ncandidates;
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+            votes_[c] += pairwise_votes_[idx + c];
+        }
+
+        /* count honest minion votes. */
+        for (minion : honest_minions_) {
+            it = minion^.bmit_;
+            before_a = true;
+            for (which : it^.rankings_) {
+                if (which == a_) {
+                    before_a = false;
+                    continue;
+                }
+                if (before_a) {
+                    /* subtract bad votes. */
+                    votes_[which] -= minion^.var_;
+                } else {
+                    /* add good votes. */
+                    votes_[which] += minion^.var_;
+                }
+            }
+        }
+
+        /* count strategic minion votes. */
+        for (minion : strategic_minions_) {
+            before_a = true;
+            for (which : minion^.rankings_) {
+                if (which == a_) {
+                    before_a = false;
+                    continue;
+                }
+                if (before_a) {
+                    /* subtract bad votes. */
+                    votes_[which] -= minion^.var_;
+                } else {
+                    /* add good votes. */
+                    votes_[which] += minion^.var_;
+                }
+            }
+        }
+
+        /* add the constraints. */
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+
+            row = votes_[c] + LP:gte + 0;
+            lp_.add_row(row);
+        }
+    }
+
+    /* no longer used. */
+    /*
     void try_all_partners() {
         ncandidates = g_settings.ncandidates_;
         winner = g_runner.benham_.winner_;
@@ -794,6 +1025,7 @@ StrategicVoting(
             }
         */
     }
+    */
 
     /* count first place votes cast for eligible candidates. */
     void count_first_place_votes(
