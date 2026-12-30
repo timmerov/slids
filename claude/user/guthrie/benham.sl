@@ -329,10 +329,10 @@ StrategicVoting(
 
     void try_all_challengers() {
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
+        //candidates = ^g_runner.candidates_;
         winner = g_runner.benham_.winner_;
 
-        println(" Benham strategic voting:");
+        //println(" Benham strategic voting:");
         for (a_ : 0..ncandidates) {
             /* A cannot be the winner. */
             if (a_ == winner) {
@@ -366,13 +366,16 @@ StrategicVoting(
             */
             unbeatable = count_unbeatable_foes();
             if (unbeatable == ncandidates-1) {
+                /*
                 aname = candidates^[a_].name_;
                 println(String + "  " + aname + " has " + unbeatable +
                     " unbeatable foes. " + aname + " cannot be a villain.");
+                */
                 continue;
             }
 
             /* debug spam. */
+            /*
             aname = candidates^[a_].name_;
             s = String + "  " + aname + " is a potential ";
             if (a_beats_w_) {
@@ -382,6 +385,7 @@ StrategicVoting(
             }
             println(s);
             print_pairwise_margins();
+            */
 
             /* make A the condorcet winner in round 0. */
             try_instant_win();
@@ -507,8 +511,10 @@ StrategicVoting(
         */
         nunbeatable = count_unbeatable_foes();
         if (nunbeatable > 0) {
+            /*
             println(String + "   " + aname + " has " + nunbeatable + " unbeatable foes. "
                 + aname + " cannot be the condorcet winner in round 0.");
+            */
             return;
         }
 
@@ -624,7 +630,7 @@ StrategicVoting(
 
     void try_elimination_order() {
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
+        //candidates = ^g_runner.candidates_;
 
         /* stop condition. */
         neliminated int = elimination_order_.size();
@@ -673,9 +679,11 @@ StrategicVoting(
 
             /* add B to the elimination order. */
             elimination_order_.append(b);
+            /*
             bname = candidates^[b].name_;
             println(String + "   " + bname + " is a potential eliminatee: "
                 + elimination_order_.to_string());
+            */
 
             /* clear this round's bullies. */
             for (i : 0..ncandidates) {
@@ -709,7 +717,7 @@ StrategicVoting(
         solve_lp();
 
         success = (lp_.get_state() == kSolvedIntegral);
-        println(String + "    prefix test: " + success);
+        //println(String + "    prefix test: " + success);
 
         if (success) {
             test_bullies_cw_dive();
@@ -735,8 +743,8 @@ StrategicVoting(
             we have found bullies for all candidates.
             dive!
             */
-            test_cw_dive();
-            return true;
+            success = test_cw_dive();
+            return success;
         }
 
         /*
@@ -839,9 +847,11 @@ StrategicVoting(
                     continue;
                 }
 
+                /*
                 vname = candidates^[victim].name_;
                 bname = candidates^[bully].name_;
                 println(String + "     " + vname + " is bullied by " + bname + ".");
+                */
 
                 /* update bully list. */
                 set_victims_bully(victim, bully);
@@ -869,8 +879,8 @@ StrategicVoting(
         }
 
         /* only eliminated candidates remain. */
-        test_cw_dive();
-        return true;
+        success = test_cw_dive();
+        return success;
     }
 
     /*
@@ -878,16 +888,217 @@ StrategicVoting(
     and dive!
     oddly,
     we don't care if there is a solution - there might be a better solution.
-    we don't care if there is no solution - there might find a solution.
+    we don't care if there is no solution - we might find a solution.
     */
-    void test_cw_dive() {
+    bool test_cw_dive() {
         /*
-        build the lp.
-        add the cw constraints.
-        solve and save.
+        build the lp with the bully constraints.
+        solve.
+        bail if no solution.
         */
+        lp_.reset();
+        add_honest_vars();
+        add_strategic_vars();
+        add_honest_var_constraints();
+        add_pool_constraint();
+        add_elimination_constraints();
+        add_bully_constraints();
+        solve_lp();
+        success = (lp_.get_state() == kSolvedIntegral);
+        if (success == false) {
+            return false;
+        }
+
+        /*
+        build the lp again.
+        add the condorcet winner constraints.
+        solve and save.
+        dive regardless of result.
+        */
+        lp_.reset();
+        add_honest_vars();
+        add_strategic_vars();
+        add_honest_var_constraints();
+        add_pool_constraint();
+        add_elimination_constraints();
+        add_bully_constraints();
+        add_cw_constraints();
+        solve_and_save_lp();
+
+        /*
+        success = (lp_.get_state() == kSolvedIntegral);
+        println(String + "    cw test: " + success);
+        */
+
         /* dive! */
         try_elimination_order();
+
+        return true;
+    }
+
+    /*
+    every candidate must lose to their bully every round.
+    */
+    void add_bully_constraints() {
+        ncandidates = g_settings.ncandidates_;
+
+        /* this round number. */
+        neliminated int = elimination_order_.size();
+        this_round = neliminated - 1;
+
+        /* A does not need a bully. */
+        eliminated = 1 << a_;
+
+        /* check bully for every round. */
+        for (round : 0..<=this_round) {
+
+            /* check bully for every victim. */
+            for (victim : 0..ncandidates) {
+                last_bully = -1;
+
+                /* skip eliminated candidates. */
+                vbit = 1 << victim;
+                if (eliminated & vbit) {
+                    continue;
+                }
+
+                /* find the victim's bully. */
+                idx = round * ncandidates + victim;
+                bully = bullies_[idx];
+
+                /* check the bully from last round. */
+                if (round > 0) {
+                    idx -= ncandidates;
+                    last_bully = bullies_[idx];
+
+                    /* same bully. already checked. */
+                    if (bully == last_bully) {
+                        continue;
+                    }
+                }
+
+                /* initialize the vote counts. */
+                LP:Expr bully_votes;
+
+                /* count fixed votes for the bully. */
+                idx = bully * ncandidates + victim;
+                bully_votes += pairwise_votes_[idx];
+
+                /* count honest minion votes for/against the bully. */
+                for (minion : honest_minions_) {
+                    it = minion^.bmit_;
+                    for (which : it^.rankings_) {
+                        if (which == victim) {
+                            bully_votes -= minion^.var_;
+                            break;
+                        }
+                        if (which == bully) {
+                            bully_votes += minion^.var_;
+                            break;
+                        }
+                    }
+                }
+
+                /* count strategic minion votes for/against the bully. */
+                for (minion : strategic_minions_) {
+                    for (which : minion^.rankings_) {
+                        if (which == victim) {
+                            bully_votes -= minion^.var_;
+                            break;
+                        }
+                        if (which == bully) {
+                            bully_votes += minion^.var_;
+                            break;
+                        }
+                    }
+                }
+
+                /* add the constraint: bully must beat victim. */
+                row = bully_votes + LP:gte + 0;
+                lp_.add_row(row);
+            }
+
+            /* update eliminated candidates. */
+            which = elimination_order_[round];
+            bit = 1 << which;
+            eliminated |= bit;
+        }
+    }
+
+    /*
+    A must be the condorcet winner after the last candidate is eliminated.
+    */
+    void add_cw_constraints() {
+        ncandidates = g_settings.ncandidates_;
+
+        /* track eliminated candidates. */
+        eliminated = 1 << a_;
+        for (which : elimination_order_) {
+            bit = 1 << which;
+            eliminated |= bit;
+        }
+
+        /* initialize the vote counts. */
+        votes_.clear();
+        votes_.resize(ncandidates);
+
+        /* count the fixed votes. */
+        idx = a_ * ncandidates;
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+            votes_[c] += pairwise_votes_[idx + c];
+        }
+
+        /* count honest minion votes. */
+        for (minion : honest_minions_) {
+            it = minion^.bmit_;
+            before_a = true;
+            for (which : it^.rankings_) {
+                if (which == a_) {
+                    before_a = false;
+                    continue;
+                }
+                if (before_a) {
+                    /* subtract bad votes. */
+                    votes_[which] -= minion^.var_;
+                } else {
+                    /* add good votes. */
+                    votes_[which] += minion^.var_;
+                }
+            }
+        }
+
+        /* count strategic minion votes. */
+        for (minion : strategic_minions_) {
+            before_a = true;
+            for (which : minion^.rankings_) {
+                if (which == a_) {
+                    before_a = false;
+                    continue;
+                }
+                if (before_a) {
+                    /* subtract bad votes. */
+                    votes_[which] -= minion^.var_;
+                } else {
+                    /* add good votes. */
+                    votes_[which] += minion^.var_;
+                }
+            }
+        }
+
+        /* add the constraints. */
+        for (c : 0..ncandidates) {
+            cbit = 1 << c;
+            if (eliminated & cbit) {
+                continue;
+            }
+
+            row = votes_[c] + LP:gte + 0;
+            lp_.add_row(row);
+        }
     }
 
     /*
@@ -1155,82 +1366,6 @@ StrategicVoting(
                 row = votes_[c] + gt_or_gte(c,e) + votes_[e];
                 lp_.add_row(row);
             }
-        }
-    }
-
-    /*
-    A must be the condorcet winner after the last candidate is eliminated.
-    */
-    void add_cw_constraints() {
-        ncandidates = g_settings.ncandidates_;
-
-        /* track eliminated candidates. */
-        eliminated = 1 << a_;
-        for (which : elimination_order_) {
-            bit = 1 << which;
-            eliminated |= bit;
-        }
-
-        /* initialize the vote counts. */
-        votes_.clear();
-        votes_.resize(ncandidates);
-
-        /* count the fixed votes. */
-        idx = a_ * ncandidates;
-        for (c : 0..ncandidates) {
-            cbit = 1 << c;
-            if (eliminated & cbit) {
-                continue;
-            }
-            votes_[c] += pairwise_votes_[idx + c];
-        }
-
-        /* count honest minion votes. */
-        for (minion : honest_minions_) {
-            it = minion^.bmit_;
-            before_a = true;
-            for (which : it^.rankings_) {
-                if (which == a_) {
-                    before_a = false;
-                    continue;
-                }
-                if (before_a) {
-                    /* subtract bad votes. */
-                    votes_[which] -= minion^.var_;
-                } else {
-                    /* add good votes. */
-                    votes_[which] += minion^.var_;
-                }
-            }
-        }
-
-        /* count strategic minion votes. */
-        for (minion : strategic_minions_) {
-            before_a = true;
-            for (which : minion^.rankings_) {
-                if (which == a_) {
-                    before_a = false;
-                    continue;
-                }
-                if (before_a) {
-                    /* subtract bad votes. */
-                    votes_[which] -= minion^.var_;
-                } else {
-                    /* add good votes. */
-                    votes_[which] += minion^.var_;
-                }
-            }
-        }
-
-        /* add the constraints. */
-        for (c : 0..ncandidates) {
-            cbit = 1 << c;
-            if (eliminated & cbit) {
-                continue;
-            }
-
-            row = votes_[c] + LP:gte + 0;
-            lp_.add_row(row);
         }
     }
 
