@@ -1429,3 +1429,47 @@ StrategicVoting(
         }
     }
 }
+
+/*
+this can be pretty slow.
+the CW needs to be eliminated.
+it might be possible to eiliminate them first.
+but it only gets more difficult as more candidates are eliminated.
+we might have to check every possible combination that ends in C.
+useless work.
+
+new plan:
+step 1: find all CW sets: contains A, size 2+, no unbeatable foes.
+no LP needed.
+step 2: for each set: ABC
+append eliminees: ABC+D
+D must have the fewest first place votes. (constraint)
+D must have a bully otherwise D could be CW.
+D must have a bully from ABC.
+if D is first then D cannot be bullied by A.
+otherwise duplicating work by CW set ABCD.
+but not later eliminees cause the work isn't the same.
+eliminate D vs defeat D.
+always pick any gimme.
+otherwise try all non-gimmes. (constraint)
+
+we don't bury sets.
+if ABX are all CW...
+it might be cheaper to let there be an ABC cycle and eliminate C.
+
+the structure of the rest is kinda similar to the bottom up method.
+the elimination order is reversed.
+the bully tests are much simpler.
+victims have one bully for the whole process.
+the number of choices for bully is small.
+
+when we add a candidate D to the set...
+D must have at least one potential bully - otherwise prune.
+must be able to eliminate D - otherwise prune.
+choose bully and dive.
+
+i think we still need N! strategic minions.
+5! is manageable.
+many columns will be identical.
+might just let the solver merge them.
+*/
