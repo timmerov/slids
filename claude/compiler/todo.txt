@@ -402,6 +402,28 @@ UNBLOCKED FEATURES
     field, and the header can't say `= delete` because it is one spelling for every T.
     a plain class has a rule for this: its header must declare the delete.
 
+  * DEFAULT MOVE INSIDE A USER op<-- — most user moves want the default move plus a few
+    fixups. today a user op<-- replaces the default, so it must list every field by hand.
+    a forgotten or newly added field is silently not moved: linpro's LP op<-- (2026-12-31)
+    dropped verbose_ and debug_, which the default move had carried.
+    syntax tbd. claude suggests (tsc added self):
+        op<--(mutable LP^ rhs) {
+            self default <-- rhs^;
+            /* fixups. */
+            rhs^.state_ = kUnsolved;
+            rhs^.nrows_ = 0;
+        }
+    - reads as "do the default version of this operator". `default` is already a keyword;
+      the next token tells it from the switch label `default:`.
+    - the same for copy and swap: `default = rhs^;` and `default <--> rhs^;`.
+    - alternatives: `default(rhs);` is shorter but the operator is implied.
+      `self <-- rhs^;` needs no new syntax but already means recursion.
+    - meaning: exactly what the compiler would have generated: base first, then each field
+      in order, each calling its own operator. never a blit (the transfer invariant).
+    - open: allowed only in the body of the matching operator, or in any method?
+    - open: does it skip a self-move, or is `if (rhs == ^self) return;` the author's job?
+    - open: an error when the default is not available (a field's move is deleted).
+
 
 BLOCKED FEATURES
 

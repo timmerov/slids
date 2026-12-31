@@ -44,6 +44,7 @@ ElectoralMethod : BenhamMethod() {
             /* clear the win counts. */
             for (p^ : wins) {
                 p^ = 0;
+
             }
 
             /* count pairwise victories. */
@@ -124,7 +125,8 @@ ElectoralMethod : BenhamMethod() {
     virtual void strategic_voting() {
         candidates = ^g_runner.candidates_;
 
-        StrategicVoting sv;
+        StrategicVoting1 sv;
+        //StrategicVoting2 sv;
         sv.run();
 
         /* save stats for villains. */
@@ -161,6 +163,37 @@ ElectoralMethod : BenhamMethod() {
     }
 }
 
+StrategicVoting2(
+    /* outputs */
+    int villain_ = -1,
+    int min_minions_ = -1,
+    int hero_ = -1,
+    int min_angels_ = -1,
+
+    /* internals */
+    bool safe_from_villain_ = false,
+    bool a_beats_w_ = false,
+    int a_ = -1
+) {
+    /*
+    analyze strategic voting.
+    */
+    void run() {
+        /*
+        we're looking for the minimum number of strategic
+        voters it would take to replace the honest winner
+        with a min/maxxing villain or hero candidate.
+        */
+        villain_ = -1;
+        min_minions_ = -1;
+        hero_ = -1;
+        min_angels_ = -1;
+
+        //init();
+        //set_safe_from_villain();
+    }
+}
+
 HonestMinion(
     BlocMapIter bmit_,
     LP:Var var_
@@ -175,7 +208,7 @@ StrategicMinion(
 }
 alias StrategicMinions = Vector<StrategicMinion>;
 
-StrategicVoting(
+StrategicVoting1(
     /* outputs */
     int villain_ = -1,
     int min_minions_ = -1,

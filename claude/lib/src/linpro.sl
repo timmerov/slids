@@ -136,6 +136,16 @@ and the others will absorb the change with no change to Z.
 it doesn't stop until they all reach their caps.
 
 we also hide overflow when it happens on of the branches.
+
+known issues:
+we try to preserve capacity.
+but branching loses it.
+we could copy self to lp_ceil.
+then use self instead of floor.
+avoids the floor copy.
+alternatively, the move/copy operators could preserve capacity.
+and copy small capacity vectors into a larger capacity vector.
+instead of blowing away the capacity.
 */
 
 import+ slids.algorithm;
@@ -150,6 +160,7 @@ slids {
 LP(
     State state_,
     VarList vars_,
+    nrows_ = 0,
     Rows rows_,
     int depth_
 ) {
@@ -576,13 +587,48 @@ LP(
         }
     }
 
+    /* safe to copy. safe to move. */
+    op<--(mutable LP^ rhs) {
+        if (^self == rhs) {
+            return;
+        }
+
+        /* steal resources from rhs. */
+        verbose_ = rhs^.verbose_;
+        debug_ = rhs^.debug_;
+        state_ = rhs^.state_;
+        vars_ <-- rhs^.vars_;
+        nrows_ = rhs^.nrows_;
+        rows_ <-- rhs^.rows_;
+        depth_ = rhs^.depth_;
+
+        /* leave rhs in a valid but not usable state. */
+        rhs^.state_ = kUnsolved;
+        rhs^.nrows_ = 0;
+        rhs^.depth_ = 0;
+    }
+
     /* reset everything. */
     void reset() {
         state_ = kUnsolved;
         vars_.clear();
-        rows_.clear();
+        reset_rows();
         depth_ = 0;
         init();
+    }
+
+    /*
+    reset rows without freeing memory.
+    */
+    void reset_rows() {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
+            row^.owner_ = -1;
+            row^.constant_ = 0;
+            row^.terms_.clear();
+            row^.is_equals_ = false;
+        }
+        nrows_ = 0;
     }
 
     /* private api used by ctor and reset. */
@@ -623,12 +669,11 @@ LP(
 
     /* print the matrix. */
     void print() {
-        nrows int = rows_.size();
         String s;
 
         /* find the width of the row index numbers. */
         idx_width = 0;
-        for (i : 0..nrows) {
+        for (i : 0..nrows_) {
             s = i;
             len int = s.size();
             idx_width = math:max(idx_width, len);
@@ -648,7 +693,8 @@ LP(
 
         /* find the needed precision. */
         precision = 0;
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             int get_precision(int denom) {
                 switch (denom) {
                     /* integer */
@@ -678,7 +724,8 @@ LP(
 
         /* find the width of the constants and coefficients. */
         coeff_width = name_width;
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             int get_string_length(Rational^ x) {
                 konst = x^.fvalue();
                 ss = cfmt*konst;
@@ -713,7 +760,7 @@ LP(
         println(s);
 
         /* print the rows. */
-        for (i : 0..nrows) {
+        for (i : 0..nrows_) {
             row = ^rows_[i];
             owner = row^.owner_;
             konst = row^.constant_.fvalue();
@@ -858,7 +905,8 @@ LP(
             other_idx = vi^.idx_;
 
             /* find and update the row. */
-            for (row : rows_) {
+            for (rix : 0..nrows_) {
+                row = ^rows_[rix];
                 if (row^.owner_ == idx) {
                     row^.owner_ = other_idx;
                     break;
@@ -868,22 +916,21 @@ LP(
         }
 
         /* security check. */
-        nrows int = rows_.size();
-        if (nrows > 2) {
+        if (nrows_ > 2) {
             println("**Error** add variables before adding rows.");
         }
 
         /* add the user var to the Z row. */
         term = rows_[0].terms_.append();
         term^.var_idx_ = idx;
-        if (nrows == 1) {
+        if (nrows_ == 1) {
             term^.coeff_ = 1;
         } else {
             term^.coeff_ = 0;
         }
 
         /* subtract the user var from the S row. */
-        if (nrows > 1) {
+        if (nrows_ > 1) {
             term = rows_[1].terms_.append();
             term^.var_idx_ = idx;
             if (is_costly) {
@@ -914,11 +961,11 @@ LP(
         state_ = kUnsolved;
 
         nuser_vars = 0;
-        if (rows_.size() > 0) {
+        if (nrows_ > 0) {
             nuser_vars int = rows_[0].terms_.size();
         }
 
-        Row^ row = rows_.append();
+        Row^ row = append_row();
         row^.owner_ = var^.idx_;
         row^.constant_ = expr^.constant_;
         row^.terms_.resize(nuser_vars);
@@ -975,6 +1022,44 @@ LP(
         if (rel == kGT) {
             row^.constant_ -= 1;
         }
+    }
+
+    /*
+    re-use an existing row before creating a new one.
+    */
+    Row^ append_row() {
+        cap int = rows_.size();
+        old_nrows = nrows_++;
+        if (cap <= old_nrows) {
+            return rows_.append();
+        }
+        return ^rows_[old_nrows];
+    }
+
+    /*
+    remove a row without removing the row.
+    */
+    void remove_row(
+        int row_idx
+    ) {
+        /* save and clear the terms from the removed row. */
+        Terms terms <-- rows_[row_idx].terms_;
+        terms.clear();
+
+        /* update count. */
+        --nrows_;
+
+        /* shuffle everything forward. */
+        for (rix : row_idx..nrows_) {
+            rows_[rix] <-- rows_[rix+1];
+        }
+
+        /* reset the last row with the saved terms. */
+        row = ^rows_[nrows_];
+        row^.owner_ = -1;
+        row^.constant_ = 0;
+        row^.terms_ <-- terms;
+        row^.is_equals_ = false;
     }
 
     /* adjust the bounds for the variable. */
@@ -1059,7 +1144,8 @@ LP(
         for (i : 0..ncols) {
             for (k : (i+1)..ncols) {
                 same = true;
-                for (row : rows_) {
+                for (rix : 0..nrows_) {
+                    row = ^rows_[rix];
                     if (row^.terms_[i].coeff_ != row^.terms_[k].coeff_) {
                         same = false;
                         break;
@@ -1250,9 +1336,8 @@ LP(
         }
 
         /* find the S row. */
-        nrows int = rows_.size();
         row_idx = -1;
-        for (i : 1..nrows) {
+        for (i : 1..nrows_) {
             row = ^rows_[i];
             if (row^.owner_ == 1) {
                 row_idx = i;
@@ -1328,7 +1413,8 @@ LP(
 
     /* fractional constant + whole coefficients is infeasible. */
     void check_infeasible_rows() {
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             /* skip Z. */
             if (row^.owner_ == 0) {
                 continue;
@@ -1516,7 +1602,8 @@ LP(
     and don't cut if any numerator or denominator is too big.
     */
     bool check_all_small_coefficients() {
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             small = check_small(row^.constant_);
             if (small == false) {
                 return false;
@@ -1555,7 +1642,8 @@ LP(
 
     /* check for numeric overflow. */
     void check_numeric_stability() {
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             if (row^.constant_.denom_ == 0) {
                 state_ = kOverflow;
                 return;
@@ -1688,7 +1776,7 @@ LP(
             }
             lp_floor.add_row(row);
             /* set the new row's owner's cap. */
-            nrows int = lp_floor.rows_.size();
+            nrows = lp_floor.nrows_;
             new_row = ^lp_floor.rows_[nrows-1];
             lp_floor.adjust_var_bounds(new_row^.owner_, -1, konst_floor);
             if (verbose_) {
@@ -1860,8 +1948,7 @@ LP(
     int find_first_fractional_user_row() {
 
         /* skip the Z row. */
-        nrows int = rows_.size();
-        for (i : 1..nrows) {
+        for (i : 1..nrows_) {
             row = ^rows_[i];
             owner = row^.owner_;
             var = ^vars_[owner];
@@ -1880,12 +1967,11 @@ LP(
     or -1.
     */
     int find_most_negative_row() {
-        nrows int = rows_.size();
         pivot_row_idx = -1;
         Rational min_konst;
         min_owner = -1;
         /* skip the Z row. */
-        for (i : 1..nrows) {
+        for (i : 1..nrows_) {
             row = ^rows_[i];
             konst = row^.constant_;
 
@@ -1926,11 +2012,10 @@ LP(
     or -1.
     */
     int find_blands_row() {
-        nrows int = rows_.size();
         pivot_row_idx = -1;
         min_owner = -1;
         /* skip the Z row. */
-        for (i : 1..nrows) {
+        for (i : 1..nrows_) {
             row = ^rows_[i];
             /* not negative. */
             if (row^.constant_.numer_ >= 0) {
@@ -1957,12 +2042,11 @@ LP(
     otherwise the row variable is integral.
     */
     int find_most_fractional_user_row() {
-        nrows int = rows_.size();
         max_row = -1;
         Rational max_fraction;
         for (pass : 0..<=1) {
             /* skip the Z row. */
-            for (row_idx : 1..nrows) {
+            for (row_idx : 1..nrows_) {
                 row = ^rows_[row_idx];
                 /* not fractional */
                 if (row^.constant_.denom_ == 1) {
@@ -2030,11 +2114,10 @@ LP(
     or -1.
     */
     int find_most_fractional_row_with_terms() {
-        nrows int = rows_.size();
         max_row = -1;
         Rational max_fraction;
         /* skip the Z row. */
-        for (row_idx : 1..nrows) {
+        for (row_idx : 1..nrows_) {
             row = ^rows_[row_idx];
             /* not fractional */
             if (row^.constant_.denom_ == 1) {
@@ -2164,9 +2247,8 @@ LP(
         }
         //print();
 
-        nrows int = rows_.size();
         nterms int = rows_[0].terms_.size();
-        for (row_idx : 0..nrows) {
+        for (row_idx : 0..nrows_) {
             if (row_idx == pivot_row_idx) {
                 continue;
             }
@@ -2199,7 +2281,8 @@ LP(
         //println(String + "swap row column owners.");
         col_owner = pivot_row^.owner_;
         pivot_row^.owner_ = rows_[0].terms_[pivot_col_idx].var_idx_;
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             row^.terms_[pivot_col_idx].var_idx_ = col_owner;
         }
         //print();
@@ -2207,7 +2290,8 @@ LP(
 
     int count_fractional_user_rows() {
         int count = 0;
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             /* skip Z,S */
             owner = row^.owner_;
             if (owner <= 1) {
@@ -2251,7 +2335,8 @@ LP(
         int col_idx,
         int value
     ) {
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             term = ^row^.terms_[col_idx];
             row^.constant_ += term^.coeff_ * value;
         }
@@ -2261,7 +2346,8 @@ LP(
     void remove_column(
         int col_idx
     ) {
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             row^.terms_.remove(col_idx);
         }
     }
@@ -2273,8 +2359,7 @@ LP(
         pivot it to a column.
         delete the column.
         */
-        nrows int = rows_.size();
-        for (row_idx : 1..nrows) {
+        for (row_idx : 1..nrows_) {
             row = ^rows_[row_idx];
             if (row^.is_equals_ == false) {
                 continue;
@@ -2402,8 +2487,7 @@ LP(
     bool simplify_bounds_rows() {
         changed = false;
         /* backwards because we may remove a row. */
-        nrows int = rows_.size();
-        for (ir : (nrows-1)..>0) {
+        for (ir : (nrows_-1)..>0) {
             if (state_ == kInfeasible) {
                 break;
             }
@@ -2560,7 +2644,7 @@ LP(
         and the inequality is always satisfied.
         the row is irrelevant.
         */
-        remove_row = false;
+        must_remove_row = false;
 
         if (ninf_lo == 1) {
             if (which_lo < 0) {
@@ -2577,7 +2661,7 @@ LP(
                     if (state_ == kInfeasible) {
                         return false;
                     }
-                    remove_row = true;
+                    must_remove_row = true;
                     row^.constant_ -= new_lo;
                 }
                 //println(String + "==tsc== " + row_var^.name_ + " >= " + new_lo);
@@ -2810,9 +2894,9 @@ LP(
             }
         }
 
-        if (remove_row) {
+        if (must_remove_row) {
             if (row_var^.user_ == false) {
-                rows_.remove(row_idx);
+                remove_row(row_idx);
             }
         }
 
@@ -2889,7 +2973,8 @@ LP(
         state_ = kSolvedIntegral;
 
         /* set the values for row variables. */
-        for (row : rows_) {
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
             owner = row^.owner_;
             var = ^vars_[owner];
             value = row^.constant_.numer_;

@@ -75,6 +75,9 @@ LP(
 ) {
     _(); ~();
 
+    /* safe to copy. safe to move. */
+    op<--(mutable LP^ rhs);
+
     /* returned to the author. */
     Var(int idx_) { }
 
