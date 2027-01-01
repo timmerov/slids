@@ -67,7 +67,6 @@ ElectoralMethod : PluralityMethod() {
 
     virtual void strategic_voting() {
         int ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
         /*
@@ -75,10 +74,7 @@ ElectoralMethod : PluralityMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -133,76 +129,25 @@ ElectoralMethod : PluralityMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* save new minimums. */
-            if (a_beats_w) {
-                if (min_angels < 0
-                ||  min_angels > required) {
-                    min_angels = required;
-                    hero = a;
+            if (is_hero_) {
+                if (min_angels_ < 0
+                ||  min_angels_ > required) {
+                    min_angels_ = required;
+                    hero_ = a;
                 }
             } else {
-                if (min_minions < 0
-                ||  min_minions > required) {
-                    min_minions = required;
-                    villain = a;
+                if (min_minions_ < 0
+                ||  min_minions_ > required) {
+                    min_minions_ = required;
+                    villain_ = a;
                 }
             }
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            String others;
-            for (a : 0..ncandidates) {
-                if (a == winner_) {
-                    continue;
-                }
-                if (a == villain) {
-                    continue;
-                }
-                if (others.size()) {
-                    others += ",";
-                }
-                others += candidates^[a].name_;
-            }
-
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + min_minions
-                + " voters switch from " + others + " to " + namev + ".");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            String others;
-            for (a : 0..ncandidates) {
-                if (a == winner_) {
-                    continue;
-                }
-                if (a == hero) {
-                    continue;
-                }
-                if (others.size()) {
-                    others += ",";
-                }
-                others += candidates^[a].name_;
-            }
-
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + min_angels
-                + " voters switch from " + others + " to " + nameh + ".");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {

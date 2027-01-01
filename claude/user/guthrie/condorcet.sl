@@ -178,7 +178,6 @@ ElectoralMethod : CondorcetMethod() {
         }
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
         /*
@@ -186,8 +185,7 @@ ElectoralMethod : CondorcetMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain candidate.
         */
-        villain = -1;
-        min_minions = -1;
+        reset_hero_minion();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -262,29 +260,14 @@ ElectoralMethod : CondorcetMethod() {
                 }
 
                 /* we have a villian. */
-                if (min_minions < 0 || min_minions > required) {
-                    villain = a;
-                    min_minions = required;
+                if (min_minions_ < 0 || min_minions_ > required) {
+                    villain_ = a;
+                    min_minions_ = required;
                 }
             }
         }
 
-        /* no villain. */
-        if (villain < 0) {
-            return;
-        }
-
-        namev = candidates^[villain].name_;
-        println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-            + " voters to vote strategically.");
-
-        ++nvillains_;
-        nminions_ += min_minions;
-
-        cw = g_runner.condorcet_.winner_;
-        if (cw >= 0 && cw == winner_) {
-            ++ncondorcet_upsets_;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {
