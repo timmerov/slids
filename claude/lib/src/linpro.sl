@@ -146,6 +146,10 @@ avoids the floor copy.
 alternatively, the move/copy operators could preserve capacity.
 and copy small capacity vectors into a larger capacity vector.
 instead of blowing away the capacity.
+
+known issues:
+we should merge identical columns.
+silently.
 */
 
 import+ slids.algorithm;
@@ -2267,6 +2271,9 @@ LP(
 
             row = ^rows_[row_idx];
             scale = row^.terms_[pivot_col_idx].coeff_;
+            if (scale.numer_ == 0) {
+                continue;
+            }
             //println(String + "multiply row " + pivot_row_idx + " by " + scale.fvalue() + " add to row " + row_idx);
 
             row^.constant_ = pivot_row^.constant_ * scale + row^.constant_;
@@ -2275,6 +2282,9 @@ LP(
                     continue;
                 }
                 pivot_term = ^pivot_row^.terms_[col_idx];
+                if (pivot_term^.coeff_.numer_ == 0) {
+                    continue;
+                }
                 term = ^row^.terms_[col_idx];
                 term^.coeff_ = pivot_term^.coeff_ * scale + term^.coeff_;
             }
