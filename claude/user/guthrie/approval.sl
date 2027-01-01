@@ -87,10 +87,8 @@ ElectoralMethod : ApprovalMethod() {
         */
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
-        LP lp;
         Vector<LP:Expr> approval_exprs;
         approval_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
@@ -100,10 +98,7 @@ ElectoralMethod : ApprovalMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         /* try every candidate in the search order. */
         for (a : 0..ncandidates) {
@@ -112,7 +107,7 @@ ElectoralMethod : ApprovalMethod() {
             }
 
             /* begin linear programming. */
-            lp.reset();
+            lp_.reset();
 
             /*
             do a bunch of things at once.
@@ -177,7 +172,7 @@ ElectoralMethod : ApprovalMethod() {
                             /* honest minions are not-costly. */
                             name = String + "h" + honest_counter;
                             honest_counter++;
-                            var = lp.add_var(name, false);
+                            var = lp_.add_var(name, false);
 
                             /* add the honest minions to the approvals. */
                             for (k : 0..<=i) {
@@ -200,7 +195,7 @@ ElectoralMethod : ApprovalMethod() {
             }
 
             /* add the strategic minions to A's count. */
-            strategic_minions_var = lp.get_cost_var();
+            strategic_minions_var = lp_.get_cost_var();
             approval_exprs[a] += strategic_minions_var;
 
             /* subtract strategic minions from the pool. */
@@ -208,12 +203,12 @@ ElectoralMethod : ApprovalMethod() {
 
             /* add the honest minion bloc size constraints. */
             for (row : constraints) {
-                lp.add_row(row^);
+                lp_.add_row(row^);
             }
 
             /* add the pool size constraint. */
             row = pool_expr + LP:eq + 0;
-            lp.add_row(row);
+            lp_.add_row(row);
 
             /* A must have more approvals than all other candidates. */
             for (c : 0..ncandidates) {
@@ -221,7 +216,7 @@ ElectoralMethod : ApprovalMethod() {
                     continue;
                 }
                 row = approval_exprs[a] + gt_or_gte(a,c) + approval_exprs[c];
-                lp.add_row(row);
+                lp_.add_row(row);
             }
 
             /*
@@ -229,52 +224,13 @@ ElectoralMethod : ApprovalMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find a solution. */
-            lp.solve();
-            if (a_beats_w) {
-                lp.solve_integral(min_angels);
-            } else {
-                lp.solve_integral(min_minions);
-            }
-
-            /* every solution is better. save it. */
-            if (lp.get_state() == kSolvedIntegral) {
-                if (a_beats_w) {
-                    hero = a;
-                    min_angels = lp.get_minimum();
-                } else {
-                    villain = a;
-                    min_minions = lp.get_minimum();
-                }
-            }
+            solve_and_save_lp(a);
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to vote strategically.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to vote strategically.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {
