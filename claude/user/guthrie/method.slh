@@ -27,7 +27,14 @@ ElectoralMethod(
     int nminions_ = 0,
     int ncondorcet_upsets_ = 0,
     int nheroes_ = 0,
-    int nangels_ = 0
+    int nangels_ = 0,
+
+    bool is_hero_ = false,
+    int hero_ = -1,
+    int min_angels_ = -1,
+    int villain_ = -1,
+    int min_minions_ = -1,
+    slids:LP lp_
 ) {
     const int kWidth = 30;
     global int g_nmethods = 0;
@@ -53,6 +60,21 @@ ElectoralMethod(
 
     /* pretty print strategic voting summary. */
     virtual void print_strategic_results();
+
+    /* reset hero and minion data. */
+    void reset_hero_minion();
+
+    /* solve the linear programming model. */
+    void solve_lp();
+
+    /*
+    solve the linear programming model.
+    and save the results for the hero or villain.
+    */
+    void solve_and_save_lp(int winner);
+
+    /* save and print stats for heros and villains. */
+    void save_print_hero_villain_stats();
 }
 alias ElectoralMethods = slids:Vector<ElectoralMethod^>;
 

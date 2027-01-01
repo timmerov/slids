@@ -191,6 +191,13 @@ Settings() {
         show_coombs_rounds_ = false;
 
         /*
+        option to find exact or approximate minion counts for voting strategies.
+        this can be slow.
+        */
+        exact_minion_counts_ = false;
+        //exact_minion_counts_ = true;
+
+        /*
         option to explain voter strategies for each method
         in the summary.
         */
@@ -381,6 +388,9 @@ Settings() {
         println(String + "  show_coombs_rounds (bool=" + show_coombs_rounds_ + "):");
         println("    option to show details of all coombs rounds.");
         println("    this is a bit spammy.");
+        println(String + "  exact_minion_counts (bool=" + exact_minion_counts_ + "):");
+        println("    option to find exact or approximate minion counts for voting strategies.");
+        println("    this can be slow.");
         println(String + "  explain_strategies (bool=" + explain_strategies_ + "):");
         println("    option to explain voter strategies for each method");
         println("    in the summary.");
@@ -584,6 +594,10 @@ Settings() {
             show_coombs_rounds_ = value^.to_bool();
             return;
         }
+        if (option^ == "exact_minion_counts") {
+            exact_minion_counts_ = value^.to_bool();
+            return;
+        }
         if (option^ == "explain_strategies") {
             explain_strategies_ = value^.to_bool();
             return;
@@ -639,6 +653,7 @@ Settings() {
         println(String + " show_electorate_distribution    : " + show_electorate_distribution_);
         println(String + " show_voter_blocs                : " + show_voter_blocs_);
         println(String + " show_coombs_rounds              : " + show_coombs_rounds_);
+        println(String + " exact_minion_counts             : " + exact_minion_counts_);
         println(String + " explain_strategies              : " + explain_strategies_);
         println(String + " quiet                           : " + quiet_);
     }

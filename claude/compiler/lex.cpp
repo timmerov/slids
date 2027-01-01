@@ -701,6 +701,50 @@ int addAndIndex(token::List& out, token::Token const& t) {
     return (int)out.tokens.size() - 1;
 }
 
+// One `{` of a file, in open order. `dedented`: its `}` is the first token on a
+// line indented LESS than the line of the `{` — what a missing `}` between them
+// looks like.
+struct Brace {
+    int open_tok;
+    int open_indent;
+    int parent;             // the enclosing brace, -1 at file scope
+    int close_tok = -1;     // -1 while open
+    bool dedented = false;
+};
+
+constexpr int kMaxBraceHints = 2;
+
+// A `}` is missing somewhere; guess where from the indentation. A missing `}`
+// shifts every closer after it, so the real place is a dedented brace whose
+// closed ancestors are ALL dedented (one that lines up means mere formatting),
+// and the innermost such brace (the outer ones are its knock-on effects).
+void addMissingBraceNotes(std::vector<Brace> const& braces, int file_id,
+                          std::vector<diagnostic::Note>& notes) {
+    std::vector<bool> candidate(braces.size(), false);
+    std::vector<bool> knock_on(braces.size(), false);
+    for (std::size_t i = 0; i < braces.size(); i++) {
+        if (!braces[i].dedented) continue;
+        bool lines_up = false;
+        for (int p = braces[i].parent; p >= 0 && !lines_up; p = braces[p].parent)
+            lines_up = braces[p].close_tok >= 0 && !braces[p].dedented;
+        if (lines_up) continue;
+        candidate[i] = true;
+        for (int p = braces[i].parent; p >= 0; p = braces[p].parent) knock_on[p] = true;
+    }
+    int shown = 0;
+    int hidden = 0;
+    for (std::size_t i = 0; i < braces.size(); i++) {
+        if (!candidate[i] || knock_on[i]) continue;
+        if (shown == kMaxBraceHints) { hidden++; continue; }
+        shown++;
+        notes.push_back({file_id, braces[i].open_tok, "A '}' may be missing: this '{'..."});
+        notes.push_back({file_id, braces[i].close_tok,
+                         "...is closed by this '}', which is indented less."});
+    }
+    if (hidden > 0)
+        notes.back().message += " (" + std::to_string(hidden) + " more like this not shown.)";
+}
+
 void ImportWrapper::publicize(int file_id) {
     if (out.files[file_id].private_owner < 0) return;   // already public
     out.files[file_id].private_owner = -1;
@@ -715,6 +759,12 @@ void ImportWrapper::processFile(int file_id, std::string const& source_dir,
 
     int depth = 0;
     std::vector<std::pair<char, int>> brackets;   // (expected close char, tok index of the open)
+
+    // Brace layout, for the missing-`}` notes on a bracket error.
+    std::vector<Brace> braces;
+    int open_brace = -1;    // the innermost unclosed entry of `braces`
+    int cur_line = 0;       // the line of the latest token...
+    int cur_indent = 0;     // ...and the column of that line's first token
 
     // SawImportIdent: a module name so far ends on an identifier (`;` or `.`
     // may follow); SawImportDot: it ends on a `.` (an identifier must follow).
@@ -734,6 +784,7 @@ void ImportWrapper::processFile(int file_id, std::string const& source_dir,
 
     // handle() returns false when this file's processing must stop.
     std::function<bool(token::Token const&)> handle = [&](token::Token const& t) -> bool {
+        if (t.line != cur_line) { cur_line = t.line; cur_indent = t.col; }
         // Terminal handling: kEndOfFile flushes any buffered pushback, checks
         // depth, emits the kEndOfFile, and stops this file.
         if (t.kind == token::Kind::kEndOfFile) {
@@ -748,8 +799,10 @@ void ImportWrapper::processFile(int file_id, std::string const& source_dir,
             state = State::Normal;
             if (depth != 0) {
                 char open_char = openCharFor(brackets.back().first);
-                reportAt(diag, file_id, brackets.back().second,
-                    std::string("Unterminated '") + open_char + "'.");
+                diagnostic::Record record{file_id, brackets.back().second,
+                    std::string("Unterminated '") + open_char + "'.", {}};
+                if (open_char == '{') addMissingBraceNotes(braces, file_id, record.notes);
+                diagnostic::report(diag, record);
                 fatal = true;
                 return false;
             }
@@ -767,7 +820,13 @@ void ImportWrapper::processFile(int file_id, std::string const& source_dir,
             case State::Normal: {
                 // Bracket-kind tracking ( ) { } [ ] only.
                 if (t.kind == token::Kind::kLParen)         { brackets.push_back({')', (int)out.tokens.size()}); depth++; }
-                else if (t.kind == token::Kind::kLBrace)    { brackets.push_back({'}', (int)out.tokens.size()}); depth++; }
+                else if (t.kind == token::Kind::kLBrace)    {
+                    int tok = (int)out.tokens.size();
+                    brackets.push_back({'}', tok});
+                    depth++;
+                    braces.push_back({tok, cur_indent, open_brace});
+                    open_brace = (int)braces.size() - 1;
+                }
                 else if (t.kind == token::Kind::kLBracket)  { brackets.push_back({']', (int)out.tokens.size()}); depth++; }
                 else if (t.kind == token::Kind::kRParen
                       || t.kind == token::Kind::kRBrace
@@ -783,15 +842,24 @@ void ImportWrapper::processFile(int file_id, std::string const& source_dir,
                         int idx = addAndIndex(out, t);
                         char close_char = brackets.back().first;
                         char open_char = openCharFor(close_char);
-                        diagnostic::report(diag, {
+                        diagnostic::Record record{
                             file_id, idx,
                             std::string("Mismatched bracket: expected '") + close_char
                                 + "', got '" + want + "'.",
                             {{file_id, brackets.back().second,
                               std::string("'") + open_char + "' opened here"}}
-                        });
+                        };
+                        if (close_char == '}')
+                            addMissingBraceNotes(braces, file_id, record.notes);
+                        diagnostic::report(diag, record);
                         fatal = true;
                         return false;
+                    }
+                    if (want == '}') {
+                        Brace& b = braces[open_brace];
+                        b.close_tok = (int)out.tokens.size();
+                        b.dedented = t.col == cur_indent && cur_indent < b.open_indent;
+                        open_brace = b.parent;
                     }
                     brackets.pop_back();
                     depth--;

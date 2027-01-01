@@ -151,6 +151,9 @@ LP(
     State const get_state();
     String const get_state_string();
 
+    /* return true if the state is solved fractional or integral. */
+    bool const is_solved();
+
     /* return the minimized sum of the user variables. */
     int get_minimum();
 

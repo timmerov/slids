@@ -168,6 +168,12 @@ Settings(
     bool show_coombs_rounds_,
 
     /*
+    option to find exact or approximate minion counts for voting strategies.
+    this can be slow.
+    */
+    bool exact_minion_counts_,
+
+    /*
     option to explain voter strategies for each method
     in the summary.
     */

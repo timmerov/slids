@@ -120,10 +120,8 @@ ElectoralMethod : BaldwinMethod() {
     virtual void strategic_voting() {
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
-        LP lp;
         Vector<BlocMapIter> aw_blocs;
         Vector<BlocMapIter> wa_blocs;
         Rankings elimination_order;
@@ -153,10 +151,7 @@ ElectoralMethod : BaldwinMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         /* every candidate except the winner is a potential hero/villain. */
         for (a : 0..ncandidates) {
@@ -169,7 +164,7 @@ ElectoralMethod : BaldwinMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* separate A>W and W>A blocs. */
             aw_blocs.clear();
@@ -199,7 +194,7 @@ ElectoralMethod : BaldwinMethod() {
 
             /* all possible elimination orders. */
             while () {
-                lp.reset();
+                lp_.reset();
 
                 /* create honest minion variables. */
                 honest_minions.clear();
@@ -207,7 +202,7 @@ ElectoralMethod : BaldwinMethod() {
                     name = String + "h" + it^.rankings_.to_string();
                     minion = honest_minions.append();
                     minion^.bmit_ = it;
-                    minion^.var_ = lp.add_var(name, false);
+                    minion^.var_ = lp_.add_var(name, false);
                 }
 
                 /*
@@ -230,7 +225,7 @@ ElectoralMethod : BaldwinMethod() {
                     name = String + "s" + strategic_rankings.to_string();
                     minion = strategic_minions.append();
                     minion^.rankings_ = strategic_rankings;
-                    minion^.var_ = lp.add_var(name, true);
+                    minion^.var_ = lp_.add_var(name, true);
 
                     done = permute(strategic_rankings, ncandidates-1);
                     if (done) {
@@ -242,7 +237,7 @@ ElectoralMethod : BaldwinMethod() {
                 for (minion : honest_minions) {
                     it = minion^.bmit_;
                     row = LP:Expr + minion^.var_ + LP:lte + it^.bloc_.size_;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                 }
 
                 /* constrain the number of minions equal to the A>W pool. */
@@ -256,7 +251,7 @@ ElectoralMethod : BaldwinMethod() {
                     pool -= minion^.var_;
                 }
                 row = pool + LP:eq + 0;
-                lp.add_row(row);
+                lp_.add_row(row);
 
                 /* track the eliminated candidates. */
                 eliminated = 0;
@@ -329,29 +324,13 @@ ElectoralMethod : BaldwinMethod() {
                             continue;
                         }
                         row = counts[c] + lt_or_lte(c,e) + counts[e];
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     }
 
                 }
 
                 /* find a solution. */
-                lp.solve();
-                if (a_beats_w) {
-                    lp.solve_integral(min_angels);
-                } else {
-                    lp.solve_integral(min_minions);
-                }
-
-                /* every solution is better. save it. */
-                if (lp.get_state() == kSolvedIntegral) {
-                    if (a_beats_w) {
-                        hero = a;
-                        min_angels = lp.get_minimum();
-                    } else {
-                        villain = a;
-                        min_minions = lp.get_minimum();
-                    }
-                }
+                solve_and_save_lp(a);
 
                 /* next elimination order. */
                 done = permute(elimination_order, ncandidates-1);
@@ -361,30 +340,7 @@ ElectoralMethod : BaldwinMethod() {
             }
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " strategic voters.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " strategic voters.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {

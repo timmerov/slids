@@ -110,6 +110,82 @@ ElectoralMethod() {
                 + fmt*coalition_size + "/" + g_settings.nvoters_ + ")");
         }
     }
+
+    /* reset hero and minion data. */
+    void reset_hero_minion() {
+        hero_ = -1;
+        min_angels_ = -1;
+        villain_ = -1;
+        min_minions_ = -1;
+    }
+
+    /* solve the linear programming model. */
+    void solve_lp() {
+        lp_.solve();
+        if (g_settings.exact_minion_counts_) {
+            if (lp_.get_state() == kSolvedFractional) {
+                if (is_hero_) {
+                    lp_.solve_integral(min_angels_);
+                } else {
+                    lp_.solve_integral(min_minions_);
+                }
+            }
+        }
+    }
+
+    /*
+    solve the linear programming model.
+    and save the results for the hero or villain.
+    */
+    void solve_and_save_lp(
+        int winner
+    ) {
+        solve_lp();
+        if (lp_.is_solved()) {
+            helpers = lp_.get_minimum();
+            if (is_hero_) {
+                if (hero_ < 0 || min_angels_ > helpers) {
+                    hero_ = winner;
+                    min_angels_ = helpers;
+                }
+            } else {
+                if (villain_ < 0 || min_minions_ > helpers) {
+                    villain_ = winner;
+                    min_minions_ = helpers;
+                }
+            }
+        }
+    }
+
+    /* save and print stats for heros and villains. */
+    void save_print_hero_villain_stats() {
+        candidates = ^g_runner.candidates_;
+
+        /* save stats for villains. */
+        if (villain_ >= 0) {
+            namev = candidates^[villain_].name_;
+            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions_
+                + " strategic voters.");
+
+            ++nvillains_;
+            nminions_ += min_minions_;
+
+            cw = g_runner.condorcet_.winner_;
+            if (cw >= 0 && cw == winner_) {
+                ++ncondorcet_upsets_;
+            }
+        }
+
+        /* save stats for heroes. */
+        if (hero_ >= 0) {
+            nameh = candidates^[hero_].name_;
+            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels_
+                + " strategic voters.");
+
+            ++nheroes_;
+            nangels_ += min_angels_;
+        }
+    }
 }
 
 /* if winner is expected then "pass" otherwise "=FAIL=" or "n/a". */
