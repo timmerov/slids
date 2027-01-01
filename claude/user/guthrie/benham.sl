@@ -210,6 +210,34 @@ StrategicVoting(
 ) {
     /*
     analyze strategic voting.
+
+    start with all possible sets of condorcet winners.
+    add candidates that are eliminated.
+    they must have the fewest first place votes.
+    and they must lose to a still eligible candidate.
+
+    the method mixes pairwise votes and first place vote counts.
+    be careful.
+
+    the strategic minions can and do vote every possible way.
+    so we need N! of them.
+
+    we can't bury a small cw set AB when every ABX is also a cw set.
+    the work to eliminate X is not the same as the work to defeat X.
+
+    the also-rans can lose to any still-in.
+    we only have to check once.
+    they don't switch.
+    pairwise vote counts don't change when a candidate is eliminated.
+    the smart move is to always choose a bully that always wins.
+    if there are more than one possible bully we have to check all
+    combinations of all of them.
+
+    it's often easiest to eliminate the winner in the first round.
+    it gets harder in later rounds.
+    this is why forwards elimination order was very expensive.
+    check feasibility every time we add an also-ran.
+    if it fails we prune the tree.
     */
     void run() {
         /*
