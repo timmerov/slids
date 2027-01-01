@@ -8,7 +8,7 @@ benham electoral method.
 
 import method;
 
-ElectoralMethod : BenhamMethod() {
+ElectoralMethod : BenhamMethod(...) {
     _();
     virtual ~();
 

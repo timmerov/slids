@@ -22,11 +22,47 @@ void set_data_to_zero<T>(mutable T data) {
     }
 }
 
+HonestMinion(
+    BlocMapIter bmit_,
+    LP:Var var_
+) {
+}
+alias HonestMinions = Vector<HonestMinion>;
+
+StrategicMinion(
+    Rankings rankings_,
+    LP:Var var_
+) {
+}
+alias StrategicMinions = Vector<StrategicMinion>;
+
 /*
 eliminate the candidate with the fewest first place votes
 until there's a condorcet winner.
 */
-ElectoralMethod : BenhamMethod() {
+ElectoralMethod : BenhamMethod(
+    /* borrowed items. */
+    int ncandidates_,
+    int nvoters_,
+    Candidates^ candidates_,
+    BlocMap^ bloc_map_,
+
+    /* internals */
+    bool inited_ = false,
+    bool safe_from_villain_,
+    int a_,
+    char aname_,
+    int pool_size_,
+    int cw_set_,
+    Vector<BlocMapIter> wa_blocs_,
+    HonestMinions honest_minions_,
+    StrategicMinions strategic_minions_,
+    Vector<int> pairwise_votes_,
+    Vector<int> first_place_votes_,
+    Vector<int> elimination_order_,
+    Vector<int> bullies_,
+    Vector<LP:Expr> votes_
+) {
     _() { }
     virtual ~() { }
 
@@ -122,92 +158,6 @@ ElectoralMethod : BenhamMethod() {
         total_utility_ += candidate^.utility_;
     }
 
-    /* delegate responsibility. */
-    virtual void strategic_voting() {
-        candidates = ^g_runner.candidates_;
-
-        StrategicVoting sv;
-        sv.run();
-
-        /* save stats for villains. */
-        if (sv.villain_ >= 0) {
-            namev = candidates^[sv.villain_].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + sv.min_minions_
-                + " strategic voters.");
-
-            ++nvillains_;
-            nminions_ += sv.min_minions_;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (sv.hero_ >= 0) {
-            nameh = candidates^[sv.hero_].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + sv.min_angels_
-                + " strategic voters.");
-
-            ++nheroes_;
-            nangels_ += sv.min_angels_;
-        }
-    }
-
-    virtual void print_strategic_results() {
-        ElectoralMethod:print_strategic_results();
-        if (g_settings.explain_strategies_) { void;
-            println("  A>W voters vote strategically.");
-        }
-    }
-}
-
-HonestMinion(
-    BlocMapIter bmit_,
-    LP:Var var_
-) {
-}
-alias HonestMinions = Vector<HonestMinion>;
-
-StrategicMinion(
-    Rankings rankings_,
-    LP:Var var_
-) {
-}
-alias StrategicMinions = Vector<StrategicMinion>;
-
-StrategicVoting(
-    /* outputs */
-    int villain_,
-    int min_minions_,
-    int hero_,
-    int min_angels_,
-
-    /* borrowed items. */
-    int ncandidates_,
-    int nvoters_,
-    int winner_,
-    Candidates^ candidates_,
-    BlocMap^ bloc_map_,
-
-    /* internals */
-    bool safe_from_villain_,
-    bool a_beats_w_,
-    int a_,
-    char aname_,
-    int pool_size_,
-    int cw_set_,
-    LP lp_,
-    Vector<BlocMapIter> wa_blocs_,
-    HonestMinions honest_minions_,
-    StrategicMinions strategic_minions_,
-    Vector<int> pairwise_votes_,
-    Vector<int> first_place_votes_,
-    Vector<int> elimination_order_,
-    Vector<int> bullies_,
-    Vector<LP:Expr> votes_
-) {
     /*
     analyze strategic voting.
 
@@ -239,27 +189,28 @@ StrategicVoting(
     check feasibility every time we add an also-ran.
     if it fails we prune the tree.
     */
-    void run() {
+    virtual void strategic_voting() {
         /*
         we're looking for the minimum number of strategic
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain_ = -1;
-        min_minions_ = -1;
-        hero_ = -1;
-        min_angels_ = -1;
-
+        reset_hero_villain();
         init();
         set_safe_from_villain();
         try_all_challengers();
+        save_print_hero_villain_stats();
     }
 
     /* allocate resources. */
     void init() {
+        if (inited_) {
+            return;
+        }
+        inited_ = true;
+
         ncandidates_ = g_settings.ncandidates_;
         nvoters_ = g_settings.nvoters_;
-        winner_ = g_runner.benham_.winner_;
         candidates_ = ^g_runner.candidates_;
         bloc_map_ = ^g_runner.bloc_map_;
 
@@ -327,10 +278,10 @@ StrategicVoting(
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w_ = g_runner.pairwise_.is_winner(a_, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a_, winner_);
 
             /* apply the quick feasibility check. */
-            if (a_beats_w_ == false) {
+            if (is_hero_ == false) {
                 if (safe_from_villain_) {
                     continue;
                 }
@@ -363,7 +314,7 @@ StrategicVoting(
             /* debug spam. */
             /*
             s = String + "   " + aname_ + " is a potential ";
-            if (a_beats_w_) {
+            if (is_hero_) {
                 s += "hero.";
             } else {
                 s += "villain.";
@@ -779,13 +730,19 @@ StrategicVoting(
         set = get_working_set();
         set_size = count_bits(set);
         if (set_size >= ncandidates_) {
-            solve_and_save_lp();
+            solve_and_save_lp(a_);
         } else {
             solve_lp();
         }
 
         /* check and dive. */
-        success = (lp_.get_state() == kSolvedIntegral);
+        state = lp_.get_state();
+        success = (state == kSolvedIntegral);
+        if (g_settings.exact_minion_counts_ == false) {
+            if (state == kSolvedFractional) {
+                success = true;
+            }
+        }
         if (success) {
             try_adding_eliminee();
         }
@@ -1056,39 +1013,10 @@ StrategicVoting(
         }
     }
 
-    /* solve and save the lp. */
-    void solve_and_save_lp() {
-        solve_lp();
-        if (lp_.get_state() == kSolvedIntegral) {
-            z = lp_.get_minimum();
-            update_results(z);
-        }
-    }
-
-    /* solve the lp. */
-    void solve_lp() {
-        lp_.solve();
-        if (a_beats_w_) {
-            lp_.solve_integral(min_angels_);
-        } else {
-            lp_.solve_integral(min_minions_);
-        }
-    }
-
-    /* save the best result for heros and villains. */
-    void update_results(
-        int helpers
-    ) {
-        if (a_beats_w_) {
-            if (hero_ < 0 || helpers < min_angels_) {
-                hero_ = a_;
-                min_angels_ = helpers;
-            }
-        } else {
-            if (villain_ < 0 || helpers < min_minions_) {
-                villain_ = a_;
-                min_minions_ = helpers;
-            }
+    virtual void print_strategic_results() {
+        ElectoralMethod:print_strategic_results();
+        if (g_settings.explain_strategies_) { void;
+            println("  A>W voters vote strategically.");
         }
     }
 }

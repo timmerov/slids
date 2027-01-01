@@ -111,8 +111,8 @@ ElectoralMethod() {
         }
     }
 
-    /* reset hero and minion data. */
-    void reset_hero_minion() {
+    /* reset hero and villain data. */
+    void reset_hero_villain() {
         hero_ = -1;
         min_angels_ = -1;
         villain_ = -1;

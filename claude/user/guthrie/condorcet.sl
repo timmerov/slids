@@ -185,7 +185,7 @@ ElectoralMethod : CondorcetMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain candidate.
         */
-        reset_hero_minion();
+        reset_hero_villain();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {

@@ -135,7 +135,7 @@ ElectoralMethod : SchulzeMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        reset_hero_minion();
+        reset_hero_villain();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {

@@ -61,8 +61,8 @@ ElectoralMethod(
     /* pretty print strategic voting summary. */
     virtual void print_strategic_results();
 
-    /* reset hero and minion data. */
-    void reset_hero_minion();
+    /* reset hero and villain data. */
+    void reset_hero_villain();
 
     /* solve the linear programming model. */
     void solve_lp();
