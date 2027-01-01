@@ -15,7 +15,11 @@ Rankings() {
     slids:String to_string() {
         slids:String s;
         for (which : self) {
-            s += g_runner.candidates_[which].name_;
+            if (which < 0) {
+                s += "X";
+            } else {
+                s += g_runner.candidates_[which].name_;
+            }
         }
         return s;
     }
