@@ -134,7 +134,6 @@ ElectoralMethod : InstantRunoffMethod() {
         */
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_settings.nvoters_;
 
@@ -154,7 +153,6 @@ ElectoralMethod : InstantRunoffMethod() {
             safe_from_villain = true;
         }
 
-        LP lp;
         votes_size = ncandidates * ncandidates;
         Vector<LP:Expr> votes;
         votes.reserve(votes_size);
@@ -168,10 +166,7 @@ ElectoralMethod : InstantRunoffMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -184,10 +179,10 @@ ElectoralMethod : InstantRunoffMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* apply the quick feasibility check. */
-            if (a_beats_w == false) {
+            if (is_hero_ == false) {
                 if (safe_from_villain) {
                     continue;
                 }
@@ -233,7 +228,7 @@ ElectoralMethod : InstantRunoffMethod() {
 
             for (iter = 0) () {iter++;} {
                 /* begin linear programming. */
-                lp.reset();
+                lp_.reset();
 
                 /* vote counts for every candidate in every round. */
                 votes.clear();
@@ -275,7 +270,7 @@ ElectoralMethod : InstantRunoffMethod() {
                 for (it : honest_minions) {
                     /* honest minions are not costly and vote honestly. */
                     name = String + "h" + it^.schedule_.to_string();
-                    var = lp.add_var(name, false);
+                    var = lp_.add_var(name, false);
                     it^.sv_.var_ = var;
                     for (round : 0..ncandidates) {
                         which = it^.key_[round];
@@ -303,7 +298,7 @@ ElectoralMethod : InstantRunoffMethod() {
                         ch char = 'A' + c;
                         name = String + "s" + ch + round;
                         is_costly = (round == 0);
-                        var LP:Expr = lp.add_var(name, is_costly);
+                        var LP:Expr = lp_.add_var(name, is_costly);
                         idx = round * ncandidates + c;
                         strategic_minions[idx] = var;
 
@@ -325,12 +320,12 @@ ElectoralMethod : InstantRunoffMethod() {
                 for (it : honest_minions) {
                     var_expr LP:Expr = it^.sv_.var_;
                     row = var_expr + LP:lte + it^.sv_.size_;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                 }
 
                 /* the pool constraint. */
                 row = pool + LP:eq + 0;
-                lp.add_row(row);
+                lp_.add_row(row);
 
                 /* constrain the strategic minions. */
                 done_bits = 1 << elimination_order[0];
@@ -350,11 +345,11 @@ ElectoralMethod : InstantRunoffMethod() {
                         their votes can never go down.
                         */
                         row = strategic_minions[idx] + LP:gte + strategic_minions[idx-ncandidates];
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     }
                     /* add the constraint. */
                     row = sum + LP:eq + costly_minions;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                     /* remove the eliminated candidate. */
                     eliminated = elimination_order[round];
                     done_bits |= 1 << eliminated;
@@ -373,28 +368,12 @@ ElectoralMethod : InstantRunoffMethod() {
                         c_idx = round * ncandidates + c;
                         e_idx = round * ncandidates + eliminated;
                         row = LP:Expr + votes[c_idx] + gt_or_gte(c,eliminated) + votes[e_idx];
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     }
                 }
 
                 /* find a solution. */
-                lp.solve();
-                if (a_beats_w) {
-                    lp.solve_integral(min_angels);
-                } else {
-                    lp.solve_integral(min_minions);
-                }
-
-                /* every solution is better. save it. */
-                if (lp.get_state() == kSolvedIntegral) {
-                    if (a_beats_w) {
-                        hero = a;
-                        min_angels = lp.get_minimum();
-                    } else {
-                        villain = a;
-                        min_minions = lp.get_minimum();
-                    }
-                }
+                solve_and_save_lp(a);
 
                 done = permute(elimination_order, ncandidates-1);
                 if (done) {
@@ -403,30 +382,7 @@ ElectoralMethod : InstantRunoffMethod() {
             }
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " strategic voters.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " strategic voters.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {

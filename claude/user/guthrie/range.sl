@@ -78,10 +78,8 @@ ElectoralMethod : RangeMethod() {
         */
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
-        LP lp;
         Vector<LP:Expr> rating_exprs;
         rating_exprs.reserve(ncandidates);
         Vector<LP:Expr> constraints;
@@ -94,10 +92,7 @@ ElectoralMethod : RangeMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         /* try every candidate in the search order. */
         for (a : 0..ncandidates) {
@@ -105,10 +100,10 @@ ElectoralMethod : RangeMethod() {
                 continue;
             }
             //dump(#a);
-            //lp.verbose_ = (a == 2);
+            //lp_.verbose_ = (a == 2);
 
             /* begin linear programming. */
-            lp.reset();
+            lp_.reset();
 
             /*
             do a bunch of things at once.
@@ -137,7 +132,7 @@ ElectoralMethod : RangeMethod() {
                     if (which == a) {
                         /* honest minions are not-costly. */
                         name = String + "h" + it^.rankings_.to_string();
-                        var = lp.add_var(name, false);
+                        var = lp_.add_var(name, false);
 
                         /* count rankings from honest minions. */
                         for (i : 0..ncandidates) {
@@ -161,7 +156,7 @@ ElectoralMethod : RangeMethod() {
             }
 
             /* add the strategic minions to ratings for A */
-            strategic_minions_var = lp.get_cost_var();
+            strategic_minions_var = lp_.get_cost_var();
             rating_exprs[a] += (LP:Expr=strategic_minions_var) * 10;
 
             /* subtract strategic minions from the pool. */
@@ -169,12 +164,12 @@ ElectoralMethod : RangeMethod() {
 
             /* add the honest minion bloc size constraints. */
             for (row : constraints) {
-                lp.add_row(row^);
+                lp_.add_row(row^);
             }
 
             /* add the pool size constraint. */
             row = pool_expr + LP:eq + 0;
-            lp.add_row(row);
+            lp_.add_row(row);
 
             /* A must have a higher total rating than all other candidates. */
             for (c : 0..ncandidates) {
@@ -182,7 +177,7 @@ ElectoralMethod : RangeMethod() {
                     continue;
                 }
                 row = rating_exprs[a] + gt_or_gte(a,c) + rating_exprs[c];
-                lp.add_row(row);
+                lp_.add_row(row);
             }
 
             /*
@@ -190,52 +185,13 @@ ElectoralMethod : RangeMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find a solution. */
-            lp.solve();
-            if (a_beats_w) {
-                lp.solve_integral(min_angels);
-            } else {
-                lp.solve_integral(min_minions);
-            }
-
-            /* every solution is better. save it. */
-            if (lp.get_state() == kSolvedIntegral) {
-                if (a_beats_w) {
-                    hero = a;
-                    min_angels = lp.get_minimum();
-                } else {
-                    villain = a;
-                    min_minions = lp.get_minimum();
-                }
-            }
+            solve_and_save_lp(a);
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to bullet vote " + namev + ".");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to bullet vote " + nameh + ".");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {
