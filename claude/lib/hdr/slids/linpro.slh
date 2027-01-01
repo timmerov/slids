@@ -132,8 +132,11 @@ LP(
     /* check for possible performance issues. */
     void check();
 
-    /* find a solution - possibly fractional. */
-    void solve();
+    /*
+    find a solution - possibly fractional.
+    any solution that rounds up to the threshold is infeasible.
+    */
+    void solve(int threshold = -1);
 
     /*
     find an integral solution from a fractional solution.

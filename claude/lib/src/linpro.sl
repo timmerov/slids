@@ -1164,7 +1164,9 @@ LP(
     }
 
     /* find a solution. */
-    void solve() {
+    void solve(
+        int threshold
+    ) {
 
         /* construction may overflow. */
         check_numeric_stability();
@@ -1194,6 +1196,14 @@ LP(
 
         for (iter = 0) () {++iter;} {
             //if (verbose_) { dump(#iter); }
+
+            if (threshold >= 0) {
+                zi = rows_[0].constant_.ivalue();
+                if (zi >= threshold) {
+                    state_ = kInfeasible;
+                    return;
+                }
+            }
 
             /* find a pivot row with a negative constant. */
             //pivot_row_idx = find_most_negative_row();
@@ -1303,7 +1313,7 @@ LP(
             vi = ^vars_[1];
             row = s + vi^.lo_ + gte + z;
             add_row(row);
-            solve();
+            solve(threshold);
 
             /* done if integral or infeasible. */
             if (state_ != kSolvedFractional) {
@@ -1382,7 +1392,7 @@ LP(
         }
 
         /* solve using gomory cuts. */
-        solve_cuts();
+        solve_cuts(threshold);
         if (is_solved() == false) {
             return;
         }
@@ -1437,7 +1447,9 @@ LP(
         }
    }
 
-    void solve_cuts() {
+    void solve_cuts(
+        int threshold
+    ) {
         /* must have a fractional solution. */
         if (state_ != kSolvedFractional) {
             return;
@@ -1590,7 +1602,7 @@ LP(
         if (verbose_) {
             print();
         }
-        solve();
+        solve(threshold);
         if (verbose_) {
             dump(#state_);
         }
@@ -1723,7 +1735,7 @@ LP(
             }
 
             /* solve it. */
-            lp_ceil.solve();
+            lp_ceil.solve(threshold);
             if (verbose_) {
                 println("ceil solve:");
                 lp_ceil.print();
@@ -1785,7 +1797,7 @@ LP(
             }
 
             /* solve it. */
-            lp_floor.solve();
+            lp_floor.solve(threshold);
             if (verbose_) {
                 println("floor solve:");
                 lp_floor.print();
@@ -2990,7 +3002,7 @@ LP(
     /* experimental solver. */
     void solve_experimental(int threshold) {
 
-        solve();
+        solve(threshold);
         LP lp;
         if (state_ == kSolvedFractional) {
             //print();
@@ -3007,7 +3019,7 @@ LP(
                 /* S == iter */
                 row = Expr + Var(1) + eq + iter;
                 lp.add_row(row);
-                lp.solve();
+                lp.solve(threshold);
                 //dump(#lp.state_);
                 //lp.print();
                 if (lp.state_ == kSolvedIntegral) {
@@ -3023,7 +3035,7 @@ LP(
                 lp.add_row(row);
                 row = Expr + Var(1) + gte + lo;
                 lp.add_row(row);
-                lp.solve();
+                lp.solve(threshold);
                 //println(##line);
                 lp.solve_integral();
                 //dump(#lp.state_);
@@ -3062,7 +3074,7 @@ LP(
                 /* S <= hi */
                 row = Expr + Var(1) + lt + hi;
                 lp.add_row(row);
-                lp.solve();
+                lp.solve(threshold);
                 dump(#lp.state_);
                 lp.print();
                 if (lp.state_ == kSolvedIntegral) {

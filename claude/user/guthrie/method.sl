@@ -121,7 +121,12 @@ ElectoralMethod() {
 
     /* solve the linear programming model. */
     void solve_lp() {
-        lp_.solve();
+        if (is_hero_) {
+            lp_.solve(min_angels_);
+        } else {
+            lp_.solve(min_minions_);
+        }
+
         if (g_settings.exact_minion_counts_) {
             if (lp_.get_state() == kSolvedFractional) {
                 if (is_hero_) {
