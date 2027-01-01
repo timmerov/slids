@@ -73,10 +73,8 @@ ElectoralMethod : BordaMethod() {
         */
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
 
-        LP lp;
         Vector<int> counts;
         counts.resize(ncandidates);
         Vector<LP:Expr> borda_expr;
@@ -103,10 +101,7 @@ ElectoralMethod : BordaMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         /*
         search candidates by lowest borda count.
@@ -172,7 +167,7 @@ ElectoralMethod : BordaMethod() {
             }
 
             /* begin linear programming. */
-            lp.reset();
+            lp_.reset();
 
             /*
             add honest minion variables and bloc size.
@@ -185,7 +180,7 @@ ElectoralMethod : BordaMethod() {
                         /* A>W, add a variable and save the size. */
                         minion = honest_minions.append();
                         name = String + "h" + it^.rankings_.to_string();
-                        minion^.var_ = lp.add_var(name, false);
+                        minion^.var_ = lp_.add_var(name, false);
                         minion^.bmit_ = it;
                         break;
                     }
@@ -211,7 +206,7 @@ ElectoralMethod : BordaMethod() {
                 for (k : 0..ncols) {
                     name = String + "s" + idx;
                     is_costly = (i == 0);
-                    var = lp.add_var(name, is_costly);
+                    var = lp_.add_var(name, is_costly);
                     strategic_minions[idx] = var;
                     if (is_costly) {
                         costly_minions += var;
@@ -241,7 +236,7 @@ ElectoralMethod : BordaMethod() {
             for (minion : honest_minions) {
                 it = minion^.bmit_;
                 row = LP:Expr + minion^.var_ + LP:lte + it^.bloc_.size_;
-                lp.add_row(row);
+                lp_.add_row(row);
             }
 
             /*
@@ -252,7 +247,7 @@ ElectoralMethod : BordaMethod() {
             */
             for (i : 1..(nrow_exprs-1)) {
                 row = row_exprs[i] + LP:eq + costly_minions;
-                lp.add_row(row);
+                lp_.add_row(row);
             }
 
             /* constraint: honest minions + strategic minions = pool size. */
@@ -263,7 +258,7 @@ ElectoralMethod : BordaMethod() {
                 pool_size += minion^.bmit_^.bloc_.size_;
             }
             row = expr + LP:eq + pool_size;
-            lp.add_row(row);
+            lp_.add_row(row);
 
             /* compute the borda counts. */
             borda_expr.clear();
@@ -299,7 +294,7 @@ ElectoralMethod : BordaMethod() {
                     continue;
                 }
                 row = LP:Expr + borda_expr[a] + lt_or_lte(a,c) + borda_expr[c];
-                lp.add_row(row);
+                lp_.add_row(row);
             }
 
             /*
@@ -307,52 +302,13 @@ ElectoralMethod : BordaMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find a solution. */
-            lp.solve();
-            if (a_beats_w) {
-                lp.solve_integral(min_angels);
-            } else {
-                lp.solve_integral(min_minions);
-            }
-
-            /* every solution is better. save it. */
-            if (lp.get_state() == kSolvedIntegral) {
-                if (a_beats_w) {
-                    hero = a;
-                    min_angels = lp.get_minimum();
-                } else {
-                    villain = a;
-                    min_minions = lp.get_minimum();
-                }
-            }
+            solve_and_save_lp(a);
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to vote strategically.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to vote strategically.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {

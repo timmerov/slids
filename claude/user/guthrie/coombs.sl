@@ -140,11 +140,9 @@ ElectoralMethod : CoombsMethod() {
         */
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_settings.nvoters_;
 
-        LP lp;
         Rankings elimination_pool;
         Rankings elimination_order;
         elimination_pool.reserve(ncandidates);
@@ -159,10 +157,7 @@ ElectoralMethod : CoombsMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
         majority = nvoters/2 + 1;
 
         for (a : 0..ncandidates) {
@@ -175,7 +170,7 @@ ElectoralMethod : CoombsMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* find blocs that prefer: W>A and A>W. */
             wa_blocs.clear();
@@ -252,7 +247,7 @@ ElectoralMethod : CoombsMethod() {
                 bloc_map_to_schedule(aw_blocs, aw_schedules);
 
                 /* begin linear programming. */
-                lp.reset();
+                lp_.reset();
 
                 /*
                 add variables.
@@ -262,11 +257,11 @@ ElectoralMethod : CoombsMethod() {
                 for (it : aw_schedules) {
                     name = String + "h" + it^.schedule_.to_string();
                     /* honest minions. */
-                    it^.sv_.var_ = lp.add_var(name, false);
+                    it^.sv_.var_ = lp_.add_var(name, false);
                 }
                 /* strategic minions. */
                 name = String + "s" + elimination_order.to_string();
-                ab_var = lp.add_var(name + "AB", true);
+                ab_var = lp_.add_var(name + "AB", true);
 
                 /*
                 constraint: aw is limited by the bloc size.
@@ -278,7 +273,7 @@ ElectoralMethod : CoombsMethod() {
                 for (it : aw_schedules) {
                     /* constraint: honest minions <= bloc size. */
                     row = LP:Expr + it^.sv_.var_ + LP:lte + it^.sv_.size_;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                     pool += it^.sv_.size_;
                     expr += it^.sv_.var_;
                 }
@@ -286,7 +281,7 @@ ElectoralMethod : CoombsMethod() {
 
                 /* constraint: honest minions + strategic minions = pool size. */
                 row = expr + LP:eq + pool;
-                lp.add_row(row);
+                lp_.add_row(row);
 
                 /* how many rounds until A must have a majority? */
                 nrounds int = elimination_order.size();
@@ -316,7 +311,7 @@ ElectoralMethod : CoombsMethod() {
                         }
                         /* A must have strict majority. */
                         row = expr + ab_var + LP:gte + majority;
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     } else {
                         /* count all other votes. */
                         votes.clear();
@@ -342,7 +337,7 @@ ElectoralMethod : CoombsMethod() {
                             bit = 1 << c;
                             if (eligible & bit) {
                                 row = votes[c] + LP:lt + majority;
-                                lp.add_row(row);
+                                lp_.add_row(row);
                             }
                         }
                     }
@@ -379,30 +374,14 @@ ElectoralMethod : CoombsMethod() {
                             bit = 1 << c;
                             if (eligible & bit) {
                                 row = votes[c] + lt_or_lte(c, eliminated) + votes[eliminated];
-                                lp.add_row(row);
+                                lp_.add_row(row);
                             }
                         }
                     }
                 }
 
                 /* find a solution. */
-                lp.solve();
-                if (a_beats_w) {
-                    lp.solve_integral(min_angels);
-                } else {
-                    lp.solve_integral(min_minions);
-                }
-
-                /* every solution is better. save it. */
-                if (lp.get_state() == kSolvedIntegral) {
-                    if (a_beats_w) {
-                        hero = a;
-                        min_angels = lp.get_minimum();
-                    } else {
-                        villain = a;
-                        min_minions = lp.get_minimum();
-                    }
-                }
+                solve_and_save_lp(a);
 
                 /* cycle through all possible permutations. */
                 done = permute(elimination_order);
@@ -428,30 +407,7 @@ ElectoralMethod : CoombsMethod() {
             }
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to vote strategically.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to vote strategically.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {

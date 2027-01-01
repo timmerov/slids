@@ -98,13 +98,11 @@ ElectoralMethod : BucklinMethod() {
     virtual void strategic_voting() {
 
         ncandidates = g_settings.ncandidates_;
-        candidates = ^g_runner.candidates_;
         bloc_map = ^g_runner.bloc_map_;
         nvoters = g_settings.nvoters_;
 
         majority = nvoters/2 + 1;
 
-        LP lp;
         Vector<int> counts;
         counts.resize(ncandidates);
         Vector<BlocMapIter> wa_blocs;
@@ -125,10 +123,7 @@ ElectoralMethod : BucklinMethod() {
         voters it would take to replace the honest winner
         with a min/maxxing villain or hero candidate.
         */
-        villain = -1;
-        min_minions = -1;
-        hero = -1;
-        min_angels = -1;
+        reset_hero_minion();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -140,7 +135,7 @@ ElectoralMethod : BucklinMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* separate the W>A and A>W blocs. */
             wa_blocs.clear();
@@ -197,7 +192,7 @@ ElectoralMethod : BucklinMethod() {
             for (round_a_wins : 0..<=final_round) {
 
                 /* begin linear programming. */
-                lp.reset();
+                lp_.reset();
 
                 /* create variables and bloc sizes for honest minions. */
                 honest_minions.clear();
@@ -205,7 +200,7 @@ ElectoralMethod : BucklinMethod() {
                     minion = honest_minions.append();
                     name = String + "h" + it^.rankings_.to_string();
                     minion^.bmit_ = it;
-                    minion^.var_ = lp.add_var(name, false);
+                    minion^.var_ = lp_.add_var(name, false);
                 }
 
                 /*
@@ -218,19 +213,19 @@ ElectoralMethod : BucklinMethod() {
                     for (c : 0..ncandidates) {
                         minion = strategic_minions.append();
                         name = String + "s" + idx;
-                        minion^ = lp.add_var(name, false);
+                        minion^ = lp_.add_var(name, false);
                         ++idx;
                     }
                 }
 
                 /* all strategic minions approve A by the final round. */
-                strategic_minions_var = lp.get_cost_var();
+                strategic_minions_var = lp_.get_cost_var();
 
                 /* constraint: honest minions limited by bloc size. */
                 for (minion : honest_minions) {
                     it = minion^.bmit_;
                     row = LP:Expr + minion^.var_ + LP:lte + it^.bloc_.size_;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                 }
 
                 /* constraint: all strategic minions vote every round. */
@@ -242,7 +237,7 @@ ElectoralMethod : BucklinMethod() {
                         ++idx;
                     }
                     row = expr + LP:eq + strategic_minions_var;
-                    lp.add_row(row);
+                    lp_.add_row(row);
                 }
 
                 /*
@@ -259,10 +254,10 @@ ElectoralMethod : BucklinMethod() {
                     }
                     if (k == a) {
                         row = expr + LP:eq + strategic_minions_var;
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     } else {
                         row = expr + LP:lte + strategic_minions_var;
-                        lp.add_row(row);
+                        lp_.add_row(row);
                     }
                 }
 
@@ -275,7 +270,7 @@ ElectoralMethod : BucklinMethod() {
                     expr += minion^.var_;
                 }
                 row = expr + LP:eq + pool_size;
-                lp.add_row(row);
+                lp_.add_row(row);
 
                 /*
                 add votes for each candidate by round.
@@ -309,7 +304,7 @@ ElectoralMethod : BucklinMethod() {
                         /* no majority. */
                         for (c : 0..ncandidates) {
                             row = approval_exprs[c] + LP:lt + majority;
-                            lp.add_row(row);
+                            lp_.add_row(row);
                         }
                     } else {
                         /* A has greatest majority this round. */
@@ -317,61 +312,22 @@ ElectoralMethod : BucklinMethod() {
                             if (c == a) {
                                 /* A must have majority. */
                                 row = approval_exprs[a] + LP:gte + majority;
-                                lp.add_row(row);
+                                lp_.add_row(row);
                             } else {
                                 /* A must have the greatest majority. */
                                 row = approval_exprs[a] + gt_or_gte(a,c) + approval_exprs[c];
-                                lp.add_row(row);
+                                lp_.add_row(row);
                             }
                         }
                     }
                 }
 
                 /* find a solution. */
-                lp.solve();
-                if (a_beats_w) {
-                    lp.solve_integral(min_angels);
-                } else {
-                    lp.solve_integral(min_minions);
-                }
-
-                /* every solution is better. save it. */
-                if (lp.get_state() == kSolvedIntegral) {
-                    if (a_beats_w) {
-                        hero = a;
-                        min_angels = lp.get_minimum();
-                    } else {
-                        villain = a;
-                        min_minions = lp.get_minimum();
-                    }
-                }
+                solve_and_save_lp(a);
             }
         }
 
-        /* save stats for villains. */
-        if (villain >= 0) {
-            namev = candidates^[villain].name_;
-            println(String + " " + name_ + " (worse): " + namev + " needs " + min_minions
-                + " voters to vote strategically.");
-
-            ++nvillains_;
-            nminions_ += min_minions;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero >= 0) {
-            nameh = candidates^[hero].name_;
-            println(String + " " + name_ + " (better): " + nameh + " needs " + min_angels
-                + " voters to vote strategically.");
-
-            ++nheroes_;
-            nangels_ += min_angels;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {
