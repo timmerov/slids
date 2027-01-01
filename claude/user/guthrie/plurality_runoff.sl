@@ -108,7 +108,6 @@ ElectoralMethod : PluralityRunoffMethod() {
             safe_from_villain = true;
         }
 
-        LP lp;
         Vector<int> counts;
         Vector<int> pools;
         counts.resize(ncandidates);
@@ -123,18 +122,12 @@ ElectoralMethod : PluralityRunoffMethod() {
         Minions minions;
         minions.reserve(ncandidates);
 
-        /* a strategic voting solution. */
-        Strategy(
-            int a_ = -1,
-            int b_ = -1,
-            int nminions_ = -1,
-            int ab_ = 0,
-            int ba_ = 0,
-            int xa_ = 0,
-            int xb_ = 0
-        ) { }
-        Strategy villain;
-        Strategy hero;
+        /*
+        we're looking for the minimum number of strategic
+        voters it would take to replace the honest winner
+        with a min/maxxing villain or hero candidate.
+        */
+        reset_hero_minion();
 
         for (a : 0..ncandidates) {
             if (a == winner_) {
@@ -147,10 +140,10 @@ ElectoralMethod : PluralityRunoffMethod() {
             to make A the winner is good strategic voting.
             otherwise it's bad strategic voting.
             */
-            a_beats_w = g_runner.pairwise_.is_winner(a, winner_);
+            is_hero_ = g_runner.pairwise_.is_winner(a, winner_);
 
             /* apply the quick feasibility check. */
-            if (a_beats_w == false) {
+            if (is_hero_ == false) {
                 if (safe_from_villain) {
                     continue;
                 }
@@ -219,9 +212,9 @@ ElectoralMethod : PluralityRunoffMethod() {
                 XB shifts votes from X to B.
                 note: there may be multiple X's.
                 */
-                lp.reset();
-                ab = lp.add_var(String + candidates^[a].name_ + candidates^[b].name_);
-                ba = lp.add_var(String + candidates^[b].name_ + candidates^[a].name_);
+                lp_.reset();
+                ab = lp_.add_var(String + candidates^[a].name_ + candidates^[b].name_);
+                ba = lp_.add_var(String + candidates^[b].name_ + candidates^[a].name_);
                 minions.clear();
                 for (x : 0..ncandidates) {
                     /* skip candidates A,B,W. */
@@ -231,8 +224,8 @@ ElectoralMethod : PluralityRunoffMethod() {
 
                     minion = minions.append();
                     minion^.x_ = x;
-                    minion^.xa_ = lp.add_var(String + candidates^[x].name_ + candidates^[a].name_);
-                    minion^.xb_ = lp.add_var(String + candidates^[x].name_ + candidates^[b].name_);
+                    minion^.xa_ = lp_.add_var(String + candidates^[x].name_ + candidates^[a].name_);
+                    minion^.xb_ = lp_.add_var(String + candidates^[x].name_ + candidates^[b].name_);
                 }
 
                 /*
@@ -266,144 +259,41 @@ ElectoralMethod : PluralityRunoffMethod() {
                 */
                 if (b != winner_) {
                     rowaw = suma + gt_or_gte(a, winner_) + counts[winner_];
-                    lp.add_row(rowaw);
+                    lp_.add_row(rowaw);
                 }
                 /* B must beat W. skip when B=W. */
                 if (b != winner_) {
                     rowbw = sumb + gt_or_gte(b, winner_) + counts[winner_];
-                    lp.add_row(rowbw);
+                    lp_.add_row(rowbw);
                 }
 
                 /* B may not have a majority. otherwise they win. */
                 majority = nvoters/2 + 1;
                 rowb = sumb + LP:lt + majority;
-                lp.add_row(rowb);
+                lp_.add_row(rowb);
 
                 /* ab and ba constraints. */
                 rowab = LP:Expr + ab + LP:lte + counts[a];
-                lp.add_row(rowab);
+                lp_.add_row(rowab);
                 rowba = LP:Expr + ba + LP:lte + pools[b];
-                lp.add_row(rowba);
+                lp_.add_row(rowba);
                 for (minion : minions) {
                     x = minion^.x_;
                     sumx = LP:Expr + counts[x] - minion^.xa_ - minion^.xb_;
                     rowax = suma + gt_or_gte(a,x) + sumx;
                     rowbx = sumb + gt_or_gte(b,x) + sumx;
-                    lp.add_row(rowax);
-                    lp.add_row(rowbx);
+                    lp_.add_row(rowax);
+                    lp_.add_row(rowbx);
                     rowxab = LP:Expr + minion^.xa_ + minion^.xb_ + LP:lte + pools[x];
-                    lp.add_row(rowxab);
-                }
-
-                /* hero or villain. */
-                best = ^villain;
-                if (a_beats_w) {
-                    best = ^hero;
+                    lp_.add_row(rowxab);
                 }
 
                 /* find a solution. */
-                lp.solve();
-                lp.solve_integral(best^.nminions_);
-                if (lp.get_state() != kSolvedIntegral) {
-                    continue;
-                }
-
-                /* every solution is better. */
-                xa_total = 0;
-                xb_total = 0;
-                for (minion : minions) {
-                    xa_total += lp.get_value(minion^.xa_);
-                    xb_total += lp.get_value(minion^.xb_);
-                }
-                best^.a_ = a;
-                best^.b_ = b;
-                best^.nminions_ = lp.get_minimum();
-                best^.ab_ = lp.get_value(ab);
-                best^.ba_ = lp.get_value(ba);
-                best^.xa_ = xa_total;
-                best^.xb_ = xb_total;
+                solve_and_save_lp(a);
             }
         }
 
-        /* pretty print a strategy. */
-        void print_strategy(
-            bool better,
-            Strategy^ st
-        ) {
-            a = st^.a_;
-            b = st^.b_;
-            nab = st^.ab_;
-            nba = st^.ba_;
-            nxa = st^.xa_;
-            nxb = st^.xb_;
-            namea = candidates^[a].name_;
-            nameb = candidates^[b].name_;
-            String namex;
-            for (x : 0..ncandidates) {
-                if (x == a || x == b || x == winner_) {
-                    continue;
-                }
-                if (namex.size()) {
-                    namex += ",";
-                }
-                namex += candidates^[x].name_;
-            }
-            need_comma = false;
-            s = String + " " + name_;
-            if (better) {
-                s += " (better):";
-            } else {
-                s += " (worse):";
-            }
-            if (nab > 0) {
-                need_comma = true;
-                s += String + " " + nab + " " + namea + " votes switch to " + nameb;
-            }
-            if (nba > 0) {
-                if (need_comma) {
-                    s += ",";
-                }
-                need_comma = true;
-                s += String + " " + nba + " " + nameb + " votes switch to " + namea;
-            }
-            if (nxa > 0) {
-                if (need_comma) {
-                    s += ",";
-                }
-                need_comma = true;
-                s += String + " " + nxa + " " + namex + " votes switch to " + namea;
-            }
-            if (nxb > 0) {
-                if (need_comma) {
-                    s += ",";
-                }
-                need_comma = true;
-                s += String + " " + nxb + " " + namex + " votes switch to " + nameb;
-            }
-            s += ".";
-            println(s);
-        }
-
-        /* save stats for villains. */
-        if (villain.a_ >= 0) {
-            print_strategy(false, villain);
-
-            ++nvillains_;
-            nminions_ += villain.nminions_;
-
-            cw = g_runner.condorcet_.winner_;
-            if (cw >= 0 && cw == winner_) {
-                ++ncondorcet_upsets_;
-            }
-        }
-
-        /* save stats for heroes. */
-        if (hero.a_ >= 0) {
-            print_strategy(true, hero);
-
-            ++nheroes_;
-            nangels_ += hero.nminions_;
-        }
+        save_print_hero_villain_stats();
     }
 
     virtual void print_strategic_results() {
