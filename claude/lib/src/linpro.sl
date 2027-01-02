@@ -146,10 +146,6 @@ avoids the floor copy.
 alternatively, the move/copy operators could preserve capacity.
 and copy small capacity vectors into a larger capacity vector.
 instead of blowing away the capacity.
-
-known issues:
-we should merge identical columns.
-silently.
 */
 
 import+ slids.algorithm;
@@ -166,7 +162,8 @@ LP(
     VarList vars_,
     nrows_ = 0,
     Rows rows_,
-    int depth_
+    int depth_,
+    bool unique_columns_ = false
 ) {
     _() {
         init();
@@ -605,11 +602,13 @@ LP(
         nrows_ = rhs^.nrows_;
         rows_ <-- rhs^.rows_;
         depth_ = rhs^.depth_;
+        unique_columns_ = rhs^.unique_columns_;
 
         /* leave rhs in a valid but not usable state. */
         rhs^.state_ = kUnsolved;
         rhs^.nrows_ = 0;
         rhs^.depth_ = 0;
+        rhs^.unique_columns_ = false;
     }
 
     /* reset everything. */
@@ -618,6 +617,7 @@ LP(
         vars_.clear();
         reset_rows();
         depth_ = 0;
+        unique_columns_ = false;
         init();
     }
 
@@ -1141,29 +1141,64 @@ LP(
         return Var(1);
     }
 
-    /* check for possible performance issues. */
-    void check() {
-        /* check for duplicate columnns. */
+    /* remove duplicate columns. */
+    void remove_duplicate_columns() {
+        if (unique_columns_) {
+            return;
+        }
+        unique_columns_ = true;
+
+        /* find and mark duplicate columnns. */
         ncols int = rows_[0].terms_.size();
-        for (i : 0..ncols) {
+        for (i : 0..(ncols-1)) {
             for (k : (i+1)..ncols) {
-                same = true;
+                col_var = rows_[0].terms_[i].var_idx_;
+                if (col_var < 0) {
+                    continue next_k;
+                }
                 for (rix : 0..nrows_) {
                     row = ^rows_[rix];
                     if (row^.terms_[i].coeff_ != row^.terms_[k].coeff_) {
-                        same = false;
-                        break;
+                        continue next_k;
                     }
                 }
-                if (same == false) {
-                    continue;
-                }
-                vari = rows_[0].terms_[i].var_idx_;
-                vark = rows_[0].terms_[k].var_idx_;
-                namei = ^vars_[vari].name_;
-                namek = ^vars_[vark].name_;
-                println(String + "Warning: Columns " + namei + " and " + namek + " are identical.");
+                col_var = rows_[0].terms_[k].var_idx_;
+                adjust_var_bounds(col_var, 0, 0);
+                rows_[0].terms_[k].var_idx_ = -1;
+            } : next_k;
+        } : next_i;
+
+        /* move columns from the back to the front. */
+        src_col = ncols - 1;
+        dst_col = 0;
+        while (dst_col <= src_col) {
+            src_var = rows_[0].terms_[src_col].var_idx_;
+            if (src_var < 0) {
+                --src_col;
+                continue;
             }
+            dst_var = rows_[0].terms_[dst_col].var_idx_;
+            if (dst_var >= 0) {
+                ++dst_col;
+                continue;
+            }
+
+            if (dst_col != src_col) {
+                for (rix : 0..nrows_) {
+                    row = ^rows_[rix];
+                    src_term = ^row^.terms_[src_col];
+                    row^.terms_[dst_col] = src_term^;
+                    src_term^.var_idx_ = -1;
+                    src_term^.coeff_ = 0;
+                }
+            }
+            ++dst_col;
+        }
+
+        /* remove the rows. */
+        for (rix : 0..nrows_) {
+            row = ^rows_[rix];
+            row^.terms_.resize(dst_col);
         }
     }
 
@@ -1171,6 +1206,8 @@ LP(
     void solve(
         int threshold
     ) {
+        /* remove duplicate columns. */
+        remove_duplicate_columns();
 
         /* construction may overflow. */
         check_numeric_stability();
@@ -2271,6 +2308,10 @@ LP(
 
             row = ^rows_[row_idx];
             scale = row^.terms_[pivot_col_idx].coeff_;
+            if (scale.denom_ == 0) {
+                state_ = kOverflow;
+                return;
+            }
             if (scale.numer_ == 0) {
                 continue;
             }
@@ -2282,10 +2323,14 @@ LP(
                     continue;
                 }
                 pivot_term = ^pivot_row^.terms_[col_idx];
+                term = ^row^.terms_[col_idx];
+                if (pivot_term^.coeff_.denom_ == 0) {
+                    state_ = kOverflow;
+                    return;
+                }
                 if (pivot_term^.coeff_.numer_ == 0) {
                     continue;
                 }
-                term = ^row^.terms_[col_idx];
                 term^.coeff_ = pivot_term^.coeff_ * scale + term^.coeff_;
             }
             //print();
@@ -2368,9 +2413,14 @@ LP(
     void remove_column(
         int col_idx
     ) {
+        last_col int = rows_[0].terms_.size() - 1;
         for (rix : 0..nrows_) {
             row = ^rows_[rix];
-            row^.terms_.remove(col_idx);
+            last_term = ^row^.terms_[last_col];
+            row^.terms_[col_idx] = last_term^;
+            last_term^.var_idx_ = 0;
+            last_term^.coeff_ = 1;
+            row^.terms_.resize(last_col);
         }
     }
 
