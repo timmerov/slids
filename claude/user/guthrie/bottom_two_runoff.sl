@@ -121,7 +121,18 @@ ElectoralMethod : BottomTwoRunoffMethod() {
     /*
     analyze strategic voting.
 
-    ==tsc== tbd
+    top down order: AB
+    A>B pairwise
+    add candidate: ABC
+    pairings: XC bottom two and X>C pairwise. X is A,B.
+    add candidate: ABCD
+    pairings: XD bottom two and X>D pairwise. X is A,B,C.
+    add candidate: ABCDE
+    pairings: XE bottom two and X>E pairwise. X is A,B,C,D.
+    N-1 * 2 * N-3 * 3 * N-4 * 4 = N-1!^2
+    prune every partial order.
+    prune always loses.
+    maybe ensure every not-yet-in candidate can lose to another.
     */
     virtual void strategic_voting() {
 

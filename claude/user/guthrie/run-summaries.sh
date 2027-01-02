@@ -24,16 +24,17 @@ COMMON="ntrials 3000"
 # the runs are every combination of one entry from each axis.
 # the tags, joined by _, name the output file.
 ELECTORATE=(
-    "clusters-shared:  electorate_method clusters axis_weight_method shared"
+#    "clusters-shared:  electorate_method clusters axis_weight_method shared"
     "clusters-cluster: electorate_method clusters axis_weight_method cluster"
-    "clusters-voter:   electorate_method clusters axis_weight_method voter"
-    "random-shared:    electorate_method random   axis_weight_method shared"
-    "random-voter:     electorate_method random   axis_weight_method voter"
+#    "clusters-voter:   electorate_method clusters axis_weight_method voter"
+#    "random-shared:    electorate_method random   axis_weight_method shared"
+#    "random-voter:     electorate_method random   axis_weight_method voter"
 )
 PRIMARY=(
-    "none:          primary_field_method none"
-    "fixed-lasts:   primary_field_method fixed_number primary_reduction_method most_lasts"
-    "fixed-firsts:  primary_field_method fixed_number primary_reduction_method fewest_firsts"
+#    "none:          primary_field_method none"
+#    "fixed-lasts:   primary_field_method fixed_number primary_reduction_method most_lasts"
+#    "fixed-firsts:  primary_field_method fixed_number primary_reduction_method fewest_firsts"
+    "hybrid:        primary_field_method extras primary_reduction_method hybrid"
 )
 CANDIDATES=(
     "5c: ncandidates 5"

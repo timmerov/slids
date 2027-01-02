@@ -54,3 +54,26 @@ for all methods.
 drop the condorcet method.
 runner finds the condorcet winner if there is one.
 and loser.
+
+need to define a goodness metric.
+probability cw wins:
+cw actually wins: 1.0
+villain beats cw: 1.0 - prob_coalition_forms(nminions, pool_size, nvoters)
+hero cw beats winner: pc(nangels)
+cw loses: 0.0
+claude suggests pc(x) = e^(x/t)
+where t is a typical coalition size.
+t=0 pc(x)=0
+t=inf pc(x)=1
+it's not clear if pc should use the pool size or total voters.
+
+condorcet method should pick note there's a cycle.
+but pick the candidate with the highest utility.
+
+cluster axis weights needs some tweaking.
+maybe keep axis 0 as 1.0.
+and randomly assign the others.
+then scale so axis 1 average is 0.4.
+axis 2 average is 0.4^2.
+etc.
+should probably target about 1% honest cycles.
